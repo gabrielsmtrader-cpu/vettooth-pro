@@ -63,14 +63,37 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const vets = window.vtVets();
   const money = (n) => window.vtMoney(n);
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
-  const parseMoney = (s) => window.vtFlow ? window.vtFlow.parseMoney(s) : (Number(String(s == null ? '' : s).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0);
+  // Fallback (sem vt-flow.js) com a MESMA semântica BR do núcleo:
+  // vírgula é decimal ('180,00' = 180); ponto+vírgula = milhar+decimal.
+  const parseMoney = (s) => {
+    if (window.vtFlow) return window.vtFlow.parseMoney(s);
+    if (typeof s === 'number') return s || 0;
+    let t = String(s == null ? '' : s).replace(/[^\d.,-]/g, '');
+    if (t.indexOf(',') >= 0 && t.indexOf('.') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    else if (t.indexOf(',') >= 0) t = t.replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    return Number(t) || 0;
+  };
   const [data, setData] = vtUseState(at.date || (window.PR ? window.PR.todayBR() : ''));
   const [hora, setHora] = vtUseState(at.time || (window.PR && window.PR.nowHM ? window.PR.nowHM() : '09:00'));
   const [prof, setProf] = vtUseState((at.vet || '').replace('M.V. ', '') || (vets[0] ? vets[0].name : ''));
   const [consultaOn, setConsultaOn] = vtUseState(true);
-  const [consultaValor, setConsultaValor] = vtUseState(() => { const v = parseMoney(at.value); return v ? money(v) : 'R$ 180,00'; });
-  const [procs, setProcs] = vtUseState([]);
+  /* Rodada 2 (item 2): reabrir a Finalizar de atendimento JÁ finalizado
+     mostra os itens ORIGINAIS do fechamento (at.itens), nunca
+     parseMoney(at.value) — após o fechamento, at.value guarda o TOTAL
+     e a consulta renascia valendo o total (900 -> total 1.300). */
+  const itensFech = (at.fechamento && at.fechamento.atId === at.id && Array.isArray(at.itens)) ? at.itens : null;
+  const itemConsultaFech = itensFech ? itensFech.find((i) => i.tipo === 'Consulta') : null;
+  const [consultaValor, setConsultaValor] = vtUseState(() => {
+    if (itemConsultaFech) return money(parseMoney(itemConsultaFech.valor));
+    const v = parseMoney(at.value); return v ? money(v) : 'R$ 180,00';
+  });
+  const [procs, setProcs] = vtUseState(() => itensFech
+    ? itensFech.filter((i) => i.tipo === 'Procedimento').map((i) => ({ nome: i.nome || '', valor: money(parseMoney(i.valor)) }))
+    : []);
   const [meds, setMeds] = vtUseState([]);
+  // Rodada 2 (item 5): data do recebimento, junto do checkbox e da forma.
+  const [dataPagto, setDataPagto] = vtUseState(() => window.PR ? window.PR.todayBR() : '');
   const [forma, setForma] = vtUseState('Pix');
   const [pago, setPago] = vtUseState(false);
   const [whats, setWhats] = vtUseState(true);
@@ -91,8 +114,10 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
 
   const confirm = () => {
     if (total <= 0) { window.vtToast('Informe ao menos um valor para o atendimento.', 'err'); return; }
+    const mPag = String(dataPagto || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    const paidAt = pago && mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null;
     onConfirm({
-      data, hora, prof, forma, pago, enviarWhats: whats, whatsNum,
+      data, hora, prof, forma, pago, paidAt, enviarWhats: whats, whatsNum,
       consulta: { on: consultaOn, valor: subConsulta },
       procedimentos: procs.filter((p) => (p.nome || '').trim()).map((p) => ({ nome: p.nome.trim(), valor: parseMoney(p.valor) })),
       medicamentos: meds.filter((m) => (m.nome || '').trim()).map((m) => ({ nome: m.nome.trim(), qtd: Number(m.qtd) || 0, unit: parseMoney(m.unit), total: (Number(m.qtd) || 0) * parseMoney(m.unit) })),
@@ -164,6 +189,11 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
             <span className="vtf-inputwrap"><select className="vtf-input" value={forma} onChange={(e) => setForma(e.target.value)}>{FORMAS.map((m) => <option key={m}>{m}</option>)}</select></span></label>
         </div>
         <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={pago} onChange={(e) => setPago(e.target.checked)} /> Pagamento já recebido (lança como Pago; senão, Pendente)</label>
+        {pago && (
+          <div className="vt-form-row">
+            <VtField label="Data do recebimento" value={dataPagto} onChange={(v) => setDataPagto(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="30%" />
+          </div>
+        )}
         <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> Enviar resumo por WhatsApp ao tutor {whatsNum ? <b style={{ marginLeft: 4 }}>({whatsNum})</b> : <i style={{ color: 'var(--muted)' }}>(sem número cadastrado)</i>}</label>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
@@ -266,6 +296,8 @@ function FinalizarAtendimentoModal({ at, onClose, onConfirm }) {
   const [value, setValue] = vtUseState(at.value || '');
   const [method, setMethod] = vtUseState('Pix');
   const [pago, setPago] = vtUseState(true);
+  // Rodada 2 (item 5): data do recebimento junto do checkbox + forma.
+  const [dataPagto, setDataPagto] = vtUseState(() => window.PR ? window.PR.todayBR() : '');
   const [obs, setObs] = vtUseState('');
   const METHODS = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Boleto', 'Convênio'];
   return (
@@ -280,11 +312,16 @@ function FinalizarAtendimentoModal({ at, onClose, onConfirm }) {
             <span className="vtf-inputwrap"><select className="vtf-input" value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m}>{m}</option>)}</select></span></label>
         </div>
         <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={pago} onChange={(e) => setPago(e.target.checked)} /> Pagamento já recebido (lança como Pago; senão, Pendente)</label>
+        {pago && (
+          <div className="vt-form-row">
+            <VtField label="Data do recebimento" value={dataPagto} onChange={(v) => setDataPagto(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="48%" />
+          </div>
+        )}
         <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Observações</span>
           <span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 60, resize: 'vertical', fontFamily: 'inherit' }} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observações do encerramento…" /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="vt-btn-primary" style={{ background: 'var(--green)' }} onClick={() => onConfirm({ value, method, pago, obs })}><VtIcon name="check" size={16} /> Concluir e lançar</button>
+          <button className="vt-btn-primary" style={{ background: 'var(--green)' }} onClick={() => { const mPag = String(dataPagto || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); onConfirm({ value, method, pago, paidAt: pago && mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null, obs }); }}><VtIcon name="check" size={16} /> Concluir e lançar</button>
         </div>
       </div>
     </div>
@@ -453,7 +490,10 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           const money = (n) => window.vtMoney(n);
           if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
           const d = (store && store.getData()) || {};
-          const res = F.finalizarAtendimento(at, d, { items: info.items, pago: false, forma: null, modo: 'porItem' });
+          // Rodada 2 (item 5): respeita o "Pagamento já recebido" da aba
+          // Finalizar do prontuário (antes era fixo pago:false/forma:null
+          // e o lançamento nascia sempre pendente, sem método).
+          const res = F.finalizarAtendimento(at, d, { items: info.items, pago: !!info.pago, forma: info.forma || null, paidAt: info.paidAt || null, modo: 'porItem' });
           if (res.duplicado) {
             window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
             setView({ mode: 'list' });
@@ -545,7 +585,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     };
     const d = (store && store.getData()) || {};
     const res = F.finalizarAtendimento(atComInfo, d, {
-      pago: !!info.pago, forma: info.forma, modo: 'agregado', vet: info.prof,
+      pago: !!info.pago, forma: info.forma, paidAt: info.paidAt || null, modo: 'agregado', vet: info.prof,
     });
     if (res.duplicado) {
       window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
@@ -642,7 +682,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     const d = (store && store.getData()) || {};
     const atObs = { ...a, notes: info.obs ? ((a.notes ? a.notes + ' · ' : '') + info.obs) : a.notes };
     const item = { id: 'it-' + Date.now().toString(36), atId: a.id, patientId: a.patientId, tipo: a.type || 'Consulta', refId: null, nome: a.type || 'Atendimento', qtd: 1, valorUnit: val, desconto: 0, valor: val, custo: 0, insumos: [], status: 'realizado' };
-    const res = F.finalizarAtendimento(atObs, d, { items: [item], pago: !!info.pago, forma: info.method, modo: 'agregado' });
+    const res = F.finalizarAtendimento(atObs, d, { items: [item], pago: !!info.pago, forma: info.method, paidAt: info.paidAt || null, modo: 'agregado' });
     const paid = !!info.pago;
     if (res.duplicado) {
       window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');

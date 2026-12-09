@@ -69,8 +69,14 @@
       // '1.234,56': ponto = milhar, vírgula = decimal
       s = s.replace(/\./g, '').replace(',', '.');
     } else if (s.indexOf(',') >= 0) {
-      // '200,00': vírgula = decimal
+      // '200,00': vírgula = decimal (NUNCA remover a vírgula:
+      // '180,00' sem ela viraria 18000 — bug da rodada de testes)
       s = s.replace(',', '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      // Rodada 2: só pontos em grupos de 3 = milhar BR ('1.234' -> 1234,
+      // '180.000' -> 180000). Ponto decimal isolado ('200.00', '38.5')
+      // continua decimal, pois não casa o padrão de grupos de 3.
+      s = s.replace(/\./g, '');
     }
     var n = parseFloat(s);
     if (!Number.isFinite(n)) return 0;
@@ -213,6 +219,28 @@
   function montarItens(at, opts) {
     opts = opts || {};
     at = at || {};
+    /* Rodada 2 (itens 1 e 2 do teste): se o atendimento JÁ tem itens
+       gravados, eles são a fonte — nunca recomputar das fontes.
+       - Com fechamento: são os itens ORIGINAIS do fechamento. Antes,
+         a reabertura relia at.value, que finalizarAtendimento
+         sobrescreve com o TOTAL ('R$ 900,00'): a consulta renascia
+         valendo o total e o total inflava (900 + 400 = 1.300).
+       - Sem fechamento, com _itensEditados: são as edições feitas na
+         aba Finalizar e persistidas em at.itens via patch (antes a
+         edição vivia só no estado local do modal e se perdia ao
+         trocar de aba, voltando a R$ 0,00). */
+    if (Array.isArray(at.itens) && at.itens.length &&
+        ((at.fechamento && at.fechamento.atId === at.id) || at._itensEditados)) {
+      return at.itens.map(function (it, i) {
+        return {
+          id: it.id || ('it' + i), atId: at.id || null, patientId: it.patientId || at.patientId || null,
+          tipo: it.tipo || 'Procedimento', refId: it.refId || null, nome: it.nome || it.tipo || '',
+          qtd: Number(it.qtd) || 1, valorUnit: parseMoney(it.valorUnit !== undefined ? it.valorUnit : it.valor),
+          desconto: parseMoney(it.desconto), valor: parseMoney(it.valor),
+          custo: parseMoney(it.custo), insumos: it.insumos || [], status: it.status || 'realizado',
+        };
+      });
+    }
     var itens = [];
     var pid = at.patientId || null;
     var add = function (o) {
@@ -474,6 +502,9 @@
     var pago = !!opts.pago;
     var hoje = todayISO();
     var status = pago ? 'pago' : 'pendente';
+    // Rodada 2 (item 5): data do recebimento informada na Finalizar
+    // ("Pagamento já recebido" + forma + data). Sem ela, hoje.
+    var paidAt = pago ? (opts.paidAt || hoje) : null;
 
     // Baixa de estoque dos insumos dos itens (por itemId).
     var insumos = [];
@@ -499,7 +530,7 @@
             cat: catDe(it.tipo), desc: (it.nome || it.tipo) + ' — ' + patientName,
             patient: patientName, value: parseMoney(it.valor), desconto: parseMoney(it.desconto),
             taxaMaquininha: 0, valorLiquido: parseMoney(it.valor),
-            method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: pago ? hoje : null,
+            method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
           });
         });
       } else {
@@ -511,14 +542,18 @@
           kind: 'receita', cat: catAgreg, desc: (at.type || 'Atendimento') + ' — ' + patientName,
           patient: patientName, value: total, desconto: descontoGlobal,
           taxaMaquininha: 0, valorLiquido: total,
-          method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: pago ? hoje : null,
+          method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
         });
       }
     }
 
     var fechamento = {
       atId: at.id, total: total, desconto: descontoGlobal, taxa: 0,
-      forma: forma, parcelas: parcelas, pago: pago,
+      forma: forma, parcelas: parcelas, pago: pago, pagoEm: paidAt,
+      // Rodada 2 (item 2): valor ORIGINAL da consulta, gravado antes de
+      // at.value ser sobrescrito pelo total — referência para auditoria
+      // e para telas que precisem distinguir consulta de total.
+      valorConsulta: parseMoney(at.value),
       lancamentoIds: novosTx.map(function (t) { return t.id; }), em: nowISO(),
     };
 
@@ -633,6 +668,7 @@
     baixarEstoque: baixarEstoque,
     finalizarAtendimento: finalizarAtendimento,
     jaFechado: jaFechado,
+    fechamentoExistente: fechamentoExistente,
   };
   // Alias com V maiúsculo: as telas usam window.VtFlow.calcularTotais
   // e window.VtFlow.parseMoney (ver vt-app.jsx). Sem este alias o

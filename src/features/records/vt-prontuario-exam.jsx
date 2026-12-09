@@ -15,6 +15,89 @@ const PROGNOSTICO_OPTS = [
   { v: 'Desfavorável', color: '#dc2626' },
 ];
 
+/* ── Rodada 2 (item 3): preço padrão de exame ──────────────────────
+   CAUSA RAIZ do "exame nasce R$ 0,00": a rodada 1 buscava SÓ em
+   vtServiceCatalog('Exame'), mas o Catálogo de Serviços NÃO tem tipo
+   'Exame' (SVC_TIPOS = Procedimento/Vacina/Medicamento/Curativo) —
+   a busca voltava sempre vazia. Cadeia de resolução, sem inventar:
+     1. catálogo tipo 'Exame', nome exato;
+     2. catálogo INTEIRO (qualquer tipo — ex.: Hemograma cadastrado
+        como 'Procedimento'), nome exato;
+     3. catálogo inteiro, nome parcial (contém/contido), sem acento;
+     4. consultTypes (vtConsults): label exata/parcial — ex.:
+        'Radiografia' casa 'Radiografia Intraoral';
+     5. 0 (sem preço conhecido — não inventa).
+   O preço do catálogo pode estar em `preco` (campo da UI de Serviços)
+   ou `valor` (legado); os dois são lidos via parseMoney único. */
+function vtExNormNome(s) {
+  const t = String(s || '').trim().toLowerCase();
+  return t.normalize ? t.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : t;
+}
+function vtExParse(v) {
+  if (window.vtFlow) return window.vtFlow.parseMoney(v);
+  if (window.PR && window.PR.parseMoney) return window.PR.parseMoney(v) || 0;
+  return Number(v) || 0;
+}
+function vtExValorPadrao(nome) {
+  const alvo = vtExNormNome(nome);
+  if (!alvo) return 0;
+  const precoDe = (s) => vtExParse(s && (s.preco !== undefined && s.preco !== '' ? s.preco : s.valor));
+  if (window.vtServiceCatalog) {
+    const deExame = window.vtServiceCatalog('Exame') || [];
+    const exatoTipo = deExame.find((s) => vtExNormNome(s.nome) === alvo);
+    if (exatoTipo) return precoDe(exatoTipo);
+    const todos = window.vtServiceCatalog() || [];
+    const exato = todos.find((s) => vtExNormNome(s.nome) === alvo);
+    if (exato) return precoDe(exato);
+    const parcial = todos.find((s) => { const n = vtExNormNome(s.nome); return n && (n.includes(alvo) || alvo.includes(n)); });
+    if (parcial) return precoDe(parcial);
+  }
+  if (window.vtConsults) {
+    const cts = window.vtConsults() || [];
+    const ct = cts.find((c) => vtExNormNome(c.label) === alvo)
+      || cts.find((c) => { const n = vtExNormNome(c.label); return n && (n.includes(alvo) || alvo.includes(n)); });
+    if (ct) return vtExParse(ct.price);
+  }
+  return 0;
+}
+/* Linhas exibidas no bloco "Exames solicitados": une at.exames
+   (objetos e strings legadas) + nomes de at.examesComp, convertendo
+   string em objeto de solicitação com o valor resolvido acima. */
+function vtExLinhas(at) {
+  const linhas = [];
+  const vistos = new Set();
+  (at.exames || []).forEach((e) => {
+    const nome = typeof e === 'string' ? e : (e && e.nome);
+    if (!nome || vistos.has(nome)) return;
+    vistos.add(nome);
+    linhas.push(typeof e === 'object' && e
+      ? { nome, valor: e.valor !== undefined && e.valor !== '' ? e.valor : vtExValorPadrao(nome), status: e.status || 'solicitado', resultado: e.resultado || '' }
+      : { nome, valor: vtExValorPadrao(nome), status: 'solicitado', resultado: '' });
+  });
+  (at.examesComp || []).forEach((nome) => {
+    if (!nome || vistos.has(nome)) return;
+    vistos.add(nome);
+    linhas.push({ nome, valor: vtExValorPadrao(nome), status: 'solicitado', resultado: '' });
+  });
+  return linhas;
+}
+/* Grava valor/resultado na solicitação: cria o objeto se o exame só
+   existia como string (legado da aba Pedido de Exames) ou só em
+   examesComp — é isso que faz o resultado SALVAR e reaparecer. */
+function vtExPatchCampo(at, patch, nome, campo, valorCampo) {
+  const exames = (at.exames || []).slice();
+  const idx = exames.findIndex((e) => (typeof e === 'string' ? e : (e && e.nome)) === nome);
+  if (idx >= 0) {
+    const atual = exames[idx];
+    exames[idx] = typeof atual === 'object' && atual
+      ? { ...atual, [campo]: valorCampo }
+      : { nome, valor: vtExValorPadrao(nome), status: 'solicitado', resultado: '', data: window.PR ? window.PR.todayBR() : '', [campo]: valorCampo };
+  } else {
+    exames.push({ nome, valor: vtExValorPadrao(nome), status: 'solicitado', resultado: '', data: window.PR ? window.PR.todayBR() : '', [campo]: valorCampo });
+  }
+  patch({ exames });
+}
+
 /* ── Separador de seção estilo VetFicha ── */
 function SLabel({ color, children, first }) {
   return (
@@ -237,6 +320,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const models  = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
   const [view, setView] = eUse('pick');
+  const [novoExame, setNovoExame] = eUse('');
   const activeId = at.consultModel || 'geral';
   const activeM  = models.find((m) => m.id === activeId) || models[0];
   const activeC  = CONSULT_COLORS[activeId] || 'var(--teal)';
@@ -374,11 +458,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     // serviços ('Exame', nome exato), editável; sem catálogo, R$ 0.
     // Não há tela de laudo — só o campo resultado editável.
     const toggleCk = (item) => patch({ checklistTriagem: ck.includes(item) ? ck.filter((x) => x !== item) : [...ck, item] });
-    const exSol = (at.exames || []).filter((e) => typeof e === 'object');
-    const exValorPadrao = (nome) => {
-      const svc = window.vtServiceCatalog ? window.vtServiceCatalog('Exame').find((s) => (s.nome || '').trim().toLowerCase() === nome.trim().toLowerCase()) : null;
-      return svc ? (window.vtFlow ? window.vtFlow.parseMoney(svc.preco) : (Number(svc.preco) || 0)) : 0;
-    };
+    // Rodada 2 (item 3): linhas do bloco = objetos + strings legadas +
+    // nomes de examesComp (vtExLinhas); preço via vtExValorPadrao
+    // (cadeia catálogo→consultTypes→0 no topo do arquivo).
+    const exSol = vtExLinhas(at);
+    const exValorPadrao = vtExValorPadrao;
     const toggleEx = (item) => {
       const nomes = exC.includes(item) ? exC.filter((x) => x !== item) : [...exC, item];
       let exames = (at.exames || []).slice();
@@ -391,8 +475,14 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
       }
       patch({ examesComp: nomes, exames });
     };
-    const setExameValor = (nome, valor) => patch({ exames: (at.exames || []).map((e) => (typeof e === 'object' && e.nome === nome) ? { ...e, valor: Number(valor) || 0 } : e) });
-    const setExameResultado = (nome, resultado) => patch({ exames: (at.exames || []).map((e) => (typeof e === 'object' && e.nome === nome) ? { ...e, resultado } : e) });
+    // Valor guarda o TEXTO cru digitado (item 7: parsear a cada tecla
+    // destruía a vírgula — '180,00' virava 18000); quem lê
+    // (montarItens/buildChargeItems) usa o parseMoney único.
+    // vtExPatchCampo cria o objeto de solicitação quando o exame só
+    // existia como string/em examesComp — sem isso, valor e resultado
+    // editados não salvavam (map não encontrava objeto com esse nome).
+    const setExameValor = (nome, valor) => vtExPatchCampo(at, patch, nome, 'valor', valor);
+    const setExameResultado = (nome, resultado) => vtExPatchCampo(at, patch, nome, 'resultado', resultado);
 
     return (
       <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--line)', boxShadow: '0 2px 14px rgba(0,0,0,0.07)', background: 'var(--card)' }}>
@@ -586,7 +676,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
                 {exSol.map((ex) => (
                   <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
                     <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
-                    <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor || ''} onChange={(e) => setExameValor(ex.nome, parseFloat(String(e.target.value).replace(',', '.')) || 0)} placeholder="0,00" /></label>
+                    <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => setExameValor(ex.nome, e.target.value)} placeholder="0,00" /></label>
                     <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
                   </div>
                 ))}
@@ -881,6 +971,32 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
                 })}
               </div>
             </div>
+          </div>
+
+          {/* ─── 6b. EXAMES SOLICITADOS — valor e resultado (rodada 2, item 3) ───
+              Antes este bloco só existia no formulário de Odontologia:
+              nas demais especialidades (Clínica Geral, Cardiologia…)
+              não havia campo de resultado em lugar nenhum e exame
+              pedido como string nascia R$ 0,00. As linhas vêm de
+              vtExLinhas (objetos + strings + examesComp); editar valor
+              ou resultado cria/atualiza o objeto de solicitação via
+              patch (autosave) — salva e reaparece ao reabrir. */}
+          <SLabel color={activeC}>Exames Solicitados — Valor e Resultado</SLabel>
+          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px' }}>
+            {vtExLinhas(at).length === 0 && <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--muted)' }}>Nenhum exame solicitado neste atendimento.</p>}
+            {vtExLinhas(at).map((ex) => (
+              <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
+                <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => vtExPatchCampo(at, patch, ex.nome, 'valor', e.target.value)} placeholder="0,00" /></label>
+                <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => vtExPatchCampo(at, patch, ex.nome, 'resultado', e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              <input value={novoExame} onChange={(e) => setNovoExame(e.target.value)} placeholder="Nome do exame (ex.: Hemograma)" style={{ flex: '1 1 220px', fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 11px', background: '#fff', boxSizing: 'border-box' }} />
+              <button onClick={() => { const nome = novoExame.trim(); if (!nome) return; vtExPatchCampo(at, patch, nome, 'valor', vtExValorPadrao(nome)); if (!(at.examesComp || []).includes(nome)) patch({ examesComp: [...(at.examesComp || []), nome] }); setNovoExame(''); }}
+                style={{ padding: '8px 16px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Adicionar exame</button>
+            </div>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário.</p>
           </div>
 
           {/* ─── 7. TRATAMENTO ─── */}

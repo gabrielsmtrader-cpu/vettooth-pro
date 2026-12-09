@@ -419,6 +419,13 @@ function buildChargeItems(at, vaccines) {
     return window.vtFlow.montarItens(at, { vaccines: vaccines, incluirOrcamento: false, incluirVendas: false });
   }
   const pm = (v) => window.PR.parseMoney(v) || 0;
+  // Rodada 2 (itens 1/2): fallback com a mesma regra do núcleo — itens
+  // já gravados (fechamento ou edição persistida da aba Finalizar) são
+  // a fonte; nunca recomputar a partir de at.value (que, após o
+  // fechamento, guarda o TOTAL e inflava a reabertura).
+  if (Array.isArray(at.itens) && at.itens.length && ((at.fechamento && at.fechamento.atId === at.id) || at._itensEditados)) {
+    return at.itens.map((it, i) => ({ id: it.id || ('it' + i), atId: at.id || null, patientId: it.patientId || at.patientId || null, tipo: it.tipo || 'Procedimento', refId: it.refId || null, nome: it.nome || it.tipo || '', qtd: Number(it.qtd) || 1, valorUnit: pm(it.valorUnit !== undefined ? it.valorUnit : it.valor), desconto: pm(it.desconto), valor: pm(it.valor), custo: pm(it.custo), insumos: it.insumos || [], status: it.status || 'realizado' }));
+  }
   const items = [];
   const add = (o) => items.push({ id: o.id, atId: at.id || null, patientId: at.patientId || null, tipo: o.tipo, refId: o.refId || null, nome: o.nome, qtd: o.qtd || 1, valorUnit: pm(o.valor), desconto: 0, valor: pm(o.valor), custo: pm(o.custo), insumos: o.insumos || [], status: 'realizado' });
   add({ id: 'c0', tipo: 'Consulta', nome: at.type || 'Consulta', valor: pm(at.value), custo: 0 });
@@ -456,17 +463,43 @@ function buildChargeItems(at, vaccines) {
 function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   const money = window.PR.money;
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
+  // Parse ÚNICO (rodada 2, item 7): vtFlow.parseMoney — '180,00' = 180,
+  // '1.234,56' = 1234.56. Nunca parseFloat/replace local aqui.
+  const pmVal = (v) => window.vtFlow ? window.vtFlow.parseMoney(v) : (window.PR ? window.PR.parseMoney(v) : (Number(v) || 0));
   const [items, setItems] = pUse(() => buildChargeItems(at, vaccines));
   const [obs, setObs] = pUse('');
   const [sent, setSent] = pUse(false);
+  // Rodada 2 (item 5): "Pagamento já recebido" NESTA tela também —
+  // checkbox + forma + data, sempre visíveis. Antes só existia nos
+  // modais de vt-atendimentos.jsx e esta aba lançava sempre pendente.
+  const [pago, setPago] = pUse(false);
+  const [formaPag, setFormaPag] = pUse('Pix');
+  const [dataPag, setDataPag] = pUse(() => window.PR.todayBR());
+  const FORMAS_PAG = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Boleto', 'Convênio'];
+  const jaFinalizado = !!(at.fechamento && at.fechamento.atId === at.id);
 
-  const updItem = (id, val) => setItems((prev) => prev.map((x) => x.id === id ? { ...x, valor: parseFloat(String(val).replace(/[^\d,.]/, '').replace(',', '.')) || 0 } : x));
-  const delItem = (id) => setItems((prev) => prev.filter((x) => x.id !== id));
-  const addLine = () => setItems((prev) => [...prev, { id: 'ex' + Date.now(), tipo: 'Procedimento', nome: '', valor: 0, custo: 0 }]);
-  const updNome = (id, v) => setItems((prev) => prev.map((x) => x.id === id ? { ...x, nome: v } : x));
+  /* Rodada 2 (item 1): TODA edição nesta aba é PERSISTIDA no
+     atendimento via patch (mesmo mecanismo de autosave das outras
+     abas): grava at.itens normalizados + _itensEditados, e
+     buildChargeItems/montarItens passam a ler at.itens — o valor
+     sobrevive à troca de aba e à reabertura. Antes a edição vivia só
+     no useState local e voltava a R$ 0,00.
+     O estado local guarda o TEXTO cru digitado (item 7): parsear a
+     cada tecla destruía a vírgula no meio da digitação
+     ('180,' -> 180 -> '1800' -> R$ 18.000). O parse acontece só no
+     total exibido, na persistência e na confirmação. */
+  const persistItems = (next) => {
+    if (!patch) return;
+    const norm = next.map((x) => ({ ...x, valorUnit: pmVal(x.valorUnit !== undefined ? x.valorUnit : x.valor), valor: pmVal(x.valor), custo: pmVal(x.custo), desconto: pmVal(x.desconto) }));
+    patch({ itens: norm, _itensEditados: true });
+  };
+  const updItem = (id, val) => setItems((prev) => { const next = prev.map((x) => x.id === id ? { ...x, valor: val } : x); persistItems(next); return next; });
+  const delItem = (id) => setItems((prev) => { const next = prev.filter((x) => x.id !== id); persistItems(next); return next; });
+  const addLine = () => setItems((prev) => { const next = [...prev, { id: 'ex' + Date.now(), tipo: 'Procedimento', nome: '', valor: 0, custo: 0 }]; persistItems(next); return next; });
+  const updNome = (id, v) => setItems((prev) => { const next = prev.map((x) => x.id === id ? { ...x, nome: v } : x); persistItems(next); return next; });
 
-  const total = items.reduce((s, i) => s + (Number(i.valor) || 0), 0);
-  const custo = items.reduce((s, i) => s + (Number(i.custo) || 0), 0);
+  const total = items.reduce((s, i) => s + pmVal(i.valor), 0);
+  const custo = items.reduce((s, i) => s + pmVal(i.custo), 0);
   const lucro = total - custo;
 
   const orcAprovado = at.orcamento && at.orcamento.aprovado && (at.orcamento.items || []).length > 0;
@@ -480,11 +513,19 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   const lucroCobrar = totalCobrar - custoCobrar;
 
   const confirmar = () => {
+    // Rodada 2 (item 2): reabertura de atendimento já finalizado é só
+    // leitura dos itens do fechamento — confirmar de novo não relança
+    // (o núcleo também bloqueia por duplicata, defesa em profundidade).
+    if (jaFinalizado) { window.vtToast('Este atendimento já foi finalizado — os itens exibidos são os do fechamento original.', 'err'); return; }
     if (totalCobrar <= 0) { window.vtToast('Informe o valor de pelo menos um item antes de finalizar.', 'err'); return; }
+    // Normaliza o texto cru dos valores para número ANTES de fechar.
+    const itemsNorm = items.map((x) => ({ ...x, valorUnit: pmVal(x.valorUnit !== undefined ? x.valorUnit : x.valor), valor: pmVal(x.valor), custo: pmVal(x.custo), desconto: pmVal(x.desconto) }));
     const itemsFin = orcAprovado
-      ? [...items, { id: 'it-orc', atId: at.id, patientId: at.patientId, tipo: 'Orçamento', refId: null, nome: 'Orçamento aprovado', qtd: 1, valorUnit: orcTotal, desconto: 0, valor: orcTotal, custo: orcCusto, insumos: [], status: 'realizado' }]
-      : items;
-    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0 };
+      ? [...itemsNorm, { id: 'it-orc', atId: at.id, patientId: at.patientId, tipo: 'Orçamento', refId: null, nome: 'Orçamento aprovado', qtd: 1, valorUnit: orcTotal, desconto: 0, valor: orcTotal, custo: orcCusto, insumos: [], status: 'realizado' }]
+      : itemsNorm;
+    const mPag = String(dataPag || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    const paidAtISO = mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null;
+    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0, pago, forma: formaPag, paidAt: pago ? paidAtISO : null };
     // O fechamento (fechamento + lançamentos, idempotente por atId) é feito
     // pelo núcleo vt-flow.js dentro de onFinalizar — não gravar fechamento
     // aqui, senão o núcleo o leria como "já finalizado".
@@ -499,7 +540,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       <div style={{ textAlign: 'center', padding: '60px 24px' }}>
         <div style={{ fontSize: 48, marginBottom: 16 }}>✓</div>
         <h2 style={{ color: 'var(--green)', marginBottom: 8 }}>Atendimento finalizado!</h2>
-        <p className="vt-muted">{money(totalCobrar)} enviado para Finanças › A Receber. Selecione a forma de pagamento e a data por lá ao dar entrada.</p>
+        <p className="vt-muted">{pago ? <>{money(totalCobrar)} lançado em Finanças como <b>pago</b> via {formaPag}.</> : <>{money(totalCobrar)} enviado para Finanças › A Receber, pendente de pagamento.</>}</p>
       </div>
     );
   }
@@ -512,6 +553,12 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
           <p className="pr-h-sub">{patient.name} · {at.type || 'Consulta'} · {fmtDate(at.date)}</p>
         </div>
       </div>
+
+      {jaFinalizado && (
+        <div className="vt-ai-note" style={{ marginBottom: 16, background: '#ecfdf5', borderColor: '#6ee7b7' }}>
+          <VtIcon name="check" size={15} /> Atendimento já finalizado em {fmtDate(String(at.fechamento.em || '').slice(0, 10))} — os itens e o total abaixo são os do fechamento original ({money(at.fechamento.total)}). Nada será lançado novamente.
+        </div>
+      )}
 
       {/* Itens do atendimento */}
       <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
@@ -535,7 +582,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
                 </td>
                 <td><input value={item.nome} onChange={(e) => updNome(item.id, e.target.value)} placeholder="Descrição" style={{ width: '100%' }} /></td>
                 <td>
-                  <input className="num" value={item.valor || ''} onChange={(e) => updItem(item.id, e.target.value)} placeholder="0" style={{ fontWeight: 700 }} />
+                  <input className="num" value={item.valor === null || item.valor === undefined ? '' : item.valor} onChange={(e) => updItem(item.id, e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} />
                 </td>
                 <td><button className="pr-del-btn" onClick={() => delItem(item.id)}>✕</button></td>
               </tr>
@@ -565,6 +612,30 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
         </div>
       </div>
 
+      {/* Rodada 2 (item 5): Pagamento já recebido — sempre visível */}
+      <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+        <h3 className="vt-sec-title" style={{ marginBottom: 10 }}>Pagamento</h3>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, marginBottom: pago ? 12 : 0 }}>
+          <input type="checkbox" checked={pago} disabled={jaFinalizado} onChange={(e) => setPago(e.target.checked)} />
+          Pagamento já recebido
+          <span className="vt-muted" style={{ fontWeight: 400, fontSize: 12.5 }}>(marcado: lança como Pago; desmarcado: Pendente em Finanças › A Receber)</span>
+        </label>
+        {pago && (
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <label className="pr-field" style={{ flex: '1 1 200px' }}>
+              <span>Forma de pagamento</span>
+              <select value={formaPag} onChange={(e) => setFormaPag(e.target.value)} style={{ width: '100%' }}>
+                {FORMAS_PAG.map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </label>
+            <label className="pr-field" style={{ flex: '1 1 160px' }}>
+              <span>Data do recebimento</span>
+              <input value={dataPag} onChange={(e) => setDataPag(window.maskDate ? window.maskDate(e.target.value) : e.target.value)} placeholder="DD/MM/AAAA" />
+            </label>
+          </div>
+        )}
+      </div>
+
       {/* Orçamento aprovado — aviso */}
       {orcAprovado && (
         <div className="vt-ai-note" style={{ marginBottom: 16, background: '#fef3c7', borderColor: '#fbbf24' }}>
@@ -573,10 +644,10 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       )}
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button className="vt-btn-primary" style={{ background: 'var(--green)', fontSize: 15, padding: '10px 24px' }} onClick={confirmar}>
-          <VtIcon name="check" size={17} /> Confirmar e enviar para Finanças
+        <button className="vt-btn-primary" style={{ background: 'var(--green)', fontSize: 15, padding: '10px 24px' }} onClick={confirmar} disabled={jaFinalizado}>
+          <VtIcon name="check" size={17} /> {jaFinalizado ? 'Atendimento já finalizado' : (pago ? 'Confirmar, lançar como pago' : 'Confirmar e enviar para Finanças')}
         </button>
-        <span className="vt-muted" style={{ fontSize: 13 }}>O atendimento será finalizado e o valor enviado para Finanças › A Receber, pendente de pagamento.</span>
+        <span className="vt-muted" style={{ fontSize: 13 }}>{pago ? 'O atendimento será finalizado e o valor lançado em Finanças como pago.' : 'O atendimento será finalizado e o valor enviado para Finanças › A Receber, pendente de pagamento.'}</span>
       </div>
     </div>
   );
@@ -823,7 +894,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
         {tab === 'anexos' && <PrAnexos at={at} patch={patch} />}
         {tab === 'orcamento' && <PrOrcamento at={at} patch={patch} patient={patient} />}
         {tab === 'vendas' && <PrVendas at={at} patch={patch} />}
-        {tab === 'final' && <PrFinalizar key={'fin-' + (at.procedimentos||[]).length + '-' + (at.medicamentos||[]).length + '-' + (vaccines||[]).length} at={at} patch={patch} patient={patient} vaccines={vaccines} onFinalizar={onFinalizar} onCommit={onCommit} />}
+        {tab === 'final' && <PrFinalizar key={'fin-' + (at.procedimentos||[]).length + '-' + (at.medicamentos||[]).length + '-' + (vaccines||[]).length + '-' + (at.cirurgias||[]).length + '-' + (at.exames||[]).length + '-' + (at.fechamento ? 'F' : 'A')} at={at} patch={patch} patient={patient} vaccines={vaccines} onFinalizar={onFinalizar} onCommit={onCommit} />}
       </div>
       {pesoModal && <PesoModal p={patient} scale={window.VtScores.scaleFor(patient.species)} onClose={() => setPesoModal(false)} onSave={(w) => { onAddWeight(w); setPesoModal(false); }} />}
       {waModal && <WaTemplatesModal at={at} patient={patient} vaccines={vaccines} onClose={() => setWaModal(false)} />}
@@ -852,6 +923,45 @@ function buildHistory(patient, weights) {
     date: w.date, title: 'Pesagem', desc: `${w.weight} · ECC ${w.score}/9`, cat: 'Pesagens', color: '#1fa971',
     notes: w.obs,
   }));
+  /* Rodada 2 (itens 3 e 4): exames, vacinas e procedimentos registrados
+     DENTRO dos atendimentos viram eventos próprios do histórico. Antes só
+     o tipo do atendimento era categorizado, então o exame/vacina de uma
+     consulta clínica nunca aparecia no Histórico clínico nem nos tiles
+     "Último exame/vacina/procedimento" do Resumo. Sem `value` de propósito:
+     o valor já está no evento do atendimento e o Resumo soma os valores
+     do histórico — contar de novo inflaria o "Total gasto pelo tutor". */
+  const seenVac = {};
+  const pushVac = (v, atDate) => {
+    if (!v || typeof v !== 'object') return;
+    const nome = v.tipo || v.nome || 'Vacina';
+    const dt = v.aplicacao || v.data || atDate;
+    const key = nome + '|' + dt;
+    if (seenVac[key]) return; seenVac[key] = 1;
+    events.push({
+      date: dt, title: 'Vacina — ' + nome, desc: nome, vet: (v.vet || '').replace('M.V. ', ''),
+      color: '#7c3aed', notes: v.proxima ? ('Próxima dose: ' + v.proxima) : undefined, cat: 'Vacinas',
+    });
+  };
+  ats.forEach((a) => {
+    (a.exames || []).forEach((e) => {
+      if (e && typeof e === 'object') {
+        events.push({
+          date: e.data || a.date, title: 'Exame — ' + (e.nome || 'Exame'), desc: e.nome || 'Exame',
+          vet: (a.vet || '').replace('M.V. ', ''), color: '#059669',
+          notes: e.resultado ? ('Resultado: ' + e.resultado) : (e.status === 'solicitado' ? 'Solicitado' : undefined),
+          cat: 'Exames',
+        });
+      } else if (e) {
+        events.push({ date: a.date, title: 'Exame — ' + String(e), desc: String(e), vet: (a.vet || '').replace('M.V. ', ''), color: '#059669', cat: 'Exames' });
+      }
+    });
+    (a.vacinas || []).forEach((v) => pushVac(v, a.date));
+    (a.procedimentos || []).forEach((p) => {
+      const nome = (p && (p.nome || p.name)) || 'Procedimento';
+      events.push({ date: a.date, title: nome, desc: nome, vet: (a.vet || '').replace('M.V. ', ''), color: '#7c3aed', cat: 'Procedimentos' });
+    });
+  });
+  (((d.vaccines || {})[patient.id]) || []).forEach((v) => pushVac(v, undefined));
   return events.sort((a, b) => parseBR(b.date) - parseBR(a.date));
 }
 
