@@ -9,7 +9,26 @@ const f4Money = (n) => window.vtMoney(n);
 const f4Today = () => new Date().toISOString().slice(0, 10);
 const f4Fmt = (iso) => { if (!iso) return '—'; if (window.vtFormatDate) return window.vtFormatDate(iso); const [y,m,d] = iso.split('-'); return `${d}/${m}/${y}`; };
 function f4UID() { return 'F4' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
-function f4ParseMoney(v) { return Number((v||'').toString().replace(/[^\d,]/g,'').replace(',','.')) || 0; }
+/* Parse de valor ÚNICO (rodada 2, item 7): delega ao núcleo
+   (window.vtFlow.parseMoney / window.vtParseMoney). O parse local
+   antigo removia o ponto, então '180.00' virava 18000. Fallback =
+   mesma regra do núcleo, nunca remover a vírgula nem tratar o
+   valor como centavos. */
+function f4ParseMoney(v) {
+  try {
+    const core = (window.vtFlow && window.vtFlow.parseMoney) || window.vtParseMoney;
+    if (core) return Number(core(v)) || 0;
+  } catch (e) {}
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  let s = String(v).trim().replace(/[^0-9.,-]/g, '');
+  if (!s) return 0;
+  const neg = s.charAt(0) === '-'; s = s.replace(/-/g, '');
+  if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  else if (s.indexOf(',') >= 0) s = s.replace(',', '.');
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? (neg ? -n : n) : 0;
+}
 const f4Months = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
 /* ---- Contas bancárias helpers ---- */

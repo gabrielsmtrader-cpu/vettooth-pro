@@ -134,7 +134,27 @@ const finToday = () => new Date().toISOString().slice(0, 10);
 const finBRL = (n) => window.vtMoney(n);
 function finUID() { return 'T' + Date.now().toString(36) + Math.floor(Math.random() * 1000); }
 function finDaysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
-function finParseMoney(v) { return Number((v || '').toString().replace(/[^\d,]/g, '').replace(',', '.')) || 0; }
+/* Parse de valor ÚNICO (rodada 2, item 7): delega ao núcleo
+   (window.vtFlow.parseMoney / window.vtParseMoney), que trata
+   '180,00', 'R$ 180,00', '1.234,56' e '180.00' como número em reais.
+   O parse local antigo removia o ponto ('180.00' virava 18000) e era
+   uma segunda fonte de divergência. Fallback = mesma regra do núcleo,
+   nunca remover a vírgula nem tratar o valor como centavos. */
+function finParseMoney(v) {
+  try {
+    const core = (window.vtFlow && window.vtFlow.parseMoney) || window.vtParseMoney;
+    if (core) return Number(core(v)) || 0;
+  } catch (e) {}
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  let s = String(v).trim().replace(/[^0-9.,-]/g, '');
+  if (!s) return 0;
+  const neg = s.charAt(0) === '-'; s = s.replace(/-/g, '');
+  if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  else if (s.indexOf(',') >= 0) s = s.replace(',', '.');
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? (neg ? -n : n) : 0;
+}
 
 function finSeed() {
   return {
@@ -340,7 +360,7 @@ function ReceitaTab({ fin, save }) {
   const del = (id) => save({ ...fin, tx: fin.tx.filter((t) => t.id !== id) });
   return (
     <div>
-      <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Receita · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>({list.length} no período)</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
+      <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Receita recebida · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>({list.length} no período · só pagos)</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
       <div className="fin-addbar">
         <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} placeholder="Ex.: Consulta — Luna" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
         <label className="vtf"><span className="vtf-label">Categoria</span><select className="vtf-input" value={form.cat} onChange={(e) => setForm({ ...form, cat: e.target.value })}>{FIN_REV_CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -374,6 +394,10 @@ function CustosTab({ fin, save }) {
   const [form, setForm] = vtUseState({ cat: FIN_COST_CATS[0] });
   const list = fin.tx.filter((t) => t.kind === 'custo' && inPeriod(t.date, period));
   const total = list.reduce((s, t) => s + t.value, 0);
+  // Split pago × a pagar (rodada 2, item 6): esta lista mistura os dois,
+  // então o cabeçalho mostra as duas parcelas em vez de um total seco.
+  const totalPago = list.filter((t) => t.status === 'pago').reduce((s, t) => s + t.value, 0);
+  const totalPend = list.filter((t) => t.status !== 'pago').reduce((s, t) => s + t.value, 0);
   const periodDays = { dia: 1, semana: 7, mes: 30, ano: 365 }[period];
   const media = total / periodDays;
   const add = () => {
@@ -384,7 +408,7 @@ function CustosTab({ fin, save }) {
   const del = (id) => save({ ...fin, tx: fin.tx.filter((t) => t.id !== id) });
   return (
     <div>
-      <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Custos · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>· média {finBRL(media)}/dia</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
+      <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Custos · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>· pago {finBRL(totalPago)} · a pagar {finBRL(totalPend)} · média {finBRL(media)}/dia</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
       <div className="fin-addbar">
         <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} placeholder="Ex.: Conta de luz" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
         <label className="vtf"><span className="vtf-label">Categoria</span><select className="vtf-input" value={form.cat} onChange={(e) => setForm({ ...form, cat: e.target.value })}>{FIN_COST_CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -436,29 +460,29 @@ function RelatoriosFin({ fin }) {
   return (
     <div>
       <div className="fin-row4">
-        <div className="fin-kpi"><div className="lbl">Receita ({year})</div><div className="val up">{finBRL(totRev)}</div></div>
-        <div className="fin-kpi"><div className="lbl">Custos ({year})</div><div className="val down">{finBRL(totCost)}</div></div>
-        <div className="fin-kpi"><div className="lbl">Lucro</div><div className={`val ${lucro >= 0 ? 'up' : 'down'}`}>{finBRL(lucro)}</div><div className="sub">{lucro >= 0 ? 'resultado positivo' : 'prejuízo'}</div></div>
-        <div className="fin-kpi"><div className="lbl">Melhor mês</div><div className="val">{MES[bestMonth]}</div><div className="sub">{finBRL(rev[bestMonth])}</div></div>
+        <div className="fin-kpi"><div className="lbl">Receita recebida ({year})</div><div className="val up">{finBRL(totRev)}</div><div className="sub">só pagos · pendente fica no A Receber</div></div>
+        <div className="fin-kpi"><div className="lbl">Custos pagos ({year})</div><div className="val down">{finBRL(totCost)}</div></div>
+        <div className="fin-kpi"><div className="lbl">Lucro (sobre o recebido)</div><div className={`val ${lucro >= 0 ? 'up' : 'down'}`}>{finBRL(lucro)}</div><div className="sub">{lucro >= 0 ? 'resultado positivo' : 'prejuízo'}</div></div>
+        <div className="fin-kpi"><div className="lbl">Melhor mês</div><div className="val">{MES[bestMonth]}</div><div className="sub">recebido {finBRL(rev[bestMonth])}</div></div>
       </div>
       <div className="vt-grid" style={{ gridTemplateColumns: '1.5fr 1fr', alignItems: 'start', marginBottom: 16 }}>
         <div className="vt-card vt-sec">
-          <h3 className="vt-sec-title">Receita × Custos por mês</h3>
+          <h3 className="vt-sec-title">Receita × Custos por mês (recebido/pago)</h3>
           <div className="fin-bars2">
             {MES.map((m, i) => (
               <div key={m} className="fin-bg2">
                 <div className="fin-bpair">
-                  <div className="fin-bar2 r" style={{ height: `${(rev[i] / max) * 100}%` }} title={`Receita ${finBRL(rev[i])}`} />
-                  <div className="fin-bar2 c" style={{ height: `${(cost[i] / max) * 100}%` }} title={`Custo ${finBRL(cost[i])}`} />
+                  <div className="fin-bar2 r" style={{ height: `${(rev[i] / max) * 100}%` }} title={`Receita recebida ${finBRL(rev[i])}`} />
+                  <div className="fin-bar2 c" style={{ height: `${(cost[i] / max) * 100}%` }} title={`Custo pago ${finBRL(cost[i])}`} />
                 </div>
                 <span className="fin-blbl">{m}</span>
               </div>
             ))}
           </div>
-          <div className="vt-chart-legend" style={{ marginTop: 10 }}><span><i style={{ background: 'var(--teal)' }} /> Receita</span><span><i style={{ background: '#cdd6df' }} /> Custos</span></div>
+          <div className="vt-chart-legend" style={{ marginTop: 10 }}><span><i style={{ background: 'var(--teal)' }} /> Receita recebida</span><span><i style={{ background: '#cdd6df' }} /> Custos pagos</span></div>
         </div>
         <div className="vt-card vt-sec">
-          <h3 className="vt-sec-title">Melhores receitas</h3>
+          <h3 className="vt-sec-title">Melhores receitas (recebido)</h3>
           <div className="fin-cat-list">
             {revCats.map(([c, v]) => (
               <div key={c} className="fin-cat-row"><span style={{ width: 92 }}>{c}</span><span className="fin-cat-bar"><span className="fin-cat-fill" style={{ width: `${(v / revMax) * 100}%`, background: 'var(--teal)' }} /></span><span className="fin-cat-val">{finBRL(v)}</span></div>
@@ -467,7 +491,7 @@ function RelatoriosFin({ fin }) {
         </div>
       </div>
       <div className="vt-card vt-sec">
-        <h3 className="vt-sec-title">Custos por categoria</h3>
+        <h3 className="vt-sec-title">Custos por categoria (pago)</h3>
         <div className="fin-cat-list">
           {cats.map(([c, v]) => (
             <div key={c} className="fin-cat-row"><span style={{ width: 130 }}>{c}</span><span className="fin-cat-bar"><span className="fin-cat-fill" style={{ width: `${(v / catMax) * 100}%`, background: 'var(--amber)' }} /></span><span className="fin-cat-val">{finBRL(v)}</span></div>
@@ -652,19 +676,22 @@ function VisaoGeralTab({ fin, save }) {
   const vetRevList = Object.entries(vetRevMap).sort((a, b) => b[1] - a[1]);
   const vetRevMax = Math.max(1, ...vetRevList.map((x) => x[1]));
 
-  // meta do mês
+  // meta do mês — progresso sobre o RECEBIDO (pago), igual ao lucro e à
+  // margem (rodada 2, item 6). Antes a barra usava receitaMes (pago +
+  // pendente), então a meta podia aparecer "batida" com dinheiro que
+  // ainda não entrou. O total do mês continua visível no rodapé da meta.
   const meta = fin.metaMes || 20000;
-  const metaPct = Math.min(100, meta ? (receitaMes / meta) * 100 : 0);
-  const editMeta = () => { const v = prompt('Meta de receita do mês (R$):', String(meta)); if (v == null) return; const n = finParseMoney(v) || Number(String(v).replace(/[^\d]/g, '')) || 0; if (n > 0) { save({ ...fin, metaMes: n }); window.vtToast('Meta atualizada.', 'ok'); } };
+  const metaPct = Math.min(100, meta ? (receitaMesPago / meta) * 100 : 0);
+  const editMeta = () => { const v = prompt('Meta de receita do mês (R$):', String(meta)); if (v == null) return; const n = finParseMoney(v); if (n > 0) { save({ ...fin, metaMes: n }); window.vtToast('Meta atualizada.', 'ok'); } };
 
   const toneIc = { up: ['var(--green-t)', 'var(--green)'], down: ['var(--red-t)', 'var(--red)'], neutral: ['var(--teal-t)', 'var(--teal-d)'] };
   const fmtPct = (p) => p == null ? '' : (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p) + '% vs mês ant.';
   const kpis = [
     { l: 'Receita do mês', v: finBRL(receitaMes), ic: 'dollar', tone: 'up', sub: `Pago ${finBRL(receitaMesPago)} · Pendente ${finBRL(kpiFin.fatMesPendente)}` },
     { l: 'Despesas do mês', v: finBRL(despesaMes), ic: 'receipt', tone: 'down', sub: fmtPct(pctChange(despesaMes, despesaPrev)) || (MES[now.getMonth()] + '/' + year) },
-    { l: 'Lucro líquido', v: finBRL(lucro), ic: 'chart', tone: lucro >= 0 ? 'up' : 'down', sub: fmtPct(pctChange(lucro, lucroPrev)) || (lucro >= 0 ? 'resultado positivo' : 'prejuízo') },
+    { l: 'Lucro líquido', v: finBRL(lucro), ic: 'chart', tone: lucro >= 0 ? 'up' : 'down', sub: ((fmtPct(pctChange(lucro, lucroPrev)) ? fmtPct(pctChange(lucro, lucroPrev)) + ' · ' : '') + 'recebido − despesas pagas') },
     { l: 'Ticket médio', v: finBRL(ticket), ic: 'spark', tone: 'neutral', sub: atend + ' lançamento(s) no mês' },
-    { l: 'Margem de lucro', v: margem.toFixed(1) + '%', ic: 'check', tone: margem >= 0 ? 'up' : 'down', sub: 'sobre a receita' },
+    { l: 'Margem de lucro', v: margem.toFixed(1) + '%', ic: 'check', tone: margem >= 0 ? 'up' : 'down', sub: 'sobre o recebido (pago)' },
   ];
 
   return (
@@ -681,13 +708,13 @@ function VisaoGeralTab({ fin, save }) {
       </div>
 
       <div className="vt-card vt-sec fin-prem" style={{ marginBottom: 16 }}>
-        <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Receita × Despesa por mês · {year}</h3><div className="vt-chart-legend" style={{ margin: 0 }}><span><i style={{ background: 'var(--teal)' }} /> Receita</span><span><i style={{ background: '#cdd6df' }} /> Despesa</span></div></div>
+        <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Receita × Despesa por mês · {year} (recebido/pago)</h3><div className="vt-chart-legend" style={{ margin: 0 }}><span><i style={{ background: 'var(--teal)' }} /> Receita recebida</span><span><i style={{ background: '#cdd6df' }} /> Despesa paga</span></div></div>
         <div className="fin-bars2" style={{ marginTop: 12 }}>
           {MES.map((m, i) => (
             <div key={m} className={`fin-bg2${i === now.getMonth() ? ' on' : ''}`}>
               <div className="fin-bpair">
-                <div className="fin-bar2 r" style={{ height: `${(rev[i] / max) * 100}%` }} title={`Receita ${finBRL(rev[i])}`} />
-                <div className="fin-bar2 c" style={{ height: `${(cost[i] / max) * 100}%` }} title={`Despesa ${finBRL(cost[i])}`} />
+                <div className="fin-bar2 r" style={{ height: `${(rev[i] / max) * 100}%` }} title={`Receita recebida ${finBRL(rev[i])}`} />
+                <div className="fin-bar2 c" style={{ height: `${(cost[i] / max) * 100}%` }} title={`Despesa paga ${finBRL(cost[i])}`} />
               </div>
               <span className="fin-blbl">{m}</span>
             </div>
@@ -730,13 +757,13 @@ function VisaoGeralTab({ fin, save }) {
 
       {vetRevList.length > 0 && (
         <div className="vt-card vt-sec fin-prem" style={{ marginBottom: 16 }}>
-          <h3 className="vt-sec-title">Receita por veterinário · {MES[now.getMonth()]}/{year}</h3>
+          <h3 className="vt-sec-title">Receita por veterinário (recebido) · {MES[now.getMonth()]}/{year}</h3>
           <div className="fin-top">
             {vetRevList.map(([vet, v], i) => (
               <div key={vet} className="fin-top-row">
                 <span className="fin-top-rank">{i + 1}</span>
                 <div className="fin-top-body">
-                  <div className="fin-top-name"><span>{vet.replace('M.V. ', '')}</span><span>{finBRL(v)} <i style={{ color: 'var(--faint)', fontWeight: 600, fontStyle: 'normal' }}>· {receitaMes ? Math.round(v / receitaMes * 100) : 0}%</i></span></div>
+                  <div className="fin-top-name"><span>{vet.replace('M.V. ', '')}</span><span>{finBRL(v)} <i style={{ color: 'var(--faint)', fontWeight: 600, fontStyle: 'normal' }}>· {receitaMesPago ? Math.round(v / receitaMesPago * 100) : 0}% do recebido</i></span></div>
                   <div className="fin-top-bar"><span className="fin-top-fill" style={{ width: `${(v / vetRevMax) * 100}%`, background: 'var(--teal)' }} /></div>
                 </div>
               </div>
@@ -752,7 +779,7 @@ function VisaoGeralTab({ fin, save }) {
         </div>
         <div className="fin-meta-bar"><div className="fin-meta-fill" style={{ width: metaPct + '%' }} /></div>
         <div className="fin-meta-foot">
-          <span className="vt-muted">{finBRL(receitaMes)} de {finBRL(meta)}</span>
+          <span className="vt-muted">{finBRL(receitaMesPago)} recebido de {finBRL(meta)} · total do mês {finBRL(receitaMes)} (pago + pendente)</span>
           <b style={{ color: metaPct >= 100 ? 'var(--green)' : 'var(--teal-d)' }}>{metaPct.toFixed(0)}%{metaPct >= 100 ? ' · meta batida 🎉' : ''}</b>
         </div>
       </div>

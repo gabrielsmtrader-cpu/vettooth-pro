@@ -7,7 +7,10 @@ const { useState: dUse } = React;
 
 function docCtx(patient, at) {
   const vet = window.vtVetSignature(at.vet);
-  return { clinic: window.vtClinic(), vet, patient, tutor: patient.owner, date: window.PR.todayBR() };
+  // `at` entra no ctx (rodada 2, item 8): as variáveis {{medicamentos}},
+  // {{exames}}, {{diagnostico}} e {{orientacoes}} são montadas a partir
+  // dele em vtApplyDocVars/docBody.
+  return { clinic: window.vtClinic(), vet, patient, tutor: patient.owner, date: window.PR.todayBR(), at: at || null };
 }
 
 /* ---- Modelos editáveis (Configurações › Modelos de documentos) --------
@@ -26,13 +29,91 @@ window.vtDocTemplateText = function (nome) {
   } catch (e) {}
   return null;
 };
+/* ---- Resolução de modelo por TIPO de documento (rodada 2, item 8) ----
+   Causa raiz do bug do teste: o receituário é gerado com tipo como
+   'Receituário'/'Receituário comum', mas o modelo editado em
+   Configurações se chama 'Receituário padrão' — a busca exata por nome
+   da rodada 1 nunca casava, e DocPage ainda por cima ignorava o body
+   nos tipos estruturados (receituário/pedido de exame). Aqui o tipo é
+   resolvido para o modelo certo: nome exato → mesmo nome sem
+   caso/acento → regra por família (receituário, exame, laudo,
+   pós-operatório, termo/atestado) → inclusão normalizada. */
+function vtDocNorm(s) {
+  const t = String(s == null ? '' : s).toLowerCase();
+  return (t.normalize ? t.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : t).trim();
+}
+window.vtDocTemplateFor = function (tipo) {
+  try {
+    const d = window.VtStore && window.VtStore.getData();
+    const tpl = d && d.docTemplates;
+    if (!tpl) return null;
+    const keys = Object.keys(tpl).filter((k) => typeof tpl[k] === 'string' && tpl[k].trim());
+    if (!keys.length) return null;
+    if (keys.indexOf(tipo) >= 0) return { nome: tipo, texto: tpl[tipo] };
+    const nt = vtDocNorm(tipo);
+    const exact = keys.find((k) => vtDocNorm(k) === nt);
+    if (exact) return { nome: exact, texto: tpl[exact] };
+    const byRe = (re) => keys.find((k) => re.test(vtDocNorm(k)));
+    let hit = null;
+    if (/receitu/.test(nt)) hit = byRe(/receitu/);
+    else if (/exame|solicita/.test(nt)) hit = byRe(/exame/);
+    else if (/laudo/.test(nt)) hit = byRe(/laudo/);
+    else if (/pos[-\s]?operat|posoperatorio/.test(nt)) hit = byRe(/pos[-\s]?operat|posoperatorio/);
+    else if (/termo/.test(nt)) hit = keys.find((k) => { const nk = vtDocNorm(k); return nk.indexOf('termo') >= 0 && (nt.indexOf(nk.replace(/^termo de |^termo /, '')) >= 0 || nk.indexOf(nt.replace(/^termo de |^termo /, '')) >= 0); }) || byRe(/termo/);
+    else if (/atestado/.test(nt)) hit = byRe(/atestado/);
+    if (hit) return { nome: hit, texto: tpl[hit] };
+    const incl = keys.find((k) => { const nk = vtDocNorm(k); return nk && (nt.indexOf(nk) >= 0 || nk.indexOf(nt) >= 0); });
+    if (incl) return { nome: incl, texto: tpl[incl] };
+  } catch (e) {}
+  return null;
+};
+/* Lista de medicamentos do atendimento em texto puro (p/ {{medicamentos}}
+   e p/ a seção anexada ao receituário quando o modelo não tem a variável). */
+window.vtDocMedsText = function (at) {
+  const itens = (at && at.prescricoes) || [];
+  if (!itens.length) return '';
+  return itens.map((r, i) => {
+    const pos = r.posologia || (window.rxPosologiaAuto ? window.rxPosologiaAuto(r.pos) : '') || [r.freq, r.tempo].filter(Boolean).join(' · ');
+    const head = `${i + 1}. ${r.nome || ''}${r.conc ? ' ' + r.conc : ''}${r.apresentacao ? ' — ' + r.apresentacao : ''}`;
+    const parts = [head];
+    if (pos) parts.push(pos);
+    if (r.qtdProd) parts.push(`Qtd: ${r.qtdProd} unidade(s)`);
+    if (r.obs) parts.push(`Obs: ${r.obs}`);
+    return parts.join('\n   ');
+  }).join('\n');
+};
+/* Lista de exames do atendimento em texto puro (idem, {{exames}}).
+   Aceita os dois formatos de at.exames: string (legado) e objeto
+   {nome, valor, status, resultado, data} (solicitação da rodada 1). */
+window.vtDocExamesText = function (at) {
+  const exames = (at && at.exames) || [];
+  if (!exames.length) return '';
+  const money = (v) => (window.vtMoney ? window.vtMoney(Number(v) || 0) : ('R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',')));
+  return exames.map((e, i) => {
+    if (typeof e !== 'object' || e == null) return `${i + 1}. ${String(e)}`;
+    const parts = [`${i + 1}. ${e.nome || 'Exame'}`];
+    if (e.data) parts.push(String(e.data));
+    if (Number(e.valor) > 0) parts.push(money(e.valor));
+    if (e.resultado) parts.push(`Resultado: ${e.resultado}`);
+    return parts.join(' · ');
+  }).join('\n');
+};
 function vtApplyDocVars(text, ctx) {
   const vetName = (ctx.vet && ctx.vet.name) ? ('M.V. ' + ctx.vet.name) : '';
+  const at = ctx.at || null;
+  const diag = at && at.diag ? (at.diag.principal || '') : '';
+  const suspeita = (at && (at.exameSuspeita || diag)) || '';
   return String(text == null ? '' : text)
     .replace(/\{\{\s*paciente\s*\}\}/gi, (ctx.patient && ctx.patient.name) || '')
     .replace(/\{\{\s*tutor\s*\}\}/gi, ctx.tutor || '')
     .replace(/\{\{\s*veterinario\s*\}\}/gi, vetName)
-    .replace(/\{\{\s*data\s*\}\}/gi, ctx.date || '');
+    .replace(/\{\{\s*data\s*\}\}/gi, ctx.date || '')
+    .replace(/\{\{\s*medicamentos\s*\}\}/gi, window.vtDocMedsText(at))
+    .replace(/\{\{\s*exames\s*\}\}/gi, window.vtDocExamesText(at))
+    .replace(/\{\{\s*diagnostico\s*\}\}/gi, diag)
+    .replace(/\{\{\s*achados\s*\}\}/gi, diag)
+    .replace(/\{\{\s*suspeita\s*\}\}/gi, suspeita)
+    .replace(/\{\{\s*orientacoes\s*\}\}/gi, (at && at.rxObs) || '');
 }
 
 window.DOC_TEMPLATES = {
@@ -79,12 +160,49 @@ window.DOC_TEMPLATES = {
 };
 
 function docBody(tipo, ctx) {
-  // 1) modelo editado/criado pelo usuário em Configurações (override)
-  const userText = window.vtDocTemplateText(tipo);
-  if (userText != null) return vtApplyDocVars(userText, ctx);
-  // 2) template fixo do código
+  // 1) modelo editado/criado pelo usuário em Configurações (override),
+  //    resolvido por TIPO (vtDocTemplateFor) — não só pelo nome exato.
+  //    O texto do modelo é a BASE do documento; os dados variáveis do
+  //    atendimento entram pelas variáveis {{...}}. Se o modelo não tiver
+  //    a variável da seção variável (medicamentos no receituário, exames
+  //    no pedido), a seção é ANEXADA após o texto do modelo — o texto
+  //    editado nunca é descartado (rodada 2, item 8).
+  const found = window.vtDocTemplateFor ? window.vtDocTemplateFor(tipo) : null;
+  if (found) {
+    let out = vtApplyDocVars(found.texto, ctx);
+    const at = ctx.at || null;
+    if (/receitu/i.test(tipo || '') && !/\{\{\s*medicamentos\s*\}\}/i.test(found.texto)) {
+      const meds = window.vtDocMedsText(at);
+      if (meds) out += '\n\nPrescrição:\n' + meds;
+      if (at && at.rxObs && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao tutor:\n' + at.rxObs;
+    }
+    if (/exame|solicita/i.test(tipo || '') && !/\{\{\s*exames\s*\}\}/i.test(found.texto)) {
+      const exs = window.vtDocExamesText(at);
+      const susp = at && (at.exameSuspeita || (at.diag && at.diag.principal));
+      if (susp && !/\{\{\s*(suspeita|diagnostico)\s*\}\}/i.test(found.texto)) out += '\n\nHipótese diagnóstica / suspeita clínica: ' + susp;
+      if (exs) out += '\n\nExames solicitados:\n' + exs;
+    }
+    return out;
+  }
+  // 2) template fixo do código (só quando não há modelo editado)
   const fn = window.DOC_TEMPLATES[tipo];
-  return fn ? fn(ctx) : `${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`;
+  if (fn) return fn(ctx);
+  // 2b) receituário/pedido de exame não têm template fixo em texto: o
+  //     fallback fixo deles é o leiaute estruturado (DocPage sem
+  //     forceText). O body em texto, nesses casos, é o espelho do
+  //     conteúdo estruturado — é o que o DocEditor mostra no textarea
+  //     e o que passa a valer se o usuário editar e salvar por aqui.
+  const at0 = ctx.at || null;
+  if (/receitu/i.test(tipo || '')) {
+    const meds = window.vtDocMedsText(at0);
+    return `${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${at0 && at0.rxObs ? '\n\nOrientações ao tutor:\n' + at0.rxObs : ''}\n\nData: ${ctx.date}`;
+  }
+  if (/exame|solicita/i.test(tipo || '')) {
+    const exs = window.vtDocExamesText(at0);
+    const susp = at0 && (at0.exameSuspeita || (at0.diag && at0.diag.principal));
+    return `${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`;
+  }
+  return `${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`;
 }
 
 /* ---- cabeçalho da clínica (reutilizado no DocEditor e na impressão) ---- */
@@ -257,10 +375,20 @@ function DocTextBody({ body, tipo, accent }) {
 }
 
 /* ---- página de documento completa (usada no preview e na impressão) ---- */
-function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onToggleSigned }) {
+function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onToggleSigned, forceText }) {
   const isRx       = /receitu/i.test(tipo || '');
   const isExame    = /solicita|exame/i.test(tipo || '');
   const isAtestado = /^Atestado/i.test(tipo || '');
+  // Rodada 2, item 8: com forceText=true o corpo é o TEXTO do modelo
+  // editado em Configurações (via docBody). Os renderizadores
+  // estruturados DocRxBody/DocExamesBody viram FALLBACK do template
+  // fixo: só aparecem quando forceText é falso/indefinido (sem modelo
+  // editado) — antes eles ignoravam o body SEMPRE, por isso a prévia
+  // do receituário saía com leiaute próprio sem o texto editado.
+  // Chamadores antigos que não passam forceText mantêm o visual de hoje.
+  const useText = forceText === true;
+  const structuredRx = isRx && !useText;
+  const structuredEx = isExame && !useText;
   // Termos precisam de vet + tutor. Atestados, receituários e exames: só vet.
   const showTutor  = !isRx && !isExame && !isAtestado;
   const showLogo = isRx ? c.logoRx !== false : isExame ? c.logoEx !== false : c.logoDoc !== false;
@@ -269,9 +397,9 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
     <div className="doc-page" id="doc-printable">
       {showLogo && <DocClinicHeader c={c} accent={accent} layout={layout} />}
       <DocPatientInfo patient={patient} at={at} accent={accent} />
-      {isRx    && <DocRxBody    at={at} patient={patient} accent={accent} />}
-      {isExame && <DocExamesBody at={at} patient={patient} accent={accent} />}
-      {!isRx && !isExame && <DocTextBody body={body} tipo={tipo} accent={accent} />}
+      {structuredRx && <DocRxBody    at={at} patient={patient} accent={accent} />}
+      {structuredEx && <DocExamesBody at={at} patient={patient} accent={accent} />}
+      {!structuredRx && !structuredEx && <DocTextBody body={body} tipo={tipo} accent={accent} />}
       <DocSignatures vet={vet} tutor={patient.owner} signed={signed} onToggleSigned={showTutor ? onToggleSigned : null} showTutor={showTutor} />
       {showObs && c.docObs ? <div className="doc-obs-foot" style={{ borderColor: accent, marginTop: 20 }}>{c.docObs}</div> : null}
     </div>
@@ -283,8 +411,14 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   const ctx = docCtx(patient, at);
   const isRx    = /receitu/i.test(tipo || '');
   const isExame = /solicita|exame/i.test(tipo || '');
-  const isStructured = isRx || isExame;
+  // Rodada 2, item 8: existe modelo editado p/ este tipo? Se sim, a
+  // prévia nasce em TEXTO (o modelo é a base do documento). Sem modelo,
+  // receituário/pedido mantêm o leiaute estruturado fixo de hoje.
+  // Qualquer edição manual no textarea também muda a prévia p/ texto.
+  const modelFound = window.vtDocTemplateFor ? window.vtDocTemplateFor(tipo) : null;
   const [body, setBody] = dUse(initialBody != null ? initialBody : docBody(tipo, ctx));
+  const [edited, setEdited] = dUse(false);
+  const showText = !!modelFound || !!edited || initialBody != null;
   const [signed, setSigned] = dUse(false);
   const c = ctx.clinic; const vet = ctx.vet;
   const accent = c.docColor || '#14a8a0';
@@ -309,7 +443,7 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
 
   return (
     <div className="fin-modal-bg" onClick={onClose}>
-      <div className="fin-modal doc-modal" style={isStructured ? { gridTemplateColumns: '1fr' } : null} onClick={(e) => e.stopPropagation()}>
+      <div className="fin-modal doc-modal" onClick={(e) => e.stopPropagation()}>
         <div className="doc-toolbar">
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{tipo}</h3>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -318,22 +452,23 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
             {window.vtIcpHasSession && window.vtIcpHasSession() && (
               <button className="vt-btn-primary" style={{ background: '#16395f', borderColor: '#16395f' }} onClick={() => window.vtIcpSignDoc('doc-printable', tipo)}>🔏 Assinar ICP-Brasil</button>
             )}
-            {!isStructured && <button className="vt-btn-primary" onClick={() => { onSave(body); window.vtToast('Documento salvo.', 'ok'); }}>Salvar</button>}
+            <button className="vt-btn-primary" onClick={() => { onSave(body); window.vtToast('Documento salvo.', 'ok'); }}>Salvar</button>
           </div>
         </div>
-        <div className={`doc-split${isStructured ? ' doc-split-full' : ''}`}>
-          {!isStructured && (
-            <div className="doc-edit">
-              <span className="vtf-label">Conteúdo (editável)</span>
-              <textarea className="doc-textarea" value={body} onChange={(e) => setBody(e.target.value)} />
-              <p className="vt-muted" style={{ fontSize: 12, marginTop: 8 }}>Os dados do MV, paciente, tutor e clínica são inseridos automaticamente no documento ao lado.</p>
-            </div>
-          )}
-          <div className={`doc-preview-wrap${isStructured ? ' doc-preview-full' : ''}`}>
+        <div className="doc-split">
+          <div className="doc-edit">
+            <span className="vtf-label">Conteúdo (editável)</span>
+            <textarea className="doc-textarea" value={body} onChange={(e) => { setBody(e.target.value); setEdited(true); }} />
+            <p className="vt-muted" style={{ fontSize: 12, marginTop: 8 }}>{modelFound
+              ? `Base: modelo "${modelFound.nome}" de Configurações › Modelos de documento. Os dados do MV, paciente, tutor e clínica são inseridos automaticamente no documento ao lado.`
+              : 'Os dados do MV, paciente, tutor e clínica são inseridos automaticamente no documento ao lado.'}</p>
+          </div>
+          <div className="doc-preview-wrap">
             <DocPage
               tipo={tipo} patient={patient} at={at} body={body}
               accent={accent} layout={layout} c={c} vet={vet}
               signed={signed} onToggleSigned={() => setSigned(!signed)}
+              forceText={showText}
             />
           </div>
         </div>
@@ -342,4 +477,4 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   );
 }
 
-Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars });
+Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars, vtDocTemplateFor: window.vtDocTemplateFor, vtDocMedsText: window.vtDocMedsText, vtDocExamesText: window.vtDocExamesText });
