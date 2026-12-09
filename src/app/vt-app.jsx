@@ -35,7 +35,7 @@ function Sidebar({ active, setActive }) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
   const today = new Date().toISOString().slice(0, 10);
   const agToday = (d.agendaAppts || []).filter((a) => a.date === today).length;
-  const lowStock = (d.inventory || []).filter((i) => Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
+  const lowStock = (d.inventory || []).filter((i) => !vtIsDespesaEstoque(i) && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
   const badges = { agenda: agToday, insumos: lowStock };
   return (
     <aside className="vt-sidebar">
@@ -439,6 +439,16 @@ function vtIsReceita(t) { return t.kind === 'receita' || t.type === 'entrada'; }
 function vtIsCusto(t)   { return t.kind === 'custo'   || t.type === 'saida'; }
 function vtTxVal(t)     { return Number(t.value || t.val || 0); }
 function vtStockQty(i)  { return Number(i.qty != null ? i.qty : i.stock); }
+/* Item de estoque tipo Despesa (regra idêntica à de vt-estoque3.jsx,
+   stqTipo/stqIsDespesa): tipo gravado vale; legado sem tipo com nome
+   /aluguel/i é Despesa (a migração que grava o tipo só roda ao abrir a
+   tela de Estoque, então o Dashboard precisa da mesma detecção).
+   Despesa NÃO entra em alertas/contagens de estoque. */
+function vtIsDespesaEstoque(i) {
+  if (!i) return false;
+  if (i.tipo) return i.tipo === 'Despesa';
+  return /aluguel/i.test(i.name || '');
+}
 function vtIsCancel(s)  { return s === 'arquivado' || s === 'cancelado'; }
 
 /* ============================================================
@@ -606,9 +616,11 @@ function Dashboard({ setActive }) {
   const aReceber = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
   const ticket = kpi.ticket;
 
-  // estoque — suporta {stock} e {qty}
-  const lowStock = inv.filter((i) => vtStockQty(i) <= Number(i.min || 0));
-  const itensCrit = inv.filter((i) => vtStockQty(i) === 0);
+  // estoque — suporta {stock} e {qty}; itens tipo Despesa (ex.:
+  // "Aluguel consultório") ficam fora dos alertas, como na tela de
+  // Estoque (vt-estoque3.jsx) — Rodada 2, item 9.
+  const lowStock = inv.filter((i) => !vtIsDespesaEstoque(i) && vtStockQty(i) <= Number(i.min || 0));
+  const itensCrit = inv.filter((i) => !vtIsDespesaEstoque(i) && vtStockQty(i) === 0);
 
   // agenda
   const weekStart = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay()); return dt.toISOString().slice(0, 10); })();

@@ -118,7 +118,10 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
 
   return (
     <div className="fin-modal-bg" onClick={onClose}>
-      <div className="fin-modal" style={{ width: 580, maxHeight: '92vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+      {/* Rodada 2, item 11 (correção mínima): largura fluida — nunca
+          maior que a janela; altura limitada à viewport com rolagem
+          interna, p/ os botões de ação não ficarem fora da tela. */}
+      <div className="fin-modal" style={{ width: '100%', maxWidth: 'min(580px, 100vw)', boxSizing: 'border-box', maxHeight: '100dvh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
         <h3 style={{ marginBottom: 18 }}>{data.id ? 'Editar produto' : 'Novo produto'}</h3>
 
         <div className="vt-form-sec">Identificação</div>

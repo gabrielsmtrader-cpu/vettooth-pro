@@ -488,6 +488,51 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const ex = (last.exame) || {};
   const exV = (k) => (ex[k] && ex[k].v) ? ex[k].v : null;
   const anим = last.anamnese || {};
+  /* ── Rodada 2, item 4 — Visão Geral derivada dos ATENDIMENTOS ──────
+     Causa raiz: os cards liam só `history[0]` e só os campos
+     anamnese.queixa/evolucao/alimentacao e diag.principal desse único
+     atendimento, e o Financeiro somava `t.valor`/`t.descricao` —
+     campos que NÃO existem em fin.tx (o real é `value`/`desc`, com
+     `patient` = nome e status 'pago'/'pendente'). Resultado: "Sem
+     anamnese", "Sem diagnóstico" e "Pago R$ 0,00" mesmo com
+     atendimento concluído e R$ 900 lançados. Agora: anamnese/
+     diagnóstico/plano vêm do atendimento MAIS RECENTE que os tenha
+     (chaves reais: at.anamnese{k:resposta} do modelo, at.anamneseGeral,
+     at.queixa, at.diag.principal/obs/diferencial, at.diagPresuntivo,
+     at.diagDiferenciais, at.tratamento, at.conduta, at.odonto.plano);
+     vacina de vaccines[patientId] + at.vacinas; exame de at.exames
+     (string ou {nome,valor,status,resultado,data}); procedimento de
+     at.procedimentos ({nome,valor}); financeiro soma TODAS as
+     receitas de fin.tx do paciente, pago e pendente separados. */
+  const pfTexto = (v) => { if (v == null) return ''; if (typeof v === 'object') return String(v.v || v.texto || v.valor || '').trim(); return String(v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); };
+  const pfParse = (s) => { try { return parseBR(s) || 0; } catch (e) { return 0; } };
+  const atAnamnese = history.find((a) => pfTexto(a.anamneseGeral) || pfTexto(a.queixa) || Object.keys(a.anamnese || {}).some((k) => pfTexto((a.anamnese || {})[k]))) || null;
+  const anamneseRows = (() => {
+    if (!atAnamnese) return [];
+    const labels = {};
+    ((window.PR && window.PR.anamnese) || []).forEach((q) => { labels[q.k] = q.q; });
+    const rows = [];
+    if (pfTexto(atAnamnese.queixa)) rows.push(['Queixa principal', pfTexto(atAnamnese.queixa)]);
+    if (pfTexto(atAnamnese.anamneseGeral)) rows.push(['Anamnese', pfTexto(atAnamnese.anamneseGeral)]);
+    Object.keys(atAnamnese.anamnese || {}).forEach((k) => { const t = pfTexto((atAnamnese.anamnese || {})[k]); if (t) rows.push([labels[k] || k, t]); });
+    return rows.slice(0, 6);
+  })();
+  const atDiag = history.find((a) => pfTexto(a.diag && a.diag.principal) || pfTexto(a.diagPresuntivo) || pfTexto(a.diag && a.diag.obs)) || null;
+  const diagTexto = atDiag ? (pfTexto(atDiag.diag && atDiag.diag.principal) || pfTexto(atDiag.diagPresuntivo) || pfTexto(atDiag.diag && atDiag.diag.obs)) : '';
+  const diagExtra = atDiag ? (pfTexto(atDiag.diag && atDiag.diag.diferencial) || pfTexto(atDiag.diagDiferenciais)) : '';
+  const atPlano = history.find((a) => pfTexto(a.tratamento) || pfTexto(a.conduta) || pfTexto(a.odonto && a.odonto.plano)) || null;
+  const planoTexto = atPlano ? (pfTexto(atPlano.tratamento) || pfTexto(atPlano.conduta) || pfTexto(atPlano.odonto && atPlano.odonto.plano)) : '';
+  const pfStore = (window.VtStore && window.VtStore.getData()) || {};
+  const vacList = ((pfStore.vaccines || {})[p.id] || []).slice();
+  history.forEach((a) => (a.vacinas || []).forEach((v) => {
+    if (!vacList.some((x) => (x.tipo || x.nome) === (v.tipo || v.nome) && (x.aplicacao || x.data) === (v.aplicacao || v.data))) vacList.push(v);
+  }));
+  const lastVac = vacList.slice().sort((a, b) => pfParse(b.aplicacao || b.data || '') - pfParse(a.aplicacao || a.data || ''))[0] || null;
+  const exList = [];
+  history.forEach((a) => (a.exames || []).forEach((e) => exList.push({ nome: typeof e === 'string' ? e : (e.nome || 'Exame'), data: (typeof e === 'object' && e.data) || a.date || '', status: typeof e === 'object' ? (e.status || '') : '', resultado: typeof e === 'object' ? (e.resultado || '') : '' })));
+  const lastExame = exList[0] || null;
+  const atProc = history.find((a) => (a.procedimentos || []).length) || null;
+  const lastProc = atProc ? atProc.procedimentos[atProc.procedimentos.length - 1] : null;
   const proximaConsulta = (() => {
     const d = window.VtStore && window.VtStore.getData();
     const ag = ((d && d.agendaAppts) || []).filter((a) => a.patient === p.name && a.status !== 'Cancelado').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -616,31 +661,49 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 );
               })()}
               <div className="vt-card pf-ocard">
-                <div className="pf-ocard-hd teal"><VtIcon name="stethoscope" size={18} /> <b>Anamnese</b></div>
+                <div className="pf-ocard-hd teal"><VtIcon name="stethoscope" size={18} /> <div><b>Anamnese</b>{atAnamnese && <i>Último registro: {atAnamnese.date || '—'}</i>}</div></div>
                 <div className="pf-text">
-                  {anим.queixa || last.queixa ? <p><b>Queixa Principal:</b> {anим.queixa || last.queixa}</p> : null}
-                  {anим.evolucao ? <p><b>Evolução:</b> {anим.evolucao}</p> : null}
-                  {anим.alimentacao ? <p><b>Alimentação:</b> {anим.alimentacao}</p> : null}
-                  {!anим.queixa && !last.queixa && !anим.evolucao && <p className="pf-empty">Sem anamnese registrada.</p>}
+                  {anamneseRows.length === 0
+                    ? <p className="pf-empty">Sem anamnese registrada.</p>
+                    : anamneseRows.map(([l, v], i) => <p key={i}><b>{l}:</b> {v}</p>)}
                 </div>
               </div>
+              {(lastVac || lastExame || lastProc) && (
+                <div className="vt-card pf-ocard">
+                  <div className="pf-ocard-hd teal"><VtIcon name="syringe" size={18} /> <b>Últimos registros</b></div>
+                  <div className="pf-proc">
+                    {lastVac && <div className="pf-proc-row"><span className="pf-proc-date">{lastVac.aplicacao || lastVac.data || '—'}</span><b>Vacina: {lastVac.tipo || lastVac.nome || 'Vacina'}</b>{lastVac.proxima ? <span style={{ color: 'var(--muted)' }}>próx. {lastVac.proxima}</span> : null}</div>}
+                    {lastExame && <div className="pf-proc-row"><span className="pf-proc-date">{lastExame.data || '—'}</span><b>Exame: {lastExame.nome}</b>{lastExame.status ? <span style={{ color: 'var(--muted)' }}>{lastExame.status}</span> : null}</div>}
+                    {lastProc && <div className="pf-proc-row"><span className="pf-proc-date">{atProc.date || '—'}</span><b>Procedimento: {lastProc.nome || 'Procedimento'}</b></div>}
+                  </div>
+                </div>
+              )}
               {(() => {
                 const d = window.VtStore && window.VtStore.getData();
                 const txAll = (d && d.fin && d.fin.tx) || [];
-                const txPac = txAll.filter((t) => t.patient === p.name || t.patientId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
-                const totalPago = txPac.filter((t) => t.status === 'pago' || t.status === 'Pago').reduce((s, t) => s + (parseFloat(t.valor) || 0), 0);
-                const pendente = txPac.filter((t) => t.status !== 'pago' && t.status !== 'Pago').reduce((s, t) => s + (parseFloat(t.valor) || 0), 0);
+                // Rodada 2, item 4: fin.tx usa `value`/`desc` (não
+                // `valor`/`descricao`), `patient` = nome do paciente
+                // (patientId/atId quando existirem) e kind 'receita'.
+                // Totais somam TODAS as receitas do paciente (a lista
+                // exibida continua com as 5 mais recentes).
+                const atIdsPac = new Set(history.map((a) => a.id));
+                const pmPac = (v) => (window.vtParseMoney ? window.vtParseMoney(v) : (parseFloat(String(v == null ? '' : v).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || Number(v) || 0));
+                const txPacAll = txAll.filter((t) => (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type)) && (t.patient === p.name || t.patientId === p.id || (t.atId && atIdsPac.has(t.atId))));
+                const txPac = txPacAll.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
+                const isPagoPac = (t) => t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido';
+                const totalPago = txPacAll.filter(isPagoPac).reduce((s, t) => s + pmPac(t.value != null ? t.value : t.valor), 0);
+                const pendente = txPacAll.filter((t) => !isPagoPac(t)).reduce((s, t) => s + pmPac(t.value != null ? t.value : t.valor), 0);
                 return (
                   <div className="vt-card pf-ocard">
-                    <div className="pf-ocard-hd"><VtIcon name="receipt" size={18} /> <div><b>Financeiro</b>{txPac.length > 0 && <i>Pago: R$ {totalPago.toFixed(2).replace('.', ',')} {pendente > 0 ? `· Pendente: R$ ${pendente.toFixed(2).replace('.', ',')}` : ''}</i>}</div></div>
-                    {txPac.length === 0 ? <p className="pf-empty">Nenhuma transação registrada.</p> : (
+                    <div className="pf-ocard-hd"><VtIcon name="receipt" size={18} /> <div><b>Financeiro</b>{txPacAll.length > 0 && <i>Pago: R$ {totalPago.toFixed(2).replace('.', ',')} {pendente > 0 ? `· Pendente: R$ ${pendente.toFixed(2).replace('.', ',')}` : ''}</i>}</div></div>
+                    {txPacAll.length === 0 ? <p className="pf-empty">Nenhuma transação registrada.</p> : (
                       <div className="pf-proc">
                         {txPac.map((t, i) => (
                           <div key={t.id || i} className="pf-proc-row">
                             <span className="pf-proc-date">{fmtDate(t.date) || '—'}</span>
-                            <b>{t.descricao || t.tipo || '—'}</b>
-                            <span style={{ fontWeight: 700 }}>R$ {parseFloat(t.valor || 0).toFixed(2).replace('.', ',')}</span>
-                            {(t.status === 'pago' || t.status === 'Pago') ? <span className="pf-proc-ok">Pago</span> : <span className="pf-proc-pend">Pendente</span>}
+                            <b>{t.desc || t.descricao || t.tipo || '—'}</b>
+                            <span style={{ fontWeight: 700 }}>R$ {pmPac(t.value != null ? t.value : t.valor).toFixed(2).replace('.', ',')}</span>
+                            {isPagoPac(t) ? <span className="pf-proc-ok">Pago</span> : <span className="pf-proc-pend">Pendente</span>}
                           </div>
                         ))}
                       </div>
@@ -698,12 +761,12 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 )}
               </div>
               <div className="vt-card pf-ocard">
-                <div className="pf-ocard-hd"><VtIcon name="receipt" size={18} /> <b>Diagnóstico</b></div>
-                <div className="pf-text">{(last.diag && (last.diag.principal || last.diag.obs)) ? <p dangerouslySetInnerHTML={{ __html: last.diag.principal || last.diag.obs }} /> : <p className="pf-empty">Sem diagnóstico registrado.</p>}</div>
+                <div className="pf-ocard-hd"><VtIcon name="receipt" size={18} /> <div><b>Diagnóstico</b>{atDiag && <i>Último registro: {atDiag.date || '—'}</i>}</div></div>
+                <div className="pf-text">{diagTexto ? <><p>{diagTexto}</p>{diagExtra ? <p><b>Diferenciais:</b> {diagExtra}</p> : null}</> : <p className="pf-empty">Sem diagnóstico registrado.</p>}</div>
               </div>
               <div className="vt-card pf-ocard">
                 <div className="pf-ocard-hd teal"><VtIcon name="receipt" size={18} /> <b>Plano Terapêutico</b></div>
-                <div className="pf-text">{(last.odonto && last.odonto.plano) ? <p>{last.odonto.plano}</p> : <p className="pf-empty">Sem plano terapêutico registrado.</p>}</div>
+                <div className="pf-text">{planoTexto ? <p>{planoTexto}</p> : <p className="pf-empty">Sem plano terapêutico registrado.</p>}</div>
               </div>
             </div>
           )}
@@ -778,8 +841,19 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               const al = [];
               if (proximaConsulta) al.push(['Próxima consulta', `Agendada para ${proximaConsulta}.`]);
               (p.allergies || []).forEach((a) => al.push(['Alergia', a]));
+              // Rodada 2, item 4: alertas agregados de TODAS as fontes
+              // reais — cadastro (alergias, doenças, meds, risco,
+              // agressivo, óbito) + alergias/comorbidades registradas
+              // nos atendimentos (at.alergias / at.comorbidades).
+              (p.diseases || []).forEach((a) => al.push(['Doença pré-existente', a]));
               if (p.asa && p.asa !== 'ASA I') al.push(['Risco anestésico', `${p.asa} · risco ${(p.risk || '').toLowerCase()}`]);
               (p.meds || []).forEach((m) => al.push(['Uso contínuo', m]));
+              if (p.aggressive) al.push(['Paciente agressivo', 'Manejo com cautela.']);
+              if (p.status === 'Óbito') al.push(['Óbito', 'Óbito registrado.']);
+              history.forEach((a) => {
+                if (pfTexto(a.alergias) && !al.some((x) => x[1] === pfTexto(a.alergias))) al.push(['Alergia (atendimento ' + (a.date || '—') + ')', pfTexto(a.alergias)]);
+                (a.comorbidades || []).forEach((c) => { if (!al.some((x) => x[1] === c)) al.push(['Comorbidade', c]); });
+              });
               if (!al.length) al.push(['Sem alertas', 'Nenhum alerta clínico no momento.']);
               return al.map(([k, v], i) => <div key={i} className="pf-alert-row"><b>{k}</b><span>{v}</span></div>);
             })()}

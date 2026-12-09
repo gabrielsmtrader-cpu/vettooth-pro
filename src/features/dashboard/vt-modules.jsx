@@ -839,6 +839,29 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
   );
 }
 
+/* Rodada 2, item 10 — "Total gasto pelo tutor": só atendimento
+   FINALIZADO/concluído conta como gasto (status real gravado pelo
+   fechamento é 'finalizado'; 'concluido'/'concluído' aceitos por
+   legado, e atendimento com `fechamento` conta mesmo se o status
+   vier defasado). Agendado/em andamento NÃO soma.
+   Valor do atendimento: fechamento.total → soma dos itens →
+   a.value (string monetária, via window.vtParseMoney) → campos
+   legados valorTotal/total. */
+function vtAtFinalizado(a) {
+  if (!a) return false;
+  if (a.fechamento) return true;
+  const s = String(a.status || '').toLowerCase();
+  return s === 'finalizado' || s === 'concluido' || s === 'concluído';
+}
+function vtAtValorTotal(a) {
+  if (!a) return 0;
+  const pm = (v) => (window.vtParseMoney ? window.vtParseMoney(v) : (Number(v) || 0));
+  if (a.fechamento && a.fechamento.total != null) return pm(a.fechamento.total);
+  if (Array.isArray(a.itens) && a.itens.length) return a.itens.reduce((s, it) => s + pm(it.valor != null ? it.valor : it.valorUnit), 0);
+  if (a.value != null && a.value !== '') return pm(a.value);
+  return (Number(a.valorTotal) || Number(a.total) || 0) + ((a.procedimentos || []).reduce((x, pr) => x + (Number(pr.valor) || Number(pr.price) || 0), 0));
+}
+
 function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
   const [tab, setClTab] = vtUseState('clientes');
   const [q, setQ] = vtUseState('');
@@ -900,9 +923,12 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     const allPetNames = pets.map((p) => p.name);
     const visits = ats.filter((a) => allPetIds.includes(a.patientId) || allPetNames.includes(a.patient)).sort((a, b) => (b.id || '').localeCompare(a.id || ''));
     const money = (n) => window.vtMoney(n);
-    const valOf = (a) => (Number(a.valorTotal) || Number(a.total) || 0) + ((a.procedimentos || []).reduce((x, pr) => x + (Number(pr.valor) || Number(pr.price) || 0), 0));
-    const totalGasto = visits.reduce((sum, a) => sum + valOf(a), 0);
-    const ticketMedio = visits.length ? totalGasto / visits.length : 0;
+    const valOf = (a) => vtAtValorTotal(a);
+    // Rodada 2, item 10: gasto/ticket/série mensal só de atendimentos
+    // finalizados/concluídos — agendado/em andamento não é gasto.
+    const visitsFin = visits.filter((a) => vtAtFinalizado(a));
+    const totalGasto = visitsFin.reduce((sum, a) => sum + valOf(a), 0);
+    const ticketMedio = visitsFin.length ? totalGasto / visitsFin.length : 0;
     const ultimaVisita = visits.length ? visits[0].date : null;
     const petName = (a) => { const pp = pets.find((x) => x.id === a.patientId || x.name === a.patient); return pp ? pp.name : (a.patient || '—'); };
     const whatsNum = (profile.whats && profile.whats !== '—') ? profile.whats : '';
@@ -926,7 +952,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     // Classificação de lealdade
     const parseDate = (str) => { try { const p = (str || '').split('/'); return new Date(p[2], p[1] - 1, p[0]); } catch(e) { return null; } };
     const diasSemVisita = ultimaVisita ? Math.round((Date.now() - (parseDate(ultimaVisita) || new Date()).getTime()) / 86400000) : 999;
-    const visitasUltimo12m = visits.filter((v) => { const d = parseDate(v.date); return d && (Date.now() - d.getTime()) < 365 * 86400000; }).length;
+    const visitasUltimo12m = visitsFin.filter((v) => { const d = parseDate(v.date); return d && (Date.now() - d.getTime()) < 365 * 86400000; }).length;
     const classificacao = (diasSemVisita > 180 && visits.length > 0) ? 'Inativo' :
       (totalGasto > 2000 || pets.length >= 3) ? 'VIP' :
       visitasUltimo12m >= 3 ? 'Frequente' :
@@ -939,7 +965,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     const monthlySpend = Array.from({ length: 6 }, (_, i) => {
       const mo = new Date(now6.getFullYear(), now6.getMonth() - (5 - i), 1);
       const label = mo.toLocaleDateString('pt-BR', { month: 'short' });
-      const val = visits.filter((v) => { const d = parseDate(v.date); return d && d.getFullYear() === mo.getFullYear() && d.getMonth() === mo.getMonth(); }).reduce((s, v) => s + valOf(v), 0);
+      const val = visitsFin.filter((v) => { const d = parseDate(v.date); return d && d.getFullYear() === mo.getFullYear() && d.getMonth() === mo.getMonth(); }).reduce((s, v) => s + valOf(v), 0);
       return { label, val };
     });
     const maxM = Math.max(...monthlySpend.map((m) => m.val), 1);
@@ -2064,7 +2090,16 @@ function RelatoriosModule() {
   const kpiRel = vtKpiLocal({ tx: txAll, ats, patients, ym: today.slice(0, 7), start: periodoStart, end: today });
   const receita = txFiltradas.filter(isRec).reduce((s,t)=>s+val(t),0);
   const custo   = txFiltradas.filter(isCus).reduce((s,t)=>s+val(t),0);
-  const lucro   = receita - custo;
+  // Rodada 2, item 6 — lucro/margem sobre o PAGO, igual às Finanças
+  // (VisaoGeralTab: lucro = realizado − custos). Antes era sobre o
+  // TOTAL (pago + pendente): ex. do teste, Finanças R$ 552 (600 − 48)
+  // × Relatórios R$ 1.032 (1.080 − 48). Faturamento (receita) e ticket
+  // seguem sobre o total, como já batiam entre as telas; o pendente
+  // aparece separado no resumo (ver tela principal).
+  const isPago = (t) => t.status === 'pago' || t.status === 'recebido' || t.status === 'Pago';
+  const receitaPaga = txFiltradas.filter((t) => isRec(t) && isPago(t)).reduce((s,t)=>s+val(t),0);
+  const receitaPendente = txFiltradas.filter((t) => isRec(t) && !isPago(t)).reduce((s,t)=>s+val(t),0);
+  const lucro   = receitaPaga - custo;
   const lowStock = inv.filter(i => Number(i.qty != null ? i.qty : i.stock) <= Number(i.min||0));
   const porEspecie = {};
   patients.forEach(p => { if(p.species) porEspecie[p.species] = (porEspecie[p.species]||0)+1; });
@@ -2084,7 +2119,7 @@ function RelatoriosModule() {
   const CARDS = [
     { id:'atendimentos',  icon:'stethoscope', title:'Atendimentos',       desc:'Por tipo, veterinário e período',    n: String(atsFiltrados.length), sub:'registros no período' },
     { id:'receita',       icon:'dollar',      title:'Receita',            desc:'Entradas e faturamento por período', n: money0(receita),             sub: `lucro ${money0(lucro)}` },
-    { id:'custos',        icon:'chart',       title:'Custos',             desc:'Despesas e saídas no período',       n: money0(custo),               sub: `margem ${receita ? Math.round(lucro/receita*100):0}%` },
+    { id:'custos',        icon:'chart',       title:'Custos',             desc:'Despesas e saídas no período',       n: money0(custo),               sub: `margem ${receitaPaga ? Math.round(lucro/receitaPaga*100):0}% (sobre o pago)` },
     { id:'pacientes',     icon:'paw',         title:'Pacientes',          desc:'Base de pacientes por espécie',      n: String(patients.filter(p=>p.status!=='Óbito').length), sub:`${patients.length} total` },
     { id:'procedimentos', icon:'tooth',       title:'Procedimentos',      desc:'Ranking de procedimentos realizados', n: topProc ? String(topProc[1]) : '0', sub: topProc ? `1º: ${topProc[0].substring(0,20)}` : 'Sem dados' },
     { id:'retorno',       icon:'users',       title:'Taxa de Retorno',    desc:'Pacientes que retornaram ao período', n: `${taxaRetorno}%`,           sub:`${retornoNum} de ${retornoDen} pacientes` },
@@ -2500,13 +2535,14 @@ function RelatoriosModule() {
       {/* resumo financeiro rápido */}
       <div className="vt-grid" style={{gridTemplateColumns:'repeat(3,1fr)',gap:10,marginBottom:18}}>
         {[
-          { label:'Receita no período', val: money0(receita), cor:'#14a8a0' },
+          { label:'Receita no período', val: money0(receita), cor:'#14a8a0', sub: `Pago: ${money0(receitaPaga)} · Pendente: ${money0(receitaPendente)}` },
           { label:'Custos no período',  val: money0(custo),   cor:'#e0533c' },
-          { label:'Lucro líquido',      val: money0(lucro),   cor: lucro>=0?'#27a871':'#e0533c' },
+          { label:'Lucro líquido (sobre o pago)',      val: money0(lucro),   cor: lucro>=0?'#27a871':'#e0533c' },
         ].map(k=>(
           <div key={k.label} className="vt-card" style={{padding:'14px 18px'}}>
             <div style={{fontSize:12,color:'var(--muted)',marginBottom:4}}>{k.label}</div>
             <div style={{fontSize:22,fontWeight:800,color:k.cor}}>{k.val}</div>
+            {k.sub ? <div style={{fontSize:12,color:'var(--muted)',marginTop:4}}>{k.sub}</div> : null}
           </div>
         ))}
       </div>
