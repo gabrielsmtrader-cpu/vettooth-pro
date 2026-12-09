@@ -113,7 +113,7 @@ function vtApplyDocVars(text, ctx) {
     .replace(/\{\{\s*diagnostico\s*\}\}/gi, diag)
     .replace(/\{\{\s*achados\s*\}\}/gi, diag)
     .replace(/\{\{\s*suspeita\s*\}\}/gi, suspeita)
-    .replace(/\{\{\s*orientacoes\s*\}\}/gi, (at && at.rxObs) || '');
+    .replace(/\{\{\s*orientacoes\s*\}\}/gi, (at && (at.rxObs || at.prescricaoInstrucoes)) || '');
 }
 
 window.DOC_TEMPLATES = {
@@ -174,7 +174,8 @@ function docBody(tipo, ctx) {
     if (/receitu/i.test(tipo || '') && !/\{\{\s*medicamentos\s*\}\}/i.test(found.texto)) {
       const meds = window.vtDocMedsText(at);
       if (meds) out += '\n\nPrescrição:\n' + meds;
-      if (at && at.rxObs && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao tutor:\n' + at.rxObs;
+      const orient = at && (at.rxObs || at.prescricaoInstrucoes);
+      if (orient && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao tutor:\n' + orient;
     }
     if (/exame|solicita/i.test(tipo || '') && !/\{\{\s*exames\s*\}\}/i.test(found.texto)) {
       const exs = window.vtDocExamesText(at);
@@ -195,7 +196,8 @@ function docBody(tipo, ctx) {
   const at0 = ctx.at || null;
   if (/receitu/i.test(tipo || '')) {
     const meds = window.vtDocMedsText(at0);
-    return `${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${at0 && at0.rxObs ? '\n\nOrientações ao tutor:\n' + at0.rxObs : ''}\n\nData: ${ctx.date}`;
+    const orient0 = at0 && (at0.rxObs || at0.prescricaoInstrucoes);
+    return `${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${orient0 ? '\n\nOrientações ao tutor:\n' + orient0 : ''}\n\nData: ${ctx.date}`;
   }
   if (/exame|solicita/i.test(tipo || '')) {
     const exs = window.vtDocExamesText(at0);
@@ -350,12 +352,18 @@ function DocExamesBody({ at, patient, accent }) {
       <div style={{ marginBottom: 8, fontWeight: 700, fontSize: 13, color: accent }}>Exames solicitados:</div>
       {exames.length === 0
         ? <p style={{ color: 'var(--faint)', fontSize: 13 }}>Nenhum exame selecionado.</p>
-        : exames.map((e, i) => (
+        : exames.map((e, i) => {
+          // Rodada 3 (item 1): at.exames agora é objeto {nome, resultado,...};
+          // imprimir o objeto cru quebraria o React — extrai nome/resultado.
+          const nomeEx = typeof e === 'string' ? e : ((e && e.nome) || 'Exame');
+          const resEx = (e && typeof e === 'object' && e.resultado) ? e.resultado : '';
+          return (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: '7px 10px', background: i % 2 === 0 ? '#fafafa' : '#fff', borderRadius: 5 }}>
             <span style={{ width: 18, height: 18, border: '1.5px solid ' + accent, borderRadius: 3, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', fontSize: 10, color: accent }}>□</span>
-            <span style={{ fontSize: 13 }}>{i + 1}. {e}</span>
+            <span style={{ fontSize: 13 }}>{i + 1}. {nomeEx}{resEx ? <span style={{ color: 'var(--muted)' }}> — Resultado: {resEx}</span> : null}</span>
           </div>
-        ))}
+          );
+        })}
       <div style={{ marginTop: 16, fontSize: 12, color: 'var(--muted)' }}>Data: {window.PR ? window.PR.todayBR() : ''}</div>
     </div>
   );
@@ -386,7 +394,23 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
   // editado) — antes eles ignoravam o body SEMPRE, por isso a prévia
   // do receituário saía com leiaute próprio sem o texto editado.
   // Chamadores antigos que não passam forceText mantêm o visual de hoje.
-  const useText = forceText === true;
+  // Rodada 3, item 2: prévia inline do prontuário chama DocPage com
+  // body="" e sem forceText. Se há modelo editado p/ receituário (ou
+  // pedido de exames), o corpo nasce de docBody(tipo, docCtx(...)) e é
+  // renderizado como texto — sem modelo, DocRxBody/DocExamesBody
+  // seguem como fallback estruturado. Body preenchido ou forceText
+  // mantêm exatamente o comportamento anterior.
+  const bodyEmpty = body == null || body === '';
+  let modelForEmpty = null;
+  let effectiveBody = body;
+  if (bodyEmpty && (isRx || isExame)) {
+    try {
+      modelForEmpty = window.vtDocTemplateFor ? window.vtDocTemplateFor(tipo) : null;
+      if (modelForEmpty && patient && at) effectiveBody = docBody(tipo, docCtx(patient, at));
+      else if (modelForEmpty) modelForEmpty = null;
+    } catch (e) { modelForEmpty = null; effectiveBody = body; }
+  }
+  const useText = forceText === true || !!modelForEmpty;
   const structuredRx = isRx && !useText;
   const structuredEx = isExame && !useText;
   // Termos precisam de vet + tutor. Atestados, receituários e exames: só vet.
@@ -399,7 +423,7 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
       <DocPatientInfo patient={patient} at={at} accent={accent} />
       {structuredRx && <DocRxBody    at={at} patient={patient} accent={accent} />}
       {structuredEx && <DocExamesBody at={at} patient={patient} accent={accent} />}
-      {!structuredRx && !structuredEx && <DocTextBody body={body} tipo={tipo} accent={accent} />}
+      {!structuredRx && !structuredEx && <DocTextBody body={effectiveBody} tipo={tipo} accent={accent} />}
       <DocSignatures vet={vet} tutor={patient.owner} signed={signed} onToggleSigned={showTutor ? onToggleSigned : null} showTutor={showTutor} />
       {showObs && c.docObs ? <div className="doc-obs-foot" style={{ borderColor: accent, marginTop: 20 }}>{c.docObs}</div> : null}
     </div>
@@ -416,7 +440,13 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   // receituário/pedido mantêm o leiaute estruturado fixo de hoje.
   // Qualquer edição manual no textarea também muda a prévia p/ texto.
   const modelFound = window.vtDocTemplateFor ? window.vtDocTemplateFor(tipo) : null;
-  const [body, setBody] = dUse(initialBody != null ? initialBody : docBody(tipo, ctx));
+  // Rodada 3, item 2: no receituário COM modelo editado, o body inicial
+  // é o texto do modelo (docBody: modelo interpolado + medicamentos
+  // anexados se o modelo não tiver {{medicamentos}}), NÃO o
+  // initialBody fixo de rxToText vindo do chamador. Demais tipos e o
+  // receituário sem modelo mantêm initialBody ?? docBody.
+  const useModelBody = isRx && !!modelFound;
+  const [body, setBody] = dUse(useModelBody ? docBody(tipo, ctx) : (initialBody != null ? initialBody : docBody(tipo, ctx)));
   const [edited, setEdited] = dUse(false);
   const showText = !!modelFound || !!edited || initialBody != null;
   const [signed, setSigned] = dUse(false);

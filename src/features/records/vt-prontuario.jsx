@@ -281,7 +281,13 @@ const PR_ACTIONBAR = [];
 function PrResumo({ at, patient, history, weights, go }) {
   const last = (cats) => history.find((h) => cats.includes(h.cat));
   const lastWeight = weights[0];
-  const totalGasto = history.reduce((s, h) => s + window.PR.parseMoney(h.value), 0);
+  // Rodada 3 (item 3): soma SOMENTE eventos de atendimento finalizados,
+  // pelo valor total da regra (fechamento/itens/value) marcado em
+  // buildHistory — atendimento em andamento NÃO entra mais (antes, abrir
+  // um atendimento já somava o valor da consulta). A contagem do tile
+  // acompanha a mesma regra. Os demais tiles seguem no history completo.
+  const atsFinalizados = history.filter((h) => h.isAtendimento && h.finalizado);
+  const totalGasto = atsFinalizados.reduce((s, h) => s + (Number(h.valorTotal) || 0), 0);
   const tiles = [
     ['Último atendimento', history[0] ? history[0].date : '—', history[0] ? history[0].title : 'Nenhum'],
     ['Último peso', lastWeight ? lastWeight.weight : (patient.weight || '—'), lastWeight ? 'ECC ' + lastWeight.score + '/9' : ''],
@@ -290,7 +296,7 @@ function PrResumo({ at, patient, history, weights, go }) {
     ['Último procedimento', (last(['Procedimentos']) || {}).date || '—', (last(['Procedimentos']) || {}).title || 'Sem registro'],
     ['Última cirurgia', (last(['Cirurgias']) || {}).date || '—', (last(['Cirurgias']) || {}).title || 'Sem registro'],
     ['Último orçamento', (last(['Financeiro']) || {}).date || '—', (last(['Financeiro']) || {}).value || '—'],
-    ['Total gasto pelo tutor', window.PR.money(totalGasto), `${history.length} eventos`],
+    ['Total gasto pelo tutor', window.PR.money(totalGasto), `${atsFinalizados.length} atendimento(s) finalizado(s)`],
   ];
   return (
     <div>
@@ -902,6 +908,32 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   );
 }
 
+/* Rodada 3 (item 3): mesma regra da rodada 2 (ClientesModule) para o
+   "Total gasto pelo tutor" do Resumo — portada com nomes locais.
+   prAtFinalizado: tem fechamento OU status finalizado/concluído.
+   prAtValorTotal: fechamento.total → soma de a.itens (valor ??
+   valorUnit) → a.value → valorTotal/total + procedimentos.
+   Parse pelo núcleo único (vtFlow.parseMoney) quando carregado;
+   fallback window.PR.parseMoney, como nas demais telas deste arquivo. */
+const prPM = (v) => (window.vtFlow && window.vtFlow.parseMoney) ? window.vtFlow.parseMoney(v) : window.PR.parseMoney(v);
+function prAtFinalizado(a) {
+  if (!a) return false;
+  if (a.fechamento) return true;
+  const st = String(a.status || '').toLowerCase();
+  return st === 'finalizado' || st === 'concluido' || st === 'concluído';
+}
+function prAtValorTotal(a) {
+  if (!a) return 0;
+  if (a.fechamento && a.fechamento.total !== null && a.fechamento.total !== undefined && a.fechamento.total !== '') return prPM(a.fechamento.total);
+  if (Array.isArray(a.itens) && a.itens.length) {
+    return a.itens.reduce((s, it) => s + prPM(it && (it.valor !== null && it.valor !== undefined ? it.valor : it.valorUnit)), 0);
+  }
+  if (a.value !== null && a.value !== undefined && a.value !== '') return prPM(a.value);
+  const base = prPM(a.valorTotal !== null && a.valorTotal !== undefined ? a.valorTotal : a.total);
+  const procs = (a.procedimentos || []).reduce((s, p) => s + prPM(p && p.valor), 0);
+  return base + procs;
+}
+
 /* Constrói eventos de histórico a partir dos atendimentos + pesagens do paciente */
 function buildHistory(patient, weights) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
@@ -918,6 +950,11 @@ function buildHistory(patient, weights) {
   const events = ats.map((a) => ({
     date: a.date, title: a.type, desc: a.procedure || a.type, vet: (a.vet || '').replace('M.V. ', ''),
     color: a.vetColor || '#14a8a0', value: a.value, notes: a.notes, cat: catOf(a.type),
+    // Rodada 3 (item 3): campos aditivos — o Resumo soma no "Total gasto
+    // pelo tutor" SOMENTE atendimentos finalizados, pelo valor total da
+    // regra (prAtValorTotal), nunca o a.value cru de um em andamento.
+    // Os demais consumidores do histórico ignoram estes campos.
+    isAtendimento: true, finalizado: prAtFinalizado(a), valorTotal: prAtValorTotal(a),
   }));
   (weights || []).forEach((w) => events.push({
     date: w.date, title: 'Pesagem', desc: `${w.weight} · ECC ${w.score}/9`, cat: 'Pesagens', color: '#1fa971',

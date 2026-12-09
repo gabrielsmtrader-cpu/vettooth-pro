@@ -156,6 +156,31 @@ function finParseMoney(v) {
   return Number.isFinite(n) ? (neg ? -n : n) : 0;
 }
 
+/* Parser LOCAL de data (rodada 3, item 4): aceita 'aaaa-mm-dd' (com ou
+   sem hora) e 'dd/mm/aaaa', interpretando os componentes localmente —
+   NUNCA passa string ambígua ao Date (engines divergem: 'dd/mm/aaaa'
+   pode ser lido como mm/dd ou virar Invalid Date, e o lançamento cai
+   no mês errado do gráfico). Retorna {ano, mes} com mes 0–11, ou null
+   para vazio/inválido. Mesmo espírito do isoTx de vtKpiLocalFin. */
+function finParseLocalDate(s) {
+  if (s === null || s === undefined) return null;
+  const str = String(s).trim();
+  if (!str) return null;
+  let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) {
+    const ano = Number(m[1]), mes = Number(m[2]) - 1, dia = Number(m[3]);
+    if (mes < 0 || mes > 11 || dia < 1 || dia > 31) return null;
+    return { ano: ano, mes: mes };
+  }
+  m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    const dia = Number(m[1]), mes = Number(m[2]) - 1, ano = Number(m[3]);
+    if (mes < 0 || mes > 11 || dia < 1 || dia > 31) return null;
+    return { ano: ano, mes: mes };
+  }
+  return null;
+}
+
 function finSeed() {
   return {
     caixa: { open: false, openedAt: null, float: 0 },
@@ -439,9 +464,13 @@ function RelatoriosFin({ fin }) {
   const year = new Date().getFullYear();
   const rev = Array(12).fill(0), cost = Array(12).fill(0);
   fin.tx.forEach((t) => {
-    const d = new Date((t.paidAt || t.date) + 'T00:00:00');
-    if (d.getFullYear() !== year || t.status !== 'pago') return;
-    if (t.kind === 'receita') rev[d.getMonth()] += t.value; else cost[d.getMonth()] += t.value;
+    if (t.status !== 'pago') return;
+    // Rodada 3 (item 4): bucket pela DATA DO LANÇAMENTO (t.date; paidAt
+    // só como fallback) com o parser local — sem Date em string BR/ISO
+    // ambígua, que jogava lançamentos para o mês errado.
+    const p = finParseLocalDate(t.date) || finParseLocalDate(t.paidAt);
+    if (!p || p.ano !== year) return;
+    if (t.kind === 'receita') rev[p.mes] += t.value; else cost[p.mes] += t.value;
   });
   const max = Math.max(1, ...rev, ...cost);
   const totRev = rev.reduce((a, b) => a + b, 0), totCost = cost.reduce((a, b) => a + b, 0);
@@ -619,7 +648,7 @@ function VisaoGeralTab({ fin, save }) {
   const now = new Date();
   const year = now.getFullYear();
   const ymNow = year + '-' + String(now.getMonth() + 1).padStart(2, '0');
-  const sameMonth = (s) => { const d = new Date((s) + 'T00:00:00'); return d.getMonth() === now.getMonth() && d.getFullYear() === year; };
+  const sameMonth = (s) => { const p = finParseLocalDate(s); return !!p && p.mes === now.getMonth() && p.ano === year; };
   // KPIs unificados (P0-2): faturamento do mês e ticket médio vêm do
   // helper; o lucro, a margem e a meta continuam sobre o REALIZADO
   // (pago) — o pendente entra no faturamento total, mas não no lucro.
@@ -636,7 +665,7 @@ function VisaoGeralTab({ fin, save }) {
 
   // receita × despesa por mês (ano corrente)
   const rev = Array(12).fill(0), cost = Array(12).fill(0);
-  fin.tx.forEach((t) => { if (t.status !== 'pago') return; const d = new Date((t.paidAt || t.date) + 'T00:00:00'); if (d.getFullYear() !== year) return; if (t.kind === 'receita') rev[d.getMonth()] += t.value; else cost[d.getMonth()] += t.value; });
+  fin.tx.forEach((t) => { if (t.status !== 'pago') return; const p = finParseLocalDate(t.date) || finParseLocalDate(t.paidAt); if (!p || p.ano !== year) return; if (t.kind === 'receita') rev[p.mes] += t.value; else cost[p.mes] += t.value; });
   const max = Math.max(1, ...rev, ...cost);
 
   // top 5 procedimentos (receita paga, exceto vendas) agrupados por categoria
@@ -663,7 +692,7 @@ function VisaoGeralTab({ fin, save }) {
   // mês anterior (comparativo)
   const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevM = prevDate.getMonth(); const prevY = prevDate.getFullYear();
-  const isPrevMonth = (s) => { const d = new Date((s) + 'T00:00:00'); return d.getMonth() === prevM && d.getFullYear() === prevY; };
+  const isPrevMonth = (s) => { const p = finParseLocalDate(s); return !!p && p.mes === prevM && p.ano === prevY; };
   const prevPaid = fin.tx.filter((t) => t.status === 'pago' && isPrevMonth(t.paidAt || t.date));
   const receitaPrev = prevPaid.filter((t) => t.kind === 'receita').reduce((s, t) => s + t.value, 0);
   const despesaPrev = prevPaid.filter((t) => t.kind === 'custo').reduce((s, t) => s + t.value, 0);
