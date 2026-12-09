@@ -270,7 +270,7 @@ window.VtStore = (function () {
           saveDB(db);
         }
       } catch (e) {
-        return { ok: false, error: 'Falha ao consultar login no Supabase: ' + e.message };
+        return { ok: false, error: 'Servidor de login (Supabase) indisponível no momento. Restaure o projeto no Supabase ou tente entrar pelo aparelho/navegador onde você já acessou antes. (' + e.message + ')' };
       }
     }
     await waitRemoteDB();
@@ -289,7 +289,9 @@ window.VtStore = (function () {
           await remoteCreateUser(u, { ignoreDuplicate: true });
         }
       } catch (e) {
-        return { ok: false, error: 'Login local encontrado, mas falhou ao preparar usuário no Supabase: ' + e.message };
+        // Supabase fora do ar não pode travar quem já tem usuário local:
+        // segue para a validação local da senha logo abaixo.
+        console.warn('[VtStore] Supabase indisponível; seguindo com login local:', e.message);
       }
     }
     if (!u) return { ok: false, error: 'Usuário não encontrado.' };
