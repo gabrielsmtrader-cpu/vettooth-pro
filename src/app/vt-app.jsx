@@ -441,6 +441,96 @@ function vtTxVal(t)     { return Number(t.value || t.val || 0); }
 function vtStockQty(i)  { return Number(i.qty != null ? i.qty : i.stock); }
 function vtIsCancel(s)  { return s === 'arquivado' || s === 'cancelado'; }
 
+/* ============================================================
+   KPIs unificados (auditoria §3/§12 P0-2) — FONTE ÚNICA
+   Contrato (o mesmo que src/core/vt-flow.js deve implementar em
+   window.VtFlow.calcularTotais; quando ele existe, ele é canônico):
+     entrada:  { tx, ats, patients, ym, start, end }
+       tx: fin.tx[] · ats: atendimentos[] · patients: patients[]
+       ym: 'YYYY-MM' (mês de referência p/ faturamento e procedimentos)
+       start/end: 'YYYY-MM-DD' (período p/ ticket médio e taxa de retorno)
+     saída: { fatMes, fatMesPago, fatMesPendente, custoMes,
+              ticket, ticketN, taxaRetorno, retornoNum, retornoDen, procMes }
+   Definições (iguais no Dashboard, em Finanças e em Relatórios):
+     - faturamento do mês = receitas com date no mês (pago + pendente);
+       pago e pendente são sempre mostrados separados, nunca somados
+       sem rótulo. Custo do mês = custos com date no mês.
+     - ticket médio = média das receitas do período selecionado
+       (start..end); nunca de todos os tempos.
+     - taxa de retorno = pacientes com >1 atendimento no período /
+       pacientes com atendimento no período (numerador e denominador
+       no MESMO período; cancelado/arquivado não contam).
+     - procedimentos/mês = só atendimentos FINALIZADOS no mês
+       (nunca agendados, nunca em andamento).
+   Fallback local abaixo: fórmulas IDÊNTICAS às do contrato; usado só
+   quando window.VtFlow.calcularTotais não está disponível.
+   ============================================================ */
+function vtAtISO(a) {
+  const s = (a && (a.dataISO || a.date || '')) || '';
+  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return s.slice(0, 10);
+}
+window.vtParseMoney = function (v) {
+  if (window.VtFlow && typeof window.VtFlow.parseMoney === 'function') { try { return window.VtFlow.parseMoney(v); } catch (e) {} }
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  return Number(String(v == null ? '' : v).replace(/[^\d,]/g, '').replace(',', '.')) || 0;
+};
+window.vtKpiCalc = function (input) {
+  const tx = (input && input.tx) || [];
+  const ats = (input && input.ats) || [];
+  const today = new Date().toISOString().slice(0, 10);
+  const ym = (input && input.ym) || today.slice(0, 7);
+  const start = (input && input.start) || (ym + '-01');
+  const end = (input && input.end) || today;
+  const rec = tx.filter(vtIsReceita);
+  const recMes = rec.filter((t) => vtTxISO(t).slice(0, 7) === ym);
+  const fatMes = recMes.reduce((s, t) => s + vtTxVal(t), 0);
+  const fatMesPago = recMes.filter((t) => t.status === 'pago' || t.status === 'recebido').reduce((s, t) => s + vtTxVal(t), 0);
+  const fatMesPendente = recMes.filter((t) => t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
+  const custoMes = tx.filter((t) => vtIsCusto(t) && vtTxISO(t).slice(0, 7) === ym).reduce((s, t) => s + vtTxVal(t), 0);
+  const recPeriodo = rec.filter((t) => { const iso = vtTxISO(t); return iso >= start && iso <= end; });
+  const ticketN = recPeriodo.length;
+  const ticket = ticketN ? recPeriodo.reduce((s, t) => s + vtTxVal(t), 0) / ticketN : 0;
+  const atsPeriodo = ats.filter((a) => !vtIsCancel(a.status) && (() => { const iso = vtAtISO(a); return iso >= start && iso <= end; })());
+  const porPaciente = {};
+  atsPeriodo.forEach((a) => { if (a.patientId) porPaciente[a.patientId] = (porPaciente[a.patientId] || 0) + 1; });
+  const retornoDen = Object.keys(porPaciente).length;
+  const retornoNum = Object.keys(porPaciente).filter((id) => porPaciente[id] > 1).length;
+  const taxaRetorno = retornoDen ? Math.round((retornoNum / retornoDen) * 100) : 0;
+  const procMes = ats.filter((a) => a.status === 'finalizado' && vtAtISO(a).slice(0, 7) === ym).length;
+  return { fatMes, fatMesPago, fatMesPendente, custoMes, ticket, ticketN, taxaRetorno, retornoNum, retornoDen, procMes };
+};
+window.vtKpiResolve = function (input) {
+  if (window.VtFlow && typeof window.VtFlow.calcularTotais === 'function') {
+    try { const r = window.VtFlow.calcularTotais(input); if (r && typeof r === 'object' && typeof r.fatMes === 'number') return r; } catch (e) { /* cai no fallback local */ }
+  }
+  return window.vtKpiCalc(input);
+};
+/* "Hoje" (P0-2): agenda do dia + atendimentos do dia, sem duplicar o
+   atendimento já espelhado na agenda (_mirroredAtId) e sem
+   cancelado/arquivado em nenhuma das duas fontes. O atendimento vira
+   item de agenda normalizado p/ a lista existente. */
+function vtHojeList(appts, ats, patients, today) {
+  const isAgCancel = (st) => (st || '').toLowerCase() === 'cancelado';
+  const list = (appts || []).filter((a) => (a.date || '') === today && !isAgCancel(a.status)).map((a) => ({ ...a, _fromAt: false }));
+  const mirrored = new Set(list.map((a) => a._mirroredAtId).filter(Boolean));
+  (ats || []).forEach((a) => {
+    if (vtIsCancel(a.status)) return;
+    if (a.id && mirrored.has(a.id)) return;
+    if (vtAtISO(a) !== today) return;
+    const p = (patients || []).find((pt) => pt.id === a.patientId);
+    list.push({
+      date: today, time: a.time || a.hora || '', start: a.time || a.hora || '',
+      patient: a.patientName || (p && p.name) || 'Paciente',
+      type: a.type || 'Consulta', kind: a.type || 'Consulta',
+      vet: a.vet || '', status: a.status || 'agendado',
+      _fromAt: true, _atId: a.id,
+    });
+  });
+  return list.sort(vtCompareAppointments);
+}
+
 function LineChart() {
   const [hover, setHover] = useState(null);
   const d = (window.VtStore && window.VtStore.getData()) || {};
@@ -505,14 +595,16 @@ function Dashboard({ setActive }) {
   const mPrefix = today.slice(0, 7);
   const brToYM = (br) => { const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}` : (br || '').slice(0, 7); };
 
-  // financeiro — suporta {type:'entrada'|'saida', val} e {kind:'receita'|'custo', value}
+  // financeiro — KPIs unificados (P0-2): um só helper p/ Dashboard,
+  // Finanças e Relatórios (window.vtKpiResolve acima; canônico em
+  // window.VtFlow.calcularTotais quando disponível).
   const txAll = fin.tx || [];
-  const fatMes = txAll.filter((t) => vtIsReceita(t) && vtTxISO(t).slice(0, 7) === mPrefix).reduce((s, t) => s + vtTxVal(t), 0);
-  const custoMes = txAll.filter((t) => vtIsCusto(t) && vtTxISO(t).slice(0, 7) === mPrefix).reduce((s, t) => s + vtTxVal(t), 0);
+  const kpi = window.vtKpiResolve({ tx: txAll, ats, patients, ym: mPrefix, start: mPrefix + '-01', end: today });
+  const fatMes = kpi.fatMes, custoMes = kpi.custoMes;
+  const fatMesPago = kpi.fatMesPago, fatMesPendente = kpi.fatMesPendente;
   const recebHoje = txAll.filter((t) => vtIsReceita(t) && vtTxISO(t) === today && (t.status === 'pago' || t.status === 'recebido')).reduce((s, t) => s + vtTxVal(t), 0);
   const aReceber = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
-  const ticketBase = txAll.filter(vtIsReceita);
-  const ticket = ticketBase.length ? ticketBase.reduce((s, t) => s + vtTxVal(t), 0) / ticketBase.length : 0;
+  const ticket = kpi.ticket;
 
   // estoque — suporta {stock} e {qty}
   const lowStock = inv.filter((i) => vtStockQty(i) <= Number(i.min || 0));
@@ -522,46 +614,56 @@ function Dashboard({ setActive }) {
   const weekStart = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay()); return dt.toISOString().slice(0, 10); })();
   const weekEnd   = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay() + 7); return dt.toISOString().slice(0, 10); })();
   const aptsWeek = appts.filter((a) => (a.date || '') >= weekStart && (a.date || '') < weekEnd).length;
-  const aptsHoje = appts.filter((a) => (a.date || '') === today).sort(vtCompareAppointments);
+  const aptsHoje = vtHojeList(appts, ats, patients, today);
   const proximos = appts.filter((a) => (a.date || '') > today).sort((a, b) => (a.date || '').localeCompare(b.date || '') || vtCompareAppointments(a, b)).slice(0, 4);
 
-  // vacinas vencendo em 30 dias
+  // vacinas vencendo em 30 dias (P0-2): lê vaccines[patientId] — onde a
+  // aba Vacinar grava — ANTES de a.vacinas (legado, que a aba Vacinar
+  // nunca preenche); a segunda fonte só soma o que a primeira não tem.
   const vacAlert = (() => {
     const limit = new Date(); limit.setDate(limit.getDate() + 30);
     const limitISO = limit.toISOString().slice(0, 10);
     const res = [];
-    ats.forEach((a) => {
-      const p = patients.find((pt) => pt.id === a.patientId);
+    const pushVac = (patientId, v) => {
+      const prox = v && (v.proxima || v.nextDate || v.proximaDose);
+      if (!prox || prox < today || prox > limitISO) return;
+      const p = patients.find((pt) => pt.id === patientId);
       if (!p) return;
+      res.push({ patient: p.name, tipo: v.tipo || v.nome || 'Vacina', proxima: prox });
+    };
+    const vacMap = d.vaccines || {};
+    Object.keys(vacMap).forEach((pid) => (vacMap[pid] || []).forEach((v) => pushVac(pid, v)));
+    const seen = new Set(res.map((r) => r.patient + '|' + r.tipo + '|' + r.proxima));
+    ats.forEach((a) => {
       (a.vacinas || []).forEach((v) => {
-        if (v.proxima && v.proxima >= today && v.proxima <= limitISO) {
-          res.push({ patient: p.name, tipo: v.tipo || 'Vacina', proxima: v.proxima });
-        }
+        const key = ((patients.find((pt) => pt.id === a.patientId) || {}).name || '') + '|' + (v.tipo || 'Vacina') + '|' + (v.proxima || v.nextDate || v.proximaDose || '');
+        if (!seen.has(key)) pushVac(a.patientId, v);
       });
     });
     return res.sort((a, b) => a.proxima.localeCompare(b.proxima)).slice(0, 8);
   })();
 
-  // atendimentos
-  const procMes = ats.filter((a) => brToYM(a.date || a.dataISO || '') === mPrefix && a.status !== 'arquivado' && a.status !== 'cancelado').length;
-  const comRetorno = patients.filter((p) => ats.filter((a) => a.patientId === p.id).length > 1).length;
-  const taxaRetorno = patients.length ? Math.round(comRetorno / patients.length * 100) : 0;
+  // atendimentos (KPIs unificados — P0-2; ver helper acima)
+  const procMes = kpi.procMes;
+  const comRetorno = kpi.retornoNum;
+  const retornoDen = kpi.retornoDen;
+  const taxaRetorno = kpi.taxaRetorno;
   const recent = ats.slice().sort((a, b) => { const da = (b.date || '').split('/').reverse().join('-'); const db = (a.date || '').split('/').reverse().join('-'); return da.localeCompare(db) || (b.id || '').localeCompare(a.id || ''); }).slice(0, 5);
   const patName = (id) => (patients.find((p) => p.id === id) || {}).name || '';
 
   const kpis = [
     { icon: 'calendar', label: 'Hoje', value: String(aptsHoje.length), sub: `${aptsWeek} esta semana · ${appts.length} total`, go: 'agenda' },
     { icon: 'paw', label: 'Pacientes ativos', value: String(patients.filter((p) => p.status !== 'Óbito').length), sub: `${patients.length} cadastrados`, go: 'pacientes' },
-    { icon: 'dollar', label: 'Faturamento do mês', value: money(fatMes), sub: `Custos: ${money(custoMes)} · Líquido: ${money(fatMes - custoMes)}`, go: 'financas' },
+    { icon: 'dollar', label: 'Faturamento do mês', value: money(fatMes), sub: `Custos: ${money(custoMes)} · Pago: ${money(fatMesPago)} · Pendente: ${money(fatMesPendente)}`, go: 'financas' },
     { icon: 'dollar', label: 'Recebido hoje', value: money(recebHoje), sub: aReceber > 0 ? `${money(aReceber)} pendente` : 'Sem pendências', go: 'financas' },
-    { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${ticketBase.length} lançamentos`, go: 'financas' },
-    { icon: 'tooth', label: 'Procedimentos/mês', value: String(procMes), sub: `${ats.length} no total`, go: 'atendimentos' },
-    { icon: 'chart', label: 'Taxa de retorno', value: taxaRetorno + '%', sub: `${comRetorno} pacientes recorrentes`, go: 'relatorios' },
+    { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${kpi.ticketN} lançamentos no mês`, go: 'financas' },
+    { icon: 'tooth', label: 'Procedimentos/mês', value: String(procMes), sub: `${procMes} finalizados no mês`, go: 'atendimentos' },
+    { icon: 'chart', label: 'Taxa de retorno', value: taxaRetorno + '%', sub: `${comRetorno} de ${retornoDen} pacientes no mês`, go: 'relatorios' },
     { icon: 'box', label: 'Estoque crítico', value: String(lowStock.length), sub: itensCrit.length > 0 ? `${itensCrit.length} zerado(s)` : 'Verifique itens', go: 'insumos' },
   ];
 
-  const statusColor = (s) => s === 'confirmado' ? '#27a871' : s === 'cancelado' ? '#e0533c' : '#e09c3c';
-  const statusLabel = (s) => s === 'confirmado' ? 'Confirmado' : s === 'cancelado' ? 'Cancelado' : 'Aguardando';
+  const statusColor = (s) => s === 'confirmado' || s === 'finalizado' || s === 'Realizado' ? '#27a871' : s === 'cancelado' || s === 'Cancelado' ? '#e0533c' : s === 'em_andamento' ? '#14a8a0' : '#e09c3c';
+  const statusLabel = (s) => s === 'confirmado' ? 'Confirmado' : s === 'cancelado' || s === 'Cancelado' ? 'Cancelado' : s === 'finalizado' || s === 'Realizado' ? 'Realizado' : s === 'em_andamento' ? 'Em andamento' : 'Aguardando';
 
   return (
     <div>

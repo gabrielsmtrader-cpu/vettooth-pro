@@ -63,7 +63,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const vets = window.vtVets();
   const money = (n) => window.vtMoney(n);
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
-  const parseMoney = (s) => Number(String(s == null ? '' : s).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
+  const parseMoney = (s) => window.vtFlow ? window.vtFlow.parseMoney(s) : (Number(String(s == null ? '' : s).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0);
   const [data, setData] = vtUseState(at.date || (window.PR ? window.PR.todayBR() : ''));
   const [hora, setHora] = vtUseState(at.time || (window.PR && window.PR.nowHM ? window.PR.nowHM() : '09:00'));
   const [prof, setProf] = vtUseState((at.vet || '').replace('M.V. ', '') || (vets[0] ? vets[0].name : ''));
@@ -72,6 +72,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const [procs, setProcs] = vtUseState([]);
   const [meds, setMeds] = vtUseState([]);
   const [forma, setForma] = vtUseState('Pix');
+  const [pago, setPago] = vtUseState(false);
   const [whats, setWhats] = vtUseState(true);
   const FORMAS = ['Pix', 'Cartão de débito', 'Cartão de crédito', 'Dinheiro', 'Convênio'];
 
@@ -91,7 +92,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const confirm = () => {
     if (total <= 0) { window.vtToast('Informe ao menos um valor para o atendimento.', 'err'); return; }
     onConfirm({
-      data, hora, prof, forma, enviarWhats: whats, whatsNum,
+      data, hora, prof, forma, pago, enviarWhats: whats, whatsNum,
       consulta: { on: consultaOn, valor: subConsulta },
       procedimentos: procs.filter((p) => (p.nome || '').trim()).map((p) => ({ nome: p.nome.trim(), valor: parseMoney(p.valor) })),
       medicamentos: meds.filter((m) => (m.nome || '').trim()).map((m) => ({ nome: m.nome.trim(), qtd: Number(m.qtd) || 0, unit: parseMoney(m.unit), total: (Number(m.qtd) || 0) * parseMoney(m.unit) })),
@@ -162,6 +163,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
           <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Forma de pagamento</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={forma} onChange={(e) => setForma(e.target.value)}>{FORMAS.map((m) => <option key={m}>{m}</option>)}</select></span></label>
         </div>
+        <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={pago} onChange={(e) => setPago(e.target.checked)} /> Pagamento já recebido (lança como Pago; senão, Pendente)</label>
         <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> Enviar resumo por WhatsApp ao tutor {whatsNum ? <b style={{ marginLeft: 4 }}>({whatsNum})</b> : <i style={{ color: 'var(--muted)' }}>(sem número cadastrado)</i>}</label>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
@@ -418,43 +420,51 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     window.vtToast('Peso registrado.', 'ok');
   };
   const vaccinesFor = (id) => vaccines[id] || [];
-  const saveVaccines = (patient, list) => {
+  // Fonte da vacina: vaccines[patientId]. Espelha em at.vacinas os tipos
+  // aplicados neste atendimento (atId) — é o que o alerta de vencimento
+  // do Dashboard lê (auditoria §2). O Prontuario também espelha no `at`
+  // local (autosave -> onCommit); aqui o espelho vai para o estado
+  // `atend` + store quando o atId é informado.
+  const saveVaccines = (patient, list, atId) => {
     const next = { ...vaccines, [patient.id]: list };
     setVaccines(next);
-    if (store) store.setData({ vaccines: next });
+    const patch = { vaccines: next };
+    if (atId) {
+      const desteAt = (list || []).filter((v) => v.atId === atId)
+        .map((v) => ({ id: v.id, tipo: v.tipo, tipoCustom: v.tipoCustom, aplicacao: v.aplicacao, proxima: v.proxima, vet: v.vet, atId: v.atId }));
+      const nextAt = atend.map((a) => a.id === atId ? { ...a, vacinas: desteAt } : a);
+      setAtend(nextAt);
+      patch.atendimentos = nextAt;
+    }
+    if (store) store.setData(patch);
   };
 
   if (view.mode === 'pront') {
     return <Prontuario patient={view.patient} atendimento={view.at} weights={weightsFor(view.patient.id)} vaccines={vaccinesFor(view.patient.id)}
       onBack={() => setView({ mode: 'list' })} onCommit={commit}
-      onAddWeight={(w) => addWeight(view.patient, w)} onSaveVaccines={(list) => saveVaccines(view.patient, list)}
+      onAddWeight={(w) => addWeight(view.patient, w)} onSaveVaccines={(list) => saveVaccines(view.patient, list, view.at.id)}
       onFinalizar={(at, info) => {
         if (info) {
-          // vem do PrFinalizar — salva financeiro (status pendente, sem forma/data ainda) e fecha
-          commit(at);
+          // Caminho único de finalização (vt-flow.js, idempotente por atId):
+          // 1 lançamento por item, com atId + itemIds, pendente (forma e
+          // data do recebimento são definidas em Finanças › A Receber).
+          // O orçamento aprovado já vem somado em info.items (P1-5).
+          const F = window.vtFlow;
           const money = (n) => window.vtMoney(n);
-          const d = (store && store.getData()) || {}; const fin = d.fin || { tx: [] };
-          const today = new Date().toISOString().slice(0, 10);
-          const catMap = { 'Consulta': 'Consulta', 'Procedimento': 'Procedimento', 'Medicamento': 'Procedimento', 'Cirurgia': 'Cirurgia', 'Internação': 'Procedimento', 'Exame': 'Exame', 'Vacina aplicada': 'Procedimento' };
-          const newTx = (info.items || []).filter((it) => (Number(it.valor) || 0) > 0).map((it) => ({
-            id: 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-            kind: 'receita', desc: (it.nome || it.tipo) + ' — ' + at.patientName, patient: at.patientName,
-            cat: catMap[it.tipo] || 'Procedimento', value: Number(it.valor) || 0, date: today,
-            status: 'pendente', method: null, paidAt: null, atId: at.id,
-          }));
-          const nextAt = atend.map((x) => x.id === at.id ? { ...at } : x);
-          setAtend(nextAt);
-          if (store) store.setData({ atendimentos: nextAt, fin: { ...fin, tx: [...newTx, ...(fin.tx || [])] } });
-          // orçamento aprovado → salva em orçamentos também
-          if (at.orcamento && at.orcamento.aprovado && (at.orcamento.items || []).length) {
-            const orcTotal = at.orcamento.items.reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0);
-            const orcList = (d.orcamentos || []).slice();
-            orcList.unshift({ id: 'OR' + Date.now().toString(36), atId: at.id, patientId: at.patientId, patientName: at.patientName, vet: at.vet, date: window.PR ? window.PR.todayBR() : today, items: at.orcamento.items, total: orcTotal, status: 'aprovado' });
-            if (store) store.setData({ orcamentos: orcList });
+          if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
+          const d = (store && store.getData()) || {};
+          const res = F.finalizarAtendimento(at, d, { items: info.items, pago: false, forma: null, modo: 'porItem' });
+          if (res.duplicado) {
+            window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
+            setView({ mode: 'list' });
+            setTab('realizados');
+            return;
           }
+          if (store) store.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+          commit(res.at);
           setView({ mode: 'list' });
           setTab('realizados');
-          window.vtToast('Atendimento finalizado! ' + money(info.total) + ' enviado para Finanças.', 'ok');
+          window.vtToast('Atendimento finalizado! ' + money(res.fechamento.total) + ' enviado para Finanças.', 'ok');
         } else {
           commit(at); setDarBaixa(at);
         }
@@ -480,13 +490,19 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     : s === 'em_andamento' ? <span className="pr-status-pill andamento">Em andamento</span>
     : s === 'arquivado' ? <span className="pr-status-pill cancelado">Cancelado</span>
     : <span className="pr-status-pill finalizado">Concluído</span>;
+  // "Cobrar" é só um atalho para o mesmo núcleo de finalização (P0-1):
+  // nunca cria lançamento próprio; se já houver fechamento, recusa.
   const cobrarAt = (a) => {
-    if (!window.VtStore) return;
-    const d = window.VtStore.getData() || {}; const fin = d.fin || { tx: [] };
-    const val = Number((a.value || '').toString().replace(/[^\d,]/g, '').replace(',', '.')) || 0;
-    if (!val) { window.vtToast('Atendimento sem valor para cobrar.', 'err'); return; }
-    const tx = { id: 'T' + Date.now().toString(36), kind: 'receita', desc: (a.type || 'Atendimento') + ' — ' + a.patientName, patient: a.patientName, cat: 'Procedimento', value: val, date: new Date().toISOString().slice(0, 10), status: 'pendente', method: null, paidAt: null };
-    window.VtStore.setData({ fin: { ...fin, tx: [tx, ...(fin.tx || [])] } });
+    const F = window.vtFlow;
+    if (!F) { window.vtToast('vt-flow.js não carregado — cobrança abortada para não duplicar.', 'err'); return; }
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    if (F.jaFechado(a, d)) { window.vtToast('Este atendimento já foi cobrado/finalizado.', 'err'); return; }
+    const items = F.montarItens(a, {});
+    const total = items.reduce((s, it) => s + (Number(it.valor) || 0), 0);
+    if (!total) { window.vtToast('Atendimento sem valor para cobrar.', 'err'); return; }
+    const res = F.finalizarAtendimento(a, d, { items, pago: false, forma: null, modo: 'agregado' });
+    if (window.VtStore) window.VtStore.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+    setAtend(atend.map((x) => x.id === a.id ? res.at : x));
     window.vtToast('Cobrança lançada em Financeiro › Receitas.', 'ok');
   };
   // criar novo atendimento (status Agendado) a partir do formulário rápido — ou editar um existente
@@ -512,25 +528,37 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   // BLOCO 4 — finaliza um atendimento agendado (fechamento clínico completo)
   const finalizarConsulta = (info) => {
     const a = darBaixa; if (!a) return;
+    const F = window.vtFlow;
     const money = (n) => window.vtMoney(n);
+    if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
     const vetObj = window.vtVets().find((v) => v.name === info.prof) || {};
     const procList = [];
     if (info.consulta.on) procList.push({ nome: 'Consulta', valor: info.consulta.valor, custo: 0, tempo: '' });
     info.procedimentos.forEach((p) => procList.push({ nome: p.nome, valor: p.valor, custo: 0, tempo: '' }));
-    const nextAt = atend.map((x) => x.id === a.id ? {
-      ...x, status: 'finalizado', date: info.data, time: info.hora,
-      vet: info.prof ? 'M.V. ' + info.prof : x.vet, vetColor: vetObj.color || x.vetColor,
-      value: money(info.total), formaPagamento: info.forma,
+    // O modal informa procedimentos/medicamentos; o núcleo (vt-flow.js)
+    // monta os itens, baixa o estoque e cria o lançamento — respeitando
+    // pago/forma (antes marcava sempre pendente mesmo com forma escolhida).
+    const atComInfo = {
+      ...a, date: info.data, time: info.hora,
+      vet: info.prof ? 'M.V. ' + info.prof : a.vet, vetColor: vetObj.color || a.vetColor,
       procedimentos: procList, medicamentos: info.medicamentos,
-      fechamento: { subConsulta: info.subConsulta, subProc: info.subProc, subMed: info.subMed, total: info.total, forma: info.forma, em: new Date().toISOString() },
-    } : x);
+    };
+    const d = (store && store.getData()) || {};
+    const res = F.finalizarAtendimento(atComInfo, d, {
+      pago: !!info.pago, forma: info.forma, modo: 'agregado', vet: info.prof,
+    });
+    if (res.duplicado) {
+      window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
+      setDarBaixa(null);
+      return;
+    }
+    // Compat: subtotais do modal seguem no fechamento (leitura legada).
+    res.at.fechamento = { ...res.at.fechamento, subConsulta: info.subConsulta, subProc: info.subProc, subMed: info.subMed };
+    const nextAt = atend.map((x) => x.id === a.id ? res.at : x);
     setAtend(nextAt);
-    const d = (store && store.getData()) || {}; const fin = d.fin || { tx: [] };
-    const today = new Date().toISOString().slice(0, 10);
-    const tx = { id: 'T' + Date.now().toString(36), kind: 'receita', desc: (a.type || 'Atendimento') + ' — ' + a.patientName, patient: a.patientName, cat: 'Procedimento', value: info.total, date: today, status: 'pendente', method: info.forma || null, paidAt: null };
     const nextPatients = patients.map((pp) => pp.id === a.patientId ? { ...pp, lastVisit: info.data } : pp);
     setPatients(nextPatients);
-    if (store) store.setData({ atendimentos: nextAt, fin: { ...fin, tx: [tx, ...(fin.tx || [])] }, patients: nextPatients });
+    if (store) store.setData({ atendimentos: nextAt, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos, patients: nextPatients });
     // PACOTE A — se veio da Agenda, marca o evento original como Realizado
     if (a._agId) { const nextAg = agenda.map((x) => x.id === a._agId ? { ...x, status: 'Realizado' } : x); setAgenda(nextAg); if (store) store.setData({ agendaAppts: nextAg }); }
     // WhatsApp ao tutor com resumo pré-formatado (usa o modelo 3 de Configurações › Integrações)
@@ -538,20 +566,20 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       const vcfg = window.vtConfig ? window.vtConfig() : {};
       const clinica = (window.vtClinic && window.vtClinic().name) || 'nossa clínica';
       const header = vcfg.waTplPos
-        ? window.vtFillTemplate(vcfg.waTplPos, { paciente: a.patientName, tutor: a.patientName && (findPatient(a.patientId) || {}).owner || '', data: info.data, hora: info.hora, clinica, total: money(info.total) })
+        ? window.vtFillTemplate(vcfg.waTplPos, { paciente: a.patientName, tutor: a.patientName && (findPatient(a.patientId) || {}).owner || '', data: info.data, hora: info.hora, clinica, total: money(res.fechamento.total) })
         : ('*Resumo do atendimento — ' + a.patientName + '*');
       const lines = [header, '', (a.type || 'Consulta') + ' · ' + info.data + ' ' + info.hora, ''];
       if (info.consulta.on) lines.push('• Consulta: ' + money(info.consulta.valor));
       info.procedimentos.forEach((p) => lines.push('• ' + p.nome + ': ' + money(p.valor)));
       info.medicamentos.forEach((m) => lines.push('• ' + m.nome + ' (' + m.qtd + 'x): ' + money(m.total)));
-      lines.push('', '*TOTAL: ' + money(info.total) + '*', 'Forma de pagamento: ' + info.forma);
+      lines.push('', '*TOTAL: ' + money(res.fechamento.total) + '*', 'Forma de pagamento: ' + info.forma);
       const link = window.vtWaLink(info.whatsNum, lines.join('\n'));
       if (link) window.open(link, '_blank', 'noopener');
     }
     setDarBaixa(null);
     setView({ mode: 'list' });
     setTab('realizados');
-    window.vtToast('Atendimento finalizado! Valor: ' + money(info.total) + ' enviado para Finanças.', 'ok');
+    window.vtToast('Atendimento finalizado! Valor: ' + money(res.fechamento.total) + ' enviado para Finanças.', 'ok');
   };
   // PACOTE A — confirmar agendamento (atualiza status no atendimento e/ou no agendaAppts → 'Confirmado')
   const confirmarAt = (a) => {
@@ -589,24 +617,41 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     setFecharMesOpen(false); setTab('historico');
     window.vtToast(mesAtualLabel + ' arquivado com sucesso!', 'ok');
   };
-  // iniciar: Agendado → Em andamento + abre Odontograma com paciente pré-selecionado
+  // iniciar: Agendado → Em andamento + abre o PRONTUÁRIO CLÍNICO, não o
+  // odontograma (auditoria §1) — exceto tipo odontológico, que mantém o
+  // caminho existente para o odontograma (arquivos de odonto não mexidos).
   const iniciarAt = (a) => {
-    const nextAt = atend.map((x) => x.id === a.id ? { ...x, status: 'em_andamento' } : x);
+    const next = { ...a, status: 'em_andamento' };
+    const nextAt = atend.map((x) => x.id === a.id ? next : x);
     setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
-    window.vtToast('Atendimento iniciado. Abrindo odontograma…', 'ok');
-    if (openOdonto) openOdonto(a.patientId);
+    if (/odont|profilax|exod/i.test(a.type || '')) {
+      window.vtToast('Atendimento iniciado. Abrindo odontograma…', 'ok');
+      if (openOdonto) openOdonto(a.patientId);
+    } else {
+      window.vtToast('Atendimento iniciado. Abrindo prontuário clínico…', 'ok');
+      openExisting(next);
+    }
   };
   // finalizar: Em andamento → Concluído + cria lançamento no Financeiro
+  // finalizar: Em andamento → Concluído + cria lançamento no Financeiro
+  // (mesmo núcleo idempotente; respeita pago/forma do modal).
   const finalizarAt = (a, info) => {
-    const nextAt = atend.map((x) => x.id === a.id ? { ...x, status: 'finalizado', value: info.value, notes: info.obs ? ((x.notes ? x.notes + ' · ' : '') + info.obs) : x.notes, formaPagamento: info.method } : x);
-    setAtend(nextAt);
-    const val = Number((info.value || '').toString().replace(/[^\d,]/g, '').replace(',', '.')) || 0;
-    const d = (store && store.getData()) || {}; const fin = d.fin || { tx: [] };
-    const today = new Date().toISOString().slice(0, 10);
+    const F = window.vtFlow;
+    if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
+    const val = F.parseMoney(info.value);
+    const d = (store && store.getData()) || {};
+    const atObs = { ...a, notes: info.obs ? ((a.notes ? a.notes + ' · ' : '') + info.obs) : a.notes };
+    const item = { id: 'it-' + Date.now().toString(36), atId: a.id, patientId: a.patientId, tipo: a.type || 'Consulta', refId: null, nome: a.type || 'Atendimento', qtd: 1, valorUnit: val, desconto: 0, valor: val, custo: 0, insumos: [], status: 'realizado' };
+    const res = F.finalizarAtendimento(atObs, d, { items: [item], pago: !!info.pago, forma: info.method, modo: 'agregado' });
     const paid = !!info.pago;
-    const tx = { id: 'T' + Date.now().toString(36), kind: 'receita', desc: (a.type || 'Atendimento') + ' — ' + a.patientName, patient: a.patientName, cat: 'Procedimento', value: val, date: today, status: paid ? 'pago' : 'pendente', method: info.method || null, paidAt: paid ? today : null };
-    const nextFin = val ? { ...fin, tx: [tx, ...(fin.tx || [])] } : fin;
-    if (store) store.setData({ atendimentos: nextAt, fin: nextFin });
+    if (res.duplicado) {
+      window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
+      setFinalizar(null);
+      return;
+    }
+    const nextAt = atend.map((x) => x.id === a.id ? res.at : x);
+    setAtend(nextAt);
+    if (store) store.setData({ atendimentos: nextAt, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
     setFinalizar(null);
     window.vtToast(val ? `Atendimento concluído. Receita ${paid ? 'paga' : 'pendente'} lançada no Financeiro.` : 'Atendimento concluído.', 'ok');
   };

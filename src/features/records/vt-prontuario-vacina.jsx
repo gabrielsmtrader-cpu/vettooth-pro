@@ -80,7 +80,7 @@ window.vtScheduleVaccine = function (patient, vac) {
 };
 
 /* ---------- Aba Vacinação ---------- */
-function VacinaTab({ p, vaccines, onSave, vet }) {
+function VacinaTab({ p, vaccines, onSave, vet, atId }) {
   const [modal, setModal] = vUse(false);
   const list = [...vaccines].sort((a, b) => (vParse(b.aplicacao) || 0) - (vParse(a.aplicacao) || 0));
   const agendadas = vaccines.filter((v) => v.proxima).map((v) => ({ ...v, st: vStatus(v.proxima) }))
@@ -90,7 +90,30 @@ function VacinaTab({ p, vaccines, onSave, vet }) {
 
   const save = (entry) => {
     const isNew = !entry.id;
-    const saved = isNew ? { ...entry, id: 'VC' + Date.now().toString(36) } : entry;
+    // Carimba o atendimento de origem: só vacinas com atId entram na
+    // cobrança DESTE atendimento (buildChargeItems/vt-flow) e em at.vacinas
+    // (alerta do Dashboard). Sem atId, a vacina é do paciente, não do
+    // atendimento — e nunca é cobrada de novo em outro atendimento.
+    const saved = isNew
+      ? { ...entry, id: 'VC' + Date.now().toString(36), atId: atId || entry.atId || undefined }
+      : { ...entry, atId: entry.atId || atId || undefined };
+    // Baixa de estoque por itemId (P0-4): usa os insumos do serviço do
+    // catálogo (refId/svcId), nunca o nome. Só na aplicação nova — editar
+    // uma vacina não debita de novo.
+    // Sem item de estoque correspondente, a vacina é registrada mesmo
+    // assim, sem baixar nada (semEstoque: true) — NÃO inventar estoque.
+    // AVISO: se o serviço não estiver cadastrado no Catálogo de Serviços
+    // (Configurações) com o insumo vinculado, NÃO há baixa automática.
+    const insumosBaixa = (saved.insumos || []).filter((ins) => ins && ins.itemId);
+    let baixa = null;
+    if (isNew && insumosBaixa.length && window.vtFlow) {
+      baixa = window.vtFlow.baixarEstoque(null, insumosBaixa.map((ins) => ({ itemId: ins.itemId, qty: ins.qty || 1 })), {
+        atId: saved.atId, motivo: 'Vacina: ' + (saved.tipoCustom || saved.tipo) + ' — ' + p.name, vet: saved.vet,
+      });
+    }
+    saved.estoqueBaixado = baixa ? baixa.baixados : [];
+    saved.semEstoque = insumosBaixa.length === 0;
+    saved.baixaPendente = insumosBaixa.length > 0 && !baixa;
     if (entry.id) onSave(vaccines.map((v) => v.id === entry.id ? saved : v));
     else onSave([saved, ...vaccines]);
     setModal(false);
@@ -202,8 +225,14 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
   };
   const submit = () => {
     if (!f.tipo) { window.vtToast('Selecione o tipo de vacina.', 'err'); return; }
-    const svcMatch = window.vtServiceCatalog ? window.vtServiceCatalog('Vacina').find((s) => s.nome.toLowerCase().includes(f.tipo.toLowerCase()) || f.tipo.toLowerCase().includes(s.nome.toLowerCase())) : null;
-    const toSave = { ...f, valor: f.valor !== undefined ? f.valor : (svcMatch ? (svcMatch.preco || 0) : 0), custo: f.custo !== undefined ? f.custo : (svcMatch ? (svcMatch.custo || 0) : 0), svcId: svcMatch ? svcMatch.id : undefined };
+    // Casamento com o catálogo por NOME EXATO (nunca substring: 'V10'
+    // casava com qualquer coisa que contivesse V10 — auditoria §4).
+    // Sem casamento exato, svcId fica vazio e NÃO há baixa de estoque.
+    const svcMatch = window.vtServiceCatalog ? window.vtServiceCatalog('Vacina').find((s) => (s.nome || '').trim().toLowerCase() === f.tipo.trim().toLowerCase()) : null;
+    const parseV = (v) => window.vtFlow ? window.vtFlow.parseMoney(v) : (Number(v) || 0);
+    const toSave = { ...f, valor: f.valor !== undefined ? f.valor : (svcMatch ? parseV(svcMatch.preco) : 0), custo: f.custo !== undefined ? f.custo : (svcMatch ? parseV(svcMatch.custo) : 0), svcId: svcMatch ? svcMatch.id : undefined,
+      // Insumos do serviço (por itemId) para a baixa de estoque na aplicação.
+      insumos: (svcMatch && svcMatch.insumos) ? svcMatch.insumos.map((ins) => ({ itemId: ins.itemId, qty: ins.qty || 1 })) : [] };
     onSave(toSave);
   };
 

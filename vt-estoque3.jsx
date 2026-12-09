@@ -25,6 +25,7 @@ function stqExpDaysLeft(exp) {
 
 /* Situação automática (estilo Simples Vet) */
 function stqSituacao(item, moves) {
+  if (stqIsDespesa(item)) return 'Despesa';
   const qty = Number(item.qty) || 0;
   const min = Number(item.min) || 0;
   const max = Number(item.max) || 0;
@@ -46,7 +47,20 @@ const STQ_SIT_STYLE = {
   Excesso:  { color: 'var(--amber)', bg: 'var(--amber-t)' },
   Parado:   { color: 'var(--muted)', bg: '#eef1f5' },
   Novo:     { color: '#8b5cf6',      bg: '#ede9fe' },
+  Despesa:  { color: 'var(--muted)', bg: '#eef1f5' },
 };
+
+/* Tipo de item (P1-7): 'Produto' | 'Serviço' | 'Despesa'. Itens legados
+   sem tipo são 'Produto', exceto despesa conhecida pelo nome
+   (ex.: 'Aluguel consultório'), migrada para 'Despesa' sem apagar a
+   linha. Itens Despesa NÃO entram em alertas, contagens nem no valor
+   total de estoque — despesa vai para Finanças › Contas a Pagar. */
+function stqTipo(item) {
+  if (item.tipo) return item.tipo;
+  if (/aluguel/i.test(item.name || '')) return 'Despesa';
+  return 'Produto';
+}
+const stqIsDespesa = (item) => stqTipo(item) === 'Despesa';
 
 /* ---------- Fornecedor helpers ---------- */
 window.vtFornecedores = function() {
@@ -71,6 +85,7 @@ window.vtSaveCompras = function(list) {
    ============================================================ */
 function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
   const blank = {
+    tipo: 'Produto',
     categoria: 'Medicamento', name: '', barcode: '', grupo: '', marca: '',
     lot: '', exp: '', supplier: '', supplierName: '',
     qty: 0, min: 0, max: 0, unit: 'fr', conteudo: '', unidConteudo: 'mL',
@@ -108,7 +123,7 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
 
         <div className="vt-form-sec">Identificação</div>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '36%' }}>
+          <label className="vtf" style={{ width: '28%' }}>
             <span className="vtf-label">Categoria</span>
             <span className="vtf-inputwrap">
               <select className="vtf-input" value={f.categoria} onChange={e => s('categoria')(e.target.value)}>
@@ -116,7 +131,15 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
               </select>
             </span>
           </label>
-          <VtField label="Nome do produto *" value={f.name} onChange={s('name')} width="60%" />
+          <label className="vtf" style={{ width: '20%' }}>
+            <span className="vtf-label">Tipo</span>
+            <span className="vtf-inputwrap">
+              <select className="vtf-input" value={f.tipo || 'Produto'} onChange={e => s('tipo')(e.target.value)}>
+                {['Produto', 'Serviço', 'Despesa'].map(t => <option key={t}>{t}</option>)}
+              </select>
+            </span>
+          </label>
+          <VtField label="Nome do produto *" value={f.name} onChange={s('name')} width="48%" />
         </div>
         <div className="vt-form-row">
           <VtField label="Código de barras / SKU" value={f.barcode} onChange={s('barcode')} width="32%" placeholder="EAN-13 / interno" />
@@ -176,7 +199,8 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => {
             if (!f.name || !f.name.trim()) { window.vtToast && window.vtToast('Informe o nome do produto.', 'err'); return; }
-            onSave({ ...f, qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 });
+            if ((f.tipo || 'Produto') === 'Despesa' && !data.id) { window.vtToast && window.vtToast('Despesa não entra no estoque — lance em Finanças › Contas a Pagar.', 'err'); return; }
+            onSave({ ...f, tipo: f.tipo || 'Produto', qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 });
           }}>Salvar produto</button>
         </div>
       </div>
@@ -459,7 +483,10 @@ function MovModalV3({ item, tipo, onClose, onSave }) {
 function EstoqueModule3() {
   const [inv, setInv] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
-    return (d && d.inventory) || [];
+    // Migração P1-7: itens legados ganham tipo ('Produto' por padrão;
+    // 'Aluguel consultório' e afins viram 'Despesa', sem apagar a linha).
+    // O tipo é persistido no próximo save de inventário.
+    return ((d && d.inventory) || []).map((i) => ({ ...i, tipo: stqTipo(i) }));
   });
   const [moves, setMoves] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
@@ -498,9 +525,10 @@ function EstoqueModule3() {
   const sit = (item) => stqSituacao(item, moves);
 
   /* análise geral */
-  const counts = { Todos: inv.length, Repor: 0, Excesso: 0, Parado: 0, Adequado: 0, Novo: 0 };
+  // Itens Despesa fora das contagens e do valor total de estoque (P1-7).
+  const counts = { Todos: inv.filter((i) => !stqIsDespesa(i)).length, Repor: 0, Excesso: 0, Parado: 0, Adequado: 0, Novo: 0 };
   inv.forEach(i => { const s = sit(i); if (counts[s] !== undefined) counts[s]++; });
-  const totalValue = inv.reduce((s, i) => {
+  const totalValue = inv.filter((i) => !stqIsDespesa(i)).reduce((s, i) => {
     const c = window.PR ? window.PR.parseMoney(i.cost) : 0;
     return s + c * (Number(i.qty) || 0);
   }, 0);
@@ -513,12 +541,14 @@ function EstoqueModule3() {
   });
 
   /* expiração */
-  const expAlert = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return d !== null && d <= 60 && d >= 0; });
-  const expVenc  = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return d !== null && d < 0; });
+  const expAlert = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && d !== null && d <= 60 && d >= 0; });
+  const expVenc  = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && d !== null && d < 0; });
 
   /* salvar produto */
   const saveProduto = (f) => {
-    const item = { ...f, qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 };
+    // Defesa em profundidade: novo item Despesa não entra no estoque.
+    if ((f.tipo || 'Produto') === 'Despesa' && !f.id) { window.vtToast && window.vtToast('Despesa não entra no estoque — lance em Finanças › Contas a Pagar.', 'err'); return; }
+    const item = { ...f, tipo: f.tipo || 'Produto', qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 };
     if (f.id) saveInv(inv.map(x => x.id === f.id ? item : x));
     else saveInv([{ ...item, id: stqUID(), createdAt: stqToday() }, ...inv]);
     setModal(null);
@@ -648,7 +678,7 @@ function EstoqueModule3() {
       <div className="vt-page-head vt-head-row">
         <div>
           <h1>Estoque</h1>
-          <p>{inv.length} produtos · valor total {stqMoney(totalValue)}</p>
+          <p>{counts.Todos} produtos · valor total {stqMoney(totalValue)}</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {tab === 'compras' && <button className="vt-btn-primary" onClick={() => setCompraModal(true)}><VtIcon name="plus" size={16} /> Nova compra</button>}
@@ -690,7 +720,7 @@ function EstoqueModule3() {
           return (
             <button key={c.sit} onClick={() => { setTab('produtos'); setFiltroSit(c.sit); }}
               style={{ background: ativo ? ss.bg : 'var(--card)', border: ativo ? `2px solid ${ss.color}` : '1px solid var(--line)', borderRadius: 12, padding: '12px 14px', textAlign: 'left', cursor: 'pointer', boxShadow: 'var(--shadow)', transition: 'all .14s' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: ss.color }}>{c.sit === 'Todos' ? inv.length : counts[c.sit]}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: ss.color }}>{counts[c.sit]}</div>
               <div style={{ fontSize: 12, fontWeight: 700, color: ss.color, marginTop: 2 }}>{c.label}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{c.extra}</div>
             </button>
@@ -721,7 +751,7 @@ function EstoqueModule3() {
               {SIT_FILTERS.map(s => (
                 <button key={s} onClick={() => setFiltroSit(s)}
                   style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--line)', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', background: filtroSit === s ? (STQ_SIT_STYLE[s] || { bg: 'var(--teal-t)' }).bg : 'var(--card)', color: filtroSit === s ? (STQ_SIT_STYLE[s] || { color: 'var(--teal-d)' }).color : 'var(--muted)' }}>
-                  {s} {s !== 'Todos' ? `(${counts[s]})` : `(${inv.length})`}
+                  {s} ({counts[s]})
                 </button>
               ))}
             </div>
@@ -744,7 +774,7 @@ function EstoqueModule3() {
                     <span>
                       <b style={{ fontSize: 13.5, display: 'block' }}>{i.name}</b>
                       <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                        {i.barcode ? `🔢 ${i.barcode} · ` : ''}{i.categoria || 'Insumo'}{i.area ? ` · ${i.area}` : ''}
+                        {i.barcode ? `🔢 ${i.barcode} · ` : ''}{i.categoria || 'Insumo'}{i.area ? ` · ${i.area}` : ''}{stqIsDespesa(i) ? ' · Despesa — lançar em Contas a Pagar' : ''}
                       </span>
                     </span>
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>{[i.grupo, i.marca].filter(Boolean).join(' / ') || '—'}</span>

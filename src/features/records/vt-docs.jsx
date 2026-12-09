@@ -10,6 +10,31 @@ function docCtx(patient, at) {
   return { clinic: window.vtClinic(), vet, patient, tutor: patient.owner, date: window.PR.todayBR() };
 }
 
+/* ---- Modelos editáveis (Configurações › Modelos de documentos) --------
+   P1 / auditoria §6: o que o usuário edita em Configurações vive em
+   d.docTemplates (VtStore) e agora é lido AQUI, por nome, ANTES do
+   DOC_TEMPLATES fixo abaixo. Se o usuário editou um modelo, o documento
+   gerado usa o texto editado; se criou um modelo novo, ele também gera
+   documento por aqui. Modelos que ele nunca tocou continuam caindo no
+   fixo. As variáveis {{paciente}}, {{tutor}} e {{veterinario}} funcionam
+   nos dois (o fixo usa template literal; o editável, interpolação). */
+window.vtDocTemplateText = function (nome) {
+  try {
+    const d = window.VtStore && window.VtStore.getData();
+    const tpl = d && d.docTemplates;
+    if (tpl && typeof tpl[nome] === 'string' && tpl[nome].trim()) return tpl[nome];
+  } catch (e) {}
+  return null;
+};
+function vtApplyDocVars(text, ctx) {
+  const vetName = (ctx.vet && ctx.vet.name) ? ('M.V. ' + ctx.vet.name) : '';
+  return String(text == null ? '' : text)
+    .replace(/\{\{\s*paciente\s*\}\}/gi, (ctx.patient && ctx.patient.name) || '')
+    .replace(/\{\{\s*tutor\s*\}\}/gi, ctx.tutor || '')
+    .replace(/\{\{\s*veterinario\s*\}\}/gi, vetName)
+    .replace(/\{\{\s*data\s*\}\}/gi, ctx.date || '');
+}
+
 window.DOC_TEMPLATES = {
   'Atestado de saúde': (c) => `ATESTADO DE SAÚDE\n\nAtesto, para os devidos fins, que o animal ${c.patient.name} (espécie ${c.patient.species}, raça ${c.patient.breed}, sexo ${c.patient.sex}), de propriedade de ${c.tutor}, foi submetido a exame clínico nesta data e encontra-se em bom estado geral de saúde, apto para as atividades a que se destina.\n\nObservações: ___________________________________________\n\n${c.clinic.address || ''}\nData: ${c.date}`,
   'Atestado de sanidade': (c) => `ATESTADO DE SANIDADE\n\nAtesto que o animal ${c.patient.name} (${c.patient.species} · ${c.patient.breed}), de propriedade de ${c.tutor}, encontra-se clinicamente sadio, sem sinais de doença infectocontagiosa no momento do exame.\n\nData: ${c.date}`,
@@ -54,6 +79,10 @@ window.DOC_TEMPLATES = {
 };
 
 function docBody(tipo, ctx) {
+  // 1) modelo editado/criado pelo usuário em Configurações (override)
+  const userText = window.vtDocTemplateText(tipo);
+  if (userText != null) return vtApplyDocVars(userText, ctx);
+  // 2) template fixo do código
   const fn = window.DOC_TEMPLATES[tipo];
   return fn ? fn(ctx) : `${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`;
 }
@@ -313,4 +342,4 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   );
 }
 
-Object.assign(window, { DocEditor, DocPage, docCtx, docBody });
+Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars });

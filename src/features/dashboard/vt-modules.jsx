@@ -6,9 +6,18 @@
 /* ---- Configuração viva: tipos de consulta + equipe ----
    Lê override do VtStore, com fallback nos defaults do VtData.
    Ao salvar, persiste E atualiza window.VtData para refletir em todo o app. */
+/* Preço de tipo de consulta é NÚMERO (R$) no código (migração 2026-12-09,
+   auditoria §7 P0-3); a formatação fica só na tela. Valores antigos em
+   string ('R$ 200,00') são normalizados na leitura. */
+window.vtConsultPrice = function (v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (window.vtParseMoney) return window.vtParseMoney(v);
+  return Number(String(v == null ? '' : v).replace(/[^\d,]/g, '').replace(',', '.')) || 0;
+};
 window.vtConsults = function () {
   const d = window.VtStore && window.VtStore.getData();
-  return (d && d.consultTypes) || window.VtData.consultTypes;
+  const list = (d && d.consultTypes) || window.VtData.consultTypes;
+  return (list || []).map((t) => ({ ...t, price: window.vtConsultPrice(t.price) }));
 };
 window.VT_CONSULT_DEFAULTS = null;
 window.vtSaveConsults = function (list) {
@@ -101,31 +110,134 @@ window.vtServiceCusto = function (item) {
 /* ---- Roteiros de avaliação por modelo de consulta ----
    Cada tipo avalia coisas diferentes. Itens são marcados Normal/Alterado/N-A
    pelo veterinário na aba Consulta. Personalizáveis em Configurações. */
+/* Roteiros de avaliação por modelo — SEMEADOS (P0-3). Antes todos os
+   modelos nasciam com items: [] e a aba Consulta ficava vazia. */
 window.PR_ROTEIROS_DEFAULT = {
-  geral:  { label: 'Clínica Geral',        items: [] },
-  odonto: { label: 'Odontológica',          items: [] },
-  derma:  { label: 'Dermatológica',         items: [] },
-  orto:   { label: 'Ortopédica',            items: [] },
-  anest:  { label: 'Avaliação Anestésica',  items: [] },
-  neuro:  { label: 'Neurologia',            items: [] },
-  nutri:  { label: 'Nutrição',              items: [] },
+  geral:  { label: 'Clínica Geral',        items: ['Estado geral e mucosas', 'Ausculta cardíaca e pulmonar', 'Palpação abdominal', 'Linfonodos', 'Hidratação e TPC', 'Temperatura'] },
+  odonto: { label: 'Odontológica',          items: ['Avaliação periodontal', 'Índice de tártaro', 'Mobilidade dentária', 'Gengiva e mucosa oral', 'Oclusão', 'Radiografia intraoral'] },
+  derma:  { label: 'Dermatológica',         items: ['Pele e pelagem', 'Lesões e distribuição', 'Orelhas / otite', 'Unhas e coxins', 'Ectoparasitas'] },
+  orto:   { label: 'Ortopédica',            items: ['Marcha e claudicação', 'Palpação articular', 'Amplitude de movimento', 'Teste de gaveta / Ortolani', 'Dor à palpação'] },
+  anest:  { label: 'Avaliação Anestésica',  items: ['Classificação ASA', 'Vias aéreas', 'Jejum', 'Exames pré-operatórios', 'Plano anestésico'] },
+  neuro:  { label: 'Neurologia',            items: ['Estado mental', 'Postura e marcha', 'Reflexos', 'Pares cranianos', 'Dor espinhal'] },
+  nutri:  { label: 'Nutrição',              items: ['Peso e ECC', 'Massa muscular', 'Dieta atual', 'Apetite e ingestão hídrica'] },
+  cardio: { label: 'Cardiologia',           items: ['Ausculta cardíaca', 'Pulso femoral', 'Ausculta pulmonar', 'Freq. cardíaca', 'Mucosas e TPC', 'Edema / ascite'] },
 };
 
 /* ─── ANAMNESES ESPECÍFICAS POR ESPECIALIDADE ──────────────────────────── */
 /* Usadas como padrão quando não há override salvo pelo usuário.
    Cada array segue o mesmo schema de window.PR.anamnese (k, q, type, opts). */
 window.PR_ANAMNESE_BY_MODEL = {
-  geral:  [],
-  odonto: [],
-  derma:  [],
-  orto:   [],
-  anest:  [],
-  neuro:  [],
-  nutri:  [],
+  /* geral = as 17 perguntas de window.PR.anamnese (vt-prontuario.jsx),
+     aqui com ordem explícita; é também o fallback quando o modelo não
+     tem anamnese própria (ver vtAnamneseFor). */
+  geral:  [
+    { k: 'inicio', q: 'Início dos sintomas', type: 'quick', opts: ['Hoje', 'Há 2–3 dias', 'Há 1 semana', '+ de 1 mês'], ordem: 1 },
+    { k: 'evolucao', q: 'Tempo / evolução', type: 'quick', opts: ['Agudo', 'Progressivo', 'Crônico', 'Intermitente'], ordem: 2 },
+    { k: 'medicacoes', q: 'Medicamentos em uso', type: 'text', ordem: 3 },
+    { k: 'tratamentos', q: 'Tratamentos anteriores', type: 'text', ordem: 4 },
+    { k: 'cirurgias', q: 'Cirurgias anteriores', type: 'text', ordem: 5 },
+    { k: 'doencas', q: 'Doenças anteriores', type: 'text', ordem: 6 },
+    { k: 'alimentacao', q: 'Alimentação', type: 'quick', opts: ['Ração seca', 'Ração úmida', 'Natural', 'Mista', 'Pasto/feno'], ordem: 7 },
+    { k: 'hidrica', q: 'Ingestão hídrica', type: 'quick', opts: ['Normal', 'Aumentada', 'Reduzida'], ordem: 8 },
+    { k: 'urina', q: 'Urina', type: 'quick', opts: ['Normal', 'Aumentada', 'Reduzida', 'Com sangue'], ordem: 9 },
+    { k: 'fezes', q: 'Fezes', type: 'quick', opts: ['Normais', 'Diarreia', 'Ressecadas', 'Com sangue'], ordem: 10 },
+    { k: 'contato', q: 'Contato com outros animais', type: 'quick', opts: ['Sim', 'Não'], ordem: 11 },
+    { k: 'vacinacao', q: 'Vacinação', type: 'quick', opts: ['Em dia', 'Atrasada', 'Não vacinado'], ordem: 12 },
+    { k: 'vermifugacao', q: 'Vermifugação', type: 'quick', opts: ['Em dia', 'Atrasada', 'Nunca'], ordem: 13 },
+    { k: 'ectoparasita', q: 'Controle ectoparasitário', type: 'quick', opts: ['Em dia', 'Atrasado', 'Nenhum'], ordem: 14 },
+    { k: 'odonto', q: 'Histórico odontológico', type: 'text', ordem: 15 },
+    { k: 'reprodutivo', q: 'Histórico reprodutivo', type: 'text', ordem: 16 },
+    { k: 'obsTutor', q: 'Observações do tutor', type: 'text', ordem: 17 },
+  ],
+  odonto: [
+    { k: 'halitose', q: 'Halitose (mau hálito)?', type: 'quick', opts: ['Não', 'Leve', 'Forte'], ordem: 1 },
+    { k: 'sangramento', q: 'Sangramento gengival?', type: 'quick', opts: ['Não', 'Às vezes', 'Frequente'], ordem: 2 },
+    { k: 'mastigar', q: 'Dificuldade para mastigar?', type: 'quick', opts: ['Não', 'Sim — prefere um lado', 'Sim — evita ração dura'], ordem: 3 },
+    { k: 'dorBoca', q: 'Dor ao comer ou ao tocar a boca?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'tartaro', q: 'Tártaro visível?', type: 'quick', opts: ['Não', 'Leve', 'Moderado', 'Grave'], ordem: 5 },
+    { k: 'perdaDentes', q: 'Perda de dentes / dentes moles?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'traumaDente', q: 'Trauma ou fratura dentária?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'escovacao', q: 'Escovação dentária em casa?', type: 'quick', opts: ['Diária', 'Às vezes', 'Nunca'], ordem: 8 },
+    { k: 'dietaOdonto', q: 'Dieta atual', type: 'quick', opts: ['Ração seca', 'Ração úmida', 'Natural', 'Mista'], ordem: 9 },
+    { k: 'ultimaProfilaxia', q: 'Última limpeza / profilaxia', type: 'text', ordem: 10 },
+  ],
+  derma: [
+    { k: 'prurido', q: 'Prurido (coceira)?', type: 'quick', opts: ['Não', 'Leve', 'Moderado', 'Intenso'], ordem: 1 },
+    { k: 'lesoesOnde', q: 'Lesões — onde?', type: 'text', ordem: 2 },
+    { k: 'evolucaoLesoes', q: 'Evolução das lesões', type: 'quick', opts: ['Aguda', 'Progressiva', 'Crônica', 'Recorrente'], ordem: 3 },
+    { k: 'sazonal', q: 'Sazonalidade?', type: 'quick', opts: ['Não', 'Sim — época quente', 'Sim — época fria'], ordem: 4 },
+    { k: 'ectoDerma', q: 'Controle ectoparasitário', type: 'quick', opts: ['Em dia', 'Atrasado', 'Nenhum'], ordem: 5 },
+    { k: 'otite', q: 'Otite / secreção em orelha?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'banhos', q: 'Frequência de banhos', type: 'text', ordem: 7 },
+    { k: 'alergia', q: 'Alergia conhecida / dieta hipoalergênica?', type: 'quick', opts: ['Não', 'Sim'], ordem: 8 },
+    { k: 'lambedura', q: 'Lambedura excessiva de patas?', type: 'quick', opts: ['Não', 'Sim'], ordem: 9 },
+  ],
+  orto: [
+    { k: 'claudicacao', q: 'Claudicação — qual membro?', type: 'quick', opts: ['Não', 'Anterior direito', 'Anterior esquerdo', 'Posterior direito', 'Posterior esquerdo'], ordem: 1 },
+    { k: 'inicioOrto', q: 'Início da claudicação', type: 'quick', opts: ['Hoje', 'Há 2–3 dias', 'Há 1 semana', '+ de 1 mês'], ordem: 2 },
+    { k: 'dorOrto', q: 'Dor à palpação / ao movimento?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'traumaOrto', q: 'Trauma ou queda?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'cirurgiaOrto', q: 'Cirurgias ortopédicas anteriores?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'atividadeOrto', q: 'Atividade física atual', type: 'quick', opts: ['Repouso', 'Moderada', 'Intensa / esporte'], ordem: 6 },
+    { k: 'fisio', q: 'Fisioterapia / reabilitação em curso?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'pioraFrio', q: 'Piora com frio ou após repouso?', type: 'quick', opts: ['Não', 'Sim'], ordem: 8 },
+  ],
+  anest: [
+    { k: 'asa', q: 'Classificação ASA', type: 'quick', opts: ['ASA I', 'ASA II', 'ASA III', 'ASA IV', 'ASA V'], required: true, ordem: 1 },
+    { k: 'jejum', q: 'Jejum alimentar / hídrico', type: 'quick', opts: ['Adequado', 'Inadequado', 'Desconhecido'], required: true, ordem: 2 },
+    { k: 'examesPre', q: 'Exames pré-operatórios', type: 'quick', opts: ['Normais', 'Alterados', 'Não realizados'], ordem: 3 },
+    { k: 'medicacoesAnest', q: 'Medicações em uso', type: 'text', ordem: 4 },
+    { k: 'alergiasAnest', q: 'Alergias a fármacos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'doencasAnest', q: 'Doenças prévias (cardíaca, renal, hepática)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'procedimentoAnest', q: 'Procedimento previsto', type: 'text', ordem: 7 },
+    { k: 'riscoAnest', q: 'Risco anestésico percebido', type: 'quick', opts: ['Baixo', 'Moderado', 'Alto'], ordem: 8 },
+  ],
+  neuro: [
+    { k: 'convulsoes', q: 'Convulsões?', type: 'quick', opts: ['Não', 'Sim — única', 'Sim — recorrentes'], ordem: 1 },
+    { k: 'desmaioNeuro', q: 'Desmaios ou quedas súbitas?', type: 'quick', opts: ['Não', 'Sim'], ordem: 2 },
+    { k: 'ataxia', q: 'Ataxia / tropeços?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'paralisia', q: 'Fraqueza ou paralisia de membros?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'dorNeuro', q: 'Dor (coluna / pescoço)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'comportamento', q: 'Mudança de comportamento?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'traumaNeuro', q: 'Trauma craniano ou em coluna?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'inicioNeuro', q: 'Início dos sinais', type: 'quick', opts: ['Hoje', 'Há 2–3 dias', 'Há 1 semana', '+ de 1 mês'], ordem: 8 },
+    { k: 'miccaoNeuro', q: 'Micção / defecação alteradas?', type: 'quick', opts: ['Não', 'Sim'], ordem: 9 },
+  ],
+  nutri: [
+    { k: 'pesoNutri', q: 'Peso atual e peso ideal (kg)', type: 'text', ordem: 1 },
+    { k: 'ecc', q: 'Escore corporal (ECC 1–9)', type: 'quick', opts: ['1–3 (abaixo)', '4–5 (ideal)', '6–7 (acima)', '8–9 (obeso)'], ordem: 2 },
+    { k: 'dietaAtual', q: 'Dieta atual (marca / quantidade)', type: 'text', ordem: 3 },
+    { k: 'apetite', q: 'Apetite', type: 'quick', opts: ['Normal', 'Aumentado', 'Reduzido', 'Ausente'], ordem: 4 },
+    { k: 'petiscos', q: 'Petiscos / extras', type: 'text', ordem: 5 },
+    { k: 'atividadeNutri', q: 'Nível de atividade', type: 'quick', opts: ['Sedentário', 'Moderado', 'Ativo'], ordem: 6 },
+    { k: 'doencasMet', q: 'Doenças metabólicas (diabetes, hipotireoidismo)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'metaNutri', q: 'Meta (perda / ganho / manutenção)?', type: 'quick', opts: ['Perder peso', 'Manter', 'Ganhar peso'], ordem: 8 },
+  ],
+  cardio: [
+    { k: 'sopro', q: 'Sopro cardíaco?', type: 'quick', opts: ['Não', 'Sim — grau I/II', 'Sim — grau III+'], required: true, ordem: 1 },
+    { k: 'ecg', q: 'ECG realizado?', type: 'quick', opts: ['Não', 'Sim — normal', 'Sim — alterado'], ordem: 2 },
+    { k: 'eco', q: 'Ecocardiograma', type: 'text', ordem: 3 },
+    { k: 'tosse', q: 'Tosse / cansaço', type: 'quick', opts: ['Não', 'Tosse', 'Cansaço aos esforços', 'Desmaio'], required: true, ordem: 4 },
+    { k: 'desmaioCardio', q: 'Desmaio / síncope?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'fcCardio', q: 'Frequência cardíaca (bpm)', type: 'text', ordem: 6 },
+    { k: 'ausculta', q: 'Ausculta cardíaca', type: 'quick', opts: ['Normal', 'Sopro', 'Arritmia', 'Abafado'], ordem: 7 },
+    { k: 'pulso', q: 'Pulso femoral', type: 'quick', opts: ['Forte', 'Fraco', 'Ausente', 'Irregular'], ordem: 8 },
+    { k: 'edema', q: 'Edema / ascite / distensão abdominal?', type: 'quick', opts: ['Não', 'Sim'], ordem: 9 },
+    { k: 'exercicio', q: 'Intolerância ao exercício?', type: 'quick', opts: ['Não', 'Sim'], ordem: 10 },
+  ],
 };
 window.vtConsultRoteiros = function () {
   const d = window.VtStore && window.VtStore.getData();
-  return (d && d.consultRoteiros) || window.PR_ROTEIROS_DEFAULT;
+  const stored = (d && d.consultRoteiros) || {};
+  // [] armazenado = ausente (mesma regra da anamnese): cai no roteiro
+  // padrão do modelo, para o roteiro nunca nascer vazio.
+  const out = {};
+  Object.keys(window.PR_ROTEIROS_DEFAULT).forEach((id) => {
+    const items = stored[id] && stored[id].items;
+    out[id] = { ...(window.PR_ROTEIROS_DEFAULT[id] || {}), ...(stored[id] || {}), items: (items && items.length ? items : (window.PR_ROTEIROS_DEFAULT[id].items || [])) };
+  });
+  Object.keys(stored).forEach((id) => { if (!out[id]) out[id] = stored[id]; });
+  return out;
 };
 window.vtSaveConsultRoteiros = function (map) {
   if (window.VtStore) window.VtStore.setData({ consultRoteiros: map });
@@ -139,6 +251,7 @@ window.vtModelForType = function (typeLabel) {
   if (/derma|pele|citol|otite|raspad/.test(l)) return 'derma';
   if (/neuro|convuls|epilep|paralisia|ataxia|disc|hérnia/.test(l)) return 'neuro';
   if (/nutri|dieta|obesidade|emagr|rer|der|aliment/.test(l)) return 'nutri';
+  if (/cardi|ecg|eco|eletrocardi|ecocardi/.test(l)) return 'cardio';
   if (/orto|claudic|fisiot/.test(l)) return 'orto';
   if (/anest|sedac|pré.?op|pre.?op/.test(l)) return 'anest';
   return 'geral';
@@ -161,8 +274,23 @@ window.vtSaveConsultInclude = function (modelId, inc) {
 };
 window.vtAnamneseCfg = function () { const d = window.VtStore && window.VtStore.getData(); return (d && d.anamneseCfg) || window.PR.anamnese; };
 window.vtSaveAnamneseCfg = function (l) { if (window.VtStore) window.VtStore.setData({ anamneseCfg: l }); };
-window.vtAnamneseFor = function (modelId) { const d = window.VtStore && window.VtStore.getData(); const m = (d && d.anamneseByModel) || {}; return m[modelId] || (window.PR_ANAMNESE_BY_MODEL && window.PR_ANAMNESE_BY_MODEL[modelId]) || window.vtAnamneseCfg(); };
-window.vtHasAnamneseOverride = function (modelId) { const d = window.VtStore && window.VtStore.getData(); return !!((d && d.anamneseByModel) || {})[modelId]; };
+/* Fallback (nesta ordem): override do usuário → semente do modelo →
+   anamnese geral → padrão do código (window.PR.anamnese, 17 perguntas).
+   BUG CORRIGIDO (P0-3): [] é truthy em JS, então o array vazio vencia e
+   o fallback nunca acontecia; agora [] é tratado como ausente em todos
+   os níveis e a função NUNCA retorna [] vazio. */
+window.vtAnamneseFor = function (modelId) {
+  const d = window.VtStore && window.VtStore.getData();
+  const m = (d && d.anamneseByModel) || {};
+  const user = m[modelId];
+  if (user && user.length) return user;
+  const seed = window.PR_ANAMNESE_BY_MODEL && window.PR_ANAMNESE_BY_MODEL[modelId];
+  if (seed && seed.length) return seed;
+  const geral = window.vtAnamneseCfg();
+  if (geral && geral.length) return geral;
+  return (window.PR && window.PR.anamnese) || [];
+};
+window.vtHasAnamneseOverride = function (modelId) { const d = window.VtStore && window.VtStore.getData(); return !!(((d && d.anamneseByModel) || {})[modelId] || []).length; };
 window.vtSaveAnamneseFor = function (modelId, list) { const d = window.VtStore && window.VtStore.getData(); const m = Object.assign({}, (d && d.anamneseByModel) || {}); if (list) m[modelId] = list; else delete m[modelId]; if (window.VtStore) window.VtStore.setData({ anamneseByModel: m }); };
 window.vtExamCfg = function () { const d = window.VtStore && window.VtStore.getData(); return (d && d.examCfg) || window.PR.examParams; };
 window.vtSaveExamCfg = function (l) { if (window.VtStore) window.VtStore.setData({ examCfg: l }); };
@@ -170,17 +298,42 @@ window.vtSistemasCfg = function () { const d = window.VtStore && window.VtStore.
 window.vtSaveSistemasCfg = function (l) { if (window.VtStore) window.VtStore.setData({ sistemasCfg: l }); };
 window.vtDiagCfg = function () { const d = window.VtStore && window.VtStore.getData(); const stored = d && d.diagCfg; if (!stored) return window.PR_DIAG_DEFAULT; const validKeys = window.PR_DIAG_DEFAULT.map((x) => x.k); const filtered = stored.filter((x) => validKeys.includes(x.k)); return filtered.length ? filtered : window.PR_DIAG_DEFAULT; };
 window.vtSaveDiagCfg = function (l) { if (window.VtStore) window.VtStore.setData({ diagCfg: l }); };
+/* ---- Modelo Cardiologia (P0-3) + metadados por modelo ---- */
+/* Cardiologia não existe em window.PR.consultModels (vt-prontuario.jsx,
+   fora deste escopo); é acrescentada aqui como modelo embutido, para
+   aparecer em Configurações › Especialidades e em Modelos de consulta
+   sem tocar no prontuário. */
+window.vtCardioModel = { id: 'cardio', label: 'Cardiologia', icon: 'stethoscope', desc: 'Avaliação cardíaca, ECG, ecocardiograma e acompanhamento cardiológico', color: '#dc2626' };
+/* Metadados por modelo (auditoria §13a): sistemas e parâmetros de exame
+   próprios do modelo. O prontuário hoje lê os globais (vtSistemasCfg /
+   vtExamCfg); este mapa é a semente p/ a migração p/ templates por
+   modelo — sem ele, Cardiologia cairia nos sistemas globais. Os sistemas
+   Cardiovascular/Respiratório já existem na lista global
+   (window.PR.systems). */
+window.PR_MODELO_META = {
+  cardio: { sistemas: ['Cardiovascular', 'Respiratório'], exameParams: [{ k: 'fc', l: 'Freq. cardíaca', u: 'bpm' }, { k: 'pulso', l: 'Pulso femoral', u: '' }, { k: 'mucosas', l: 'Mucosas', u: '', ph: 'Róseas' }, { k: 'tpc', l: 'TPC', u: 's', ph: '< 2' }] },
+};
+window.vtModeloMeta = function (modelId) { return (window.PR_MODELO_META && window.PR_MODELO_META[modelId]) || null; };
+window.vtSistemasForModel = function (modelId) {
+  const meta = window.vtModeloMeta(modelId);
+  if (meta && meta.sistemas) return meta.sistemas;
+  return window.vtSistemasCfg();
+};
 /* ---- Sistema dinâmico de modelos de consulta ---- */
 window.vtConsultModels = function () {
   const d = window.VtStore && window.VtStore.getData();
   const custom = d && d.customConsultModels;
-  if (!custom) return window.PR.consultModels;
-  const base = window.PR.consultModels.map((m) => {
-    const ov = custom.overrides && custom.overrides[m.id];
-    return ov ? { ...m, ...ov } : m;
-  });
-  const extra = (custom.extra || []);
-  return [...base, ...extra];
+  let list;
+  if (!custom) list = window.PR.consultModels.slice();
+  else {
+    const base = window.PR.consultModels.map((m) => {
+      const ov = custom.overrides && custom.overrides[m.id];
+      return ov ? { ...m, ...ov } : m;
+    });
+    list = [...base, ...(custom.extra || [])];
+  }
+  if (!list.some((m) => m.id === 'cardio')) list.push({ ...window.vtCardioModel });
+  return list;
 };
 window.vtSaveConsultModel = function (id, fields) {
   const d = window.VtStore && window.VtStore.getData();
@@ -1877,7 +2030,38 @@ function RelatoriosModule() {
     return iso >= periodoStart;
   });
 
-  // KPIs gerais
+  // KPIs gerais (unificados — P0-2): faturamento, ticket e retorno vêm
+  // do helper (window.vtKpiResolve, vt-app.jsx; canônico em
+  // window.VtFlow.calcularTotais). Fallback local abaixo com fórmulas
+  // IDÊNTICAS, usado só se o helper não estiver carregado.
+  const vtKpiLocal = (input) => {
+    if (window.vtKpiResolve) return window.vtKpiResolve(input);
+    const tx = input.tx || [], atsL = input.ats || [];
+    const isoTx = (t) => { const s2 = t.date || ''; const mm = s2.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return mm ? `${mm[3]}-${mm[2]}-${mm[1]}` : s2.slice(0, 10); };
+    const isoAt = (a) => { const s2 = a.dataISO || a.date || ''; const mm = s2.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return mm ? `${mm[3]}-${mm[2]}-${mm[1]}` : s2.slice(0, 10); };
+    const isRecL = (t) => t.kind === 'receita' || t.type === 'entrada';
+    const isCusL = (t) => t.kind === 'custo' || t.type === 'saida';
+    const valL = (t) => Number(t.value || t.val || 0);
+    const ymL = input.ym, startL = input.start, endL = input.end;
+    const recMesL = tx.filter((t) => isRecL(t) && isoTx(t).slice(0, 7) === ymL);
+    const fatMesL = recMesL.reduce((s2, t) => s2 + valL(t), 0);
+    const fatMesPagoL = recMesL.filter((t) => t.status === 'pago' || t.status === 'recebido').reduce((s2, t) => s2 + valL(t), 0);
+    const fatMesPendenteL = recMesL.filter((t) => t.status === 'pendente').reduce((s2, t) => s2 + valL(t), 0);
+    const custoMesL = tx.filter((t) => isCusL(t) && isoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
+    const recPeriodoL = tx.filter((t) => isRecL(t) && isoTx(t) >= startL && isoTx(t) <= endL);
+    const ticketNL = recPeriodoL.length;
+    const ticketL = ticketNL ? recPeriodoL.reduce((s2, t) => s2 + valL(t), 0) / ticketNL : 0;
+    const cancelL = (st) => st === 'arquivado' || st === 'cancelado';
+    const atsPeriodoL = atsL.filter((a) => !cancelL(a.status) && isoAt(a) >= startL && isoAt(a) <= endL);
+    const porPacL = {};
+    atsPeriodoL.forEach((a) => { if (a.patientId) porPacL[a.patientId] = (porPacL[a.patientId] || 0) + 1; });
+    const retornoDenL = Object.keys(porPacL).length;
+    const retornoNumL = Object.keys(porPacL).filter((id) => porPacL[id] > 1).length;
+    const taxaRetornoL = retornoDenL ? Math.round((retornoNumL / retornoDenL) * 100) : 0;
+    const procMesL = atsL.filter((a) => a.status === 'finalizado' && isoAt(a).slice(0, 7) === ymL).length;
+    return { fatMes: fatMesL, fatMesPago: fatMesPagoL, fatMesPendente: fatMesPendenteL, custoMes: custoMesL, ticket: ticketL, ticketN: ticketNL, taxaRetorno: taxaRetornoL, retornoNum: retornoNumL, retornoDen: retornoDenL, procMes: procMesL };
+  };
+  const kpiRel = vtKpiLocal({ tx: txAll, ats, patients, ym: today.slice(0, 7), start: periodoStart, end: today });
   const receita = txFiltradas.filter(isRec).reduce((s,t)=>s+val(t),0);
   const custo   = txFiltradas.filter(isCus).reduce((s,t)=>s+val(t),0);
   const lucro   = receita - custo;
@@ -1885,14 +2069,12 @@ function RelatoriosModule() {
   const porEspecie = {};
   patients.forEach(p => { if(p.species) porEspecie[p.species] = (porEspecie[p.species]||0)+1; });
 
-  // taxa de retorno: pacientes com >1 atendimento / total com algum atendimento
-  const pacComAt = new Set(ats.map(a => a.patientId).filter(Boolean));
-  const pacRetorno = new Set(ats.filter(a => {
-    const iso = (a.date||'').match(/(\d{2})\/(\d{2})\/(\d{4})/) ? `${(a.date||'').slice(6)}-${(a.date||'').slice(3,5)}-${(a.date||'').slice(0,2)}` : a.date||'';
-    return iso >= periodoStart;
-  }).map(a => a.patientId).filter(Boolean));
-  const multiAt = [...pacRetorno].filter(id => ats.filter(a => a.patientId === id).length > 1);
-  const taxaRetorno = pacRetorno.size > 0 ? Math.round(multiAt.length / pacRetorno.size * 100) : 0;
+  // taxa de retorno (unificada — P0-2): numerador e denominador no MESMO
+  // período selecionado; antes o numerador contava todos os tempos
+  // (por isso o relatório chegava a 100% enquanto o Dashboard dizia 25%).
+  const taxaRetorno = kpiRel.taxaRetorno;
+  const retornoNum = kpiRel.retornoNum;
+  const retornoDen = kpiRel.retornoDen;
 
   // ranking de procedimentos
   const procCount = {};
@@ -1905,7 +2087,7 @@ function RelatoriosModule() {
     { id:'custos',        icon:'chart',       title:'Custos',             desc:'Despesas e saídas no período',       n: money0(custo),               sub: `margem ${receita ? Math.round(lucro/receita*100):0}%` },
     { id:'pacientes',     icon:'paw',         title:'Pacientes',          desc:'Base de pacientes por espécie',      n: String(patients.filter(p=>p.status!=='Óbito').length), sub:`${patients.length} total` },
     { id:'procedimentos', icon:'tooth',       title:'Procedimentos',      desc:'Ranking de procedimentos realizados', n: topProc ? String(topProc[1]) : '0', sub: topProc ? `1º: ${topProc[0].substring(0,20)}` : 'Sem dados' },
-    { id:'retorno',       icon:'users',       title:'Taxa de Retorno',    desc:'Pacientes que retornaram ao período', n: `${taxaRetorno}%`,           sub:`${multiAt.length} de ${pacRetorno.size} pacientes` },
+    { id:'retorno',       icon:'users',       title:'Taxa de Retorno',    desc:'Pacientes que retornaram ao período', n: `${taxaRetorno}%`,           sub:`${retornoNum} de ${retornoDen} pacientes` },
     { id:'estoque',       icon:'box',         title:'Estoque',            desc:'Inventário e alertas de reposição',  n: String(lowStock.length),     sub:'itens abaixo do mínimo' },
     { id:'especies',      icon:'tooth',       title:'Espécies',           desc:'Distribuição da base de pacientes',  n: String(Object.keys(porEspecie).length), sub:'espécies atendidas' },
   ];
@@ -3687,10 +3869,10 @@ function ConsultasTab() {
   const [rows, setRows] = vtUseState(() => window.vtConsults().map((t) => ({ ...t })));
   const [dirty, setDirty] = vtUseState(false);
   const upd = (i, k, v) => { setRows(rows.map((r, j) => j === i ? { ...r, [k]: v } : r)); setDirty(true); };
-  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, price: 'R$ 0,00' }]); setDirty(true); };
+  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, price: 0 }]); setDirty(true); };
   const del = (i) => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); };
   const save = () => {
-    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => ({ ...r, label: r.label.trim(), dur: Number(r.dur) || 0, price: r.price || 'R$ 0,00' }));
+    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => ({ ...r, label: r.label.trim(), dur: Number(r.dur) || 0, price: window.vtConsultPrice(r.price) }));
     if (!clean.length) { window.vtToast('Cadastre ao menos um tipo de consulta.', 'err'); return; }
     window.vtSaveConsults(clean);
     setRows(clean.map((r) => ({ ...r }))); setDirty(false);
@@ -3710,7 +3892,7 @@ function ConsultasTab() {
             <tr key={r.id || i}>
               <td><input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
               <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
-              <td><input value={r.price} onChange={(e) => upd(i, 'price', window.maskMoney(e.target.value))} placeholder="R$ 0,00" /></td>
+              <td><input value={typeof r.price === 'number' ? (window.vtMoney ? window.vtMoney(r.price) : r.price) : r.price} onChange={(e) => upd(i, 'price', window.maskMoney(e.target.value))} placeholder="R$ 0,00" /></td>
               <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
             </tr>
           ))}
@@ -3795,7 +3977,12 @@ function ModelosConsultaTab() {
           </div>
         ))}
         {list.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13 }}>Nenhuma pergunta configurada. Clique em "+ Adicionar" para começar.</p>}
-        <button className="pr-addrow" onClick={add} style={{ marginTop: 4 }}><VtIcon name="plus" size={14} /> Adicionar pergunta</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
+          <button className="pr-addrow" onClick={add}><VtIcon name="plus" size={14} /> Adicionar pergunta</button>
+          {window.vtHasAnamneseOverride(modelId) && (
+            <button className="vt-link" onClick={() => { window.vtSaveAnamneseFor(modelId, null); setAnm(modelId, window.vtAnamneseFor(modelId).map((x) => ({ ...x }))); window.vtToast('Anamnese restaurada ao padrão do modelo.', 'ok'); }}>Restaurar padrão do modelo</button>
+          )}
+        </div>
       </div>
     );
   };
@@ -4193,6 +4380,7 @@ function ModelosTab() {
   });
   const [edit, setEdit] = vtUseState(null);
   const [text, setText] = vtUseState('');
+  const [newName, setNewName] = vtUseState('');
   const open = (name) => { setEdit(name); setText(docs[name] || ''); };
   const save = () => {
     const next = { ...docs, [edit]: text };
@@ -4201,11 +4389,33 @@ function ModelosTab() {
     window.vtToast(`Modelo "${edit}" salvo.`, 'ok');
     setEdit(null);
   };
+  const create = () => {
+    const name = (newName || '').trim();
+    if (!name) { window.vtToast('Informe o nome do novo modelo.', 'err'); return; }
+    if (docs[name]) { window.vtToast('Já existe um modelo com esse nome.', 'err'); return; }
+    const next = { ...docs, [name]: 'TÍTULO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\n_______________________\nM.V. {{veterinario}}' };
+    setDocs(next);
+    if (window.VtStore) window.VtStore.setData({ docTemplates: next });
+    setNewName('');
+    window.vtToast(`Modelo "${name}" criado.`, 'ok');
+    open(name);
+  };
+  const remove = (name) => {
+    if (!window.confirm(`Excluir o modelo "${name}"? Os documentos já gerados a partir dele não são apagados.`)) return;
+    const next = { ...docs }; delete next[name];
+    setDocs(next);
+    if (window.VtStore) window.VtStore.setData({ docTemplates: next });
+    window.vtToast('Modelo excluído.', 'ok');
+  };
   return (
     <div className="vt-card vt-sec">
       <h3 className="vt-sec-title">Modelos de documentos</h3>
-      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis.</p>
-      <div className="vt-model-list">{Object.keys(docs).map((i) => <div key={i} className="vt-model-row"><VtIcon name="receipt" size={17} /> {i} <button className="vt-link" onClick={() => open(i)}>Editar</button></div>)}</div>
+      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema).</p>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        <input className="vtf-input" style={{ flex: 1 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome do novo modelo (ex.: Atestado de viagem)" />
+        <button className="vt-btn-primary" onClick={create}><VtIcon name="plus" size={15} /> Novo modelo</button>
+      </div>
+      <div className="vt-model-list">{Object.keys(docs).map((i) => <div key={i} className="vt-model-row"><VtIcon name="receipt" size={17} /> {i} <button className="vt-link" onClick={() => open(i)}>Editar</button><button className="vt-link" style={{ color: 'var(--red)' }} onClick={() => remove(i)}>Excluir</button></div>)}</div>
       {edit && (
         <div className="fin-modal-bg" onClick={() => setEdit(null)}>
           <div className="fin-modal" style={{ width: 600 }} onClick={(e) => e.stopPropagation()}>
@@ -4338,7 +4548,7 @@ const ESPECIALIDADES_ICONS = ['grid','paw','users','calendar','tooth','pen','box
 const ESPECIALIDADES_COLORS = ['#14a8a0','#2563eb','#d97706','#7c3aed','#16a34a','#dc2626','#0891b2','#64748b'];
 
 function EspecialidadesTab() {
-  const baseIds = window.PR.consultModels.map((m) => m.id);
+  const baseIds = [...window.PR.consultModels.map((m) => m.id), 'cardio']; // 'cardio' é modelo embutido (ver vtConsultModels)
   const getModels = () => (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
   const [models, setModels] = vtUseState(getModels);
   const [sel, setSel] = vtUseState(null); // id do modelo em edição

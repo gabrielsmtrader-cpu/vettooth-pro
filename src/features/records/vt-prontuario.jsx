@@ -127,6 +127,7 @@ function prBlank(patient, base) {
     orcamento: { items: [], desconto: 0, taxa: 0, aprovado: false },
     anexos: [],
     agendamentos: [], retornos: [], documentos: [], medicamentos: [], cirurgias: [], internacoes: [], vendas: [],
+    vacinas: [],
     final: { vetSign: '', tutorSign: '', retorno: '', email: '', auditoria: false },
     value: '',
   }, base || {});
@@ -153,6 +154,7 @@ function prEnsure(at, patient) {
     anexos: at.anexos || [], final: at.final || { vetSign: '', tutorSign: '', retorno: '', email: '', auditoria: false },
     agendamentos: at.agendamentos || [], retornos: at.retornos || [], documentos: at.documentos || [],
     medicamentos: at.medicamentos || [], cirurgias: at.cirurgias || [], internacoes: at.internacoes || [], vendas: at.vendas || [],
+    vacinas: at.vacinas || [], itens: at.itens || [],
     status: at.status || 'finalizado',
   });
 }
@@ -401,37 +403,52 @@ function prChipStyle(on) {
 /* ---------- Tela de Finalizar Atendimento ---------- */
 const FIN_TIPO_COLOR ={ 'Consulta': '#2563eb', 'Procedimento': '#7c3aed', 'Medicamento': '#0891b2', 'Vacina': '#d97706', 'Cirurgia': '#dc2626', 'Internação': '#b45309', 'Exame': '#059669', 'Vacina aplicada': '#d97706' };
 
+/* Itens de cobrança da aba Finalizar, no modelo §13b
+   ({id, atId, patientId, tipo, refId, nome, qtd, valorUnit, desconto,
+   valor, custo, insumos, status}).
+   Delega para o núcleo único vt-flow.js (montarItens) quando carregado;
+   o fallback local tem a mesma lógica. Regras (auditoria §3):
+   - cobra SÓ as vacinas aplicadas NESTE atendimento (v.atId === at.id);
+     vacinas antigas sem atId não entram — antes, TODAS as vacinas do
+     paciente eram cobradas a cada finalização (duplicata);
+   - exame em string cobra R$ 0 — só a solicitação {nome, valor, status,
+     resultado, data} (vt-prontuario-exam.jsx) tem valor;
+   - preço sempre número; formatação só na tela. */
 function buildChargeItems(at, vaccines) {
+  if (window.vtFlow && window.vtFlow.montarItens) {
+    return window.vtFlow.montarItens(at, { vaccines: vaccines, incluirOrcamento: false, incluirVendas: false });
+  }
+  const pm = (v) => window.PR.parseMoney(v) || 0;
   const items = [];
-  const consultVal = window.PR.parseMoney(at.value) || 0;
-  items.push({ id: 'c0', tipo: 'Consulta', nome: at.type || 'Consulta', valor: consultVal, custo: 0 });
+  const add = (o) => items.push({ id: o.id, atId: at.id || null, patientId: at.patientId || null, tipo: o.tipo, refId: o.refId || null, nome: o.nome, qtd: o.qtd || 1, valorUnit: pm(o.valor), desconto: 0, valor: pm(o.valor), custo: pm(o.custo), insumos: o.insumos || [], status: 'realizado' });
+  add({ id: 'c0', tipo: 'Consulta', nome: at.type || 'Consulta', valor: pm(at.value), custo: 0 });
   (at.procedimentos || []).forEach((p, i) => {
     if (!p.nome) return;
-    items.push({ id: 'p' + i, tipo: 'Procedimento', nome: p.nome, valor: Number(p.valor) || 0, custo: Number(p.custo) || 0 });
+    add({ id: 'p' + i, tipo: 'Procedimento', refId: p.svcId || p.refId || null, nome: p.nome, valor: pm(p.valor), custo: pm(p.custo), insumos: p.insumos || [] });
   });
   (at.medicamentos || []).forEach((m, i) => {
     if (!m.nome) return;
     const label = m.nome + (m.dose ? ' · ' + m.dose : '') + (m.via ? ' (' + m.via + ')' : '') + (m.qtd ? ' ×' + m.qtd : '');
     const qty = Number(m.qtd) || 1;
-    items.push({ id: 'm' + i, tipo: 'Medicamento', nome: label, valor: (Number(m.valor) || 0) * qty, custo: (Number(m.custo) || 0) * qty });
+    add({ id: 'm' + i, tipo: 'Medicamento', nome: label, qtd: qty, valor: pm(m.valor) * qty, custo: pm(m.custo) * qty, insumos: m.insumos || [] });
   });
   (at.cirurgias || []).forEach((c, i) => {
     if (!c.procedimento) return;
-    items.push({ id: 'cr' + i, tipo: 'Cirurgia', nome: c.procedimento + (c.anestesia ? ' · ' + c.anestesia : ''), valor: Number(c.valor) || 0, custo: Number(c.custo) || 0 });
+    add({ id: 'cr' + i, tipo: 'Cirurgia', nome: c.procedimento + (c.anestesia ? ' · ' + c.anestesia : ''), valor: pm(c.valor), custo: pm(c.custo), insumos: c.insumos || [] });
   });
   (at.internacoes || []).forEach((n, i) => {
     const nome = (n.motivo || 'Internação') + (n.totalDias ? ' · ' + n.totalDias + ' dia(s)' : '');
-    items.push({ id: 'in' + i, tipo: 'Internação', nome, valor: Number(n.valor) || 0, custo: Number(n.custo) || 0 });
+    add({ id: 'in' + i, tipo: 'Internação', nome, valor: pm(n.valor), custo: pm(n.custo), insumos: n.insumos || [] });
   });
   (at.exames || []).forEach((e, i) => {
     const nome = typeof e === 'string' ? e : e.nome;
     if (!nome) return;
-    items.push({ id: 'ex' + i, tipo: 'Exame', nome, valor: typeof e === 'object' ? (Number(e.valor) || 0) : 0, custo: 0 });
+    add({ id: 'ex' + i, tipo: 'Exame', refId: (e && e.refId) || null, nome, valor: typeof e === 'object' ? pm(e.valor) : 0, custo: 0 });
   });
   (vaccines || []).forEach((v, i) => {
-    if (!v.tipo) return;
+    if (!v.tipo || v.atId !== at.id) return;
     const nome = (v.tipoCustom || v.tipo) + (v.lote ? ' · lote ' + v.lote : '');
-    items.push({ id: 'vx' + i, tipo: 'Vacina aplicada', nome, valor: Number(v.valor) || 0, custo: Number(v.custo) || 0 });
+    add({ id: 'vx' + i, tipo: 'Vacina', refId: v.svcId || null, nome, valor: pm(v.valor), custo: pm(v.custo), insumos: v.insumos || (v.itemId ? [{ itemId: v.itemId, qty: 1 }] : []) });
   });
   return items;
 }
@@ -454,13 +471,26 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
 
   const orcAprovado = at.orcamento && at.orcamento.aprovado && (at.orcamento.items || []).length > 0;
   const orcTotal = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0) : 0;
+  const orcCusto = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.custo) || 0) * (Number(i.qtd) || 1), 0) : 0;
+  // Orçamento aprovado é SOMADO ao total e cobrado neste fechamento, como
+  // 1 item agregado (só 1 lançamento — P1-5). Antes, orcTotal era calculado
+  // e NÃO somado, e o orçamento ia só para d.orcamentos[].
+  const totalCobrar = total + orcTotal;
+  const custoCobrar = custo + orcCusto;
+  const lucroCobrar = totalCobrar - custoCobrar;
 
   const confirmar = () => {
-    if (total <= 0) { window.vtToast('Informe o valor de pelo menos um item antes de finalizar.', 'err'); return; }
-    const info = { items, total, custo, lucro, obs, data: window.PR.todayBR() };
-    const finalAt = { ...at, status: 'finalizado', value: money(total), fechamento: info };
-    onCommit(finalAt);
+    if (totalCobrar <= 0) { window.vtToast('Informe o valor de pelo menos um item antes de finalizar.', 'err'); return; }
+    const itemsFin = orcAprovado
+      ? [...items, { id: 'it-orc', atId: at.id, patientId: at.patientId, tipo: 'Orçamento', refId: null, nome: 'Orçamento aprovado', qtd: 1, valorUnit: orcTotal, desconto: 0, valor: orcTotal, custo: orcCusto, insumos: [], status: 'realizado' }]
+      : items;
+    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0 };
+    // O fechamento (fechamento + lançamentos, idempotente por atId) é feito
+    // pelo núcleo vt-flow.js dentro de onFinalizar — não gravar fechamento
+    // aqui, senão o núcleo o leria como "já finalizado".
+    const finalAt = { ...at, status: 'finalizado', value: money(totalCobrar) };
     if (onFinalizar) onFinalizar(finalAt, info);
+    else onCommit(finalAt);
     setSent(true);
   };
 
@@ -469,7 +499,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       <div style={{ textAlign: 'center', padding: '60px 24px' }}>
         <div style={{ fontSize: 48, marginBottom: 16 }}>✓</div>
         <h2 style={{ color: 'var(--green)', marginBottom: 8 }}>Atendimento finalizado!</h2>
-        <p className="vt-muted">{money(total)} enviado para Finanças › A Receber. Selecione a forma de pagamento e a data por lá ao dar entrada.</p>
+        <p className="vt-muted">{money(totalCobrar)} enviado para Finanças › A Receber. Selecione a forma de pagamento e a data por lá ao dar entrada.</p>
       </div>
     );
   }
@@ -520,9 +550,9 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
         <div className="vt-card vt-sec">
           <h3 className="vt-sec-title">Resumo financeiro</h3>
           <div className="pr-totals">
-            <div className="pr-total-row"><span>Total a cobrar</span><b style={{ fontSize: 20, color: 'var(--ink)' }}>{money(total)}</b></div>
-            {custo > 0 && <><div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(custo)}</b></div>
-            <div className="pr-total-row profit"><span>Lucro estimado</span><b>{money(lucro)}</b></div></>}
+            <div className="pr-total-row"><span>Total a cobrar</span><b style={{ fontSize: 20, color: 'var(--ink)' }}>{money(totalCobrar)}</b></div>
+            {custoCobrar > 0 && <><div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(custoCobrar)}</b></div>
+            <div className="pr-total-row profit"><span>Lucro estimado</span><b>{money(lucroCobrar)}</b></div></>}
           </div>
         </div>
         <div className="vt-card vt-sec">
@@ -538,7 +568,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       {/* Orçamento aprovado — aviso */}
       {orcAprovado && (
         <div className="vt-ai-note" style={{ marginBottom: 16, background: '#fef3c7', borderColor: '#fbbf24' }}>
-          <VtIcon name="dollar" size={15} /> Orçamento aprovado de {money(orcTotal)} será enviado automaticamente para <b>Finanças › Orçamentos</b> ao confirmar.
+          <VtIcon name="dollar" size={15} /> Orçamento aprovado de {money(orcTotal)} será somado ao total e cobrado neste fechamento (1 lançamento pendente).
         </div>
       )}
 
@@ -631,6 +661,16 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   }, [at]);
 
   const patch = (obj) => setAt((p) => ({ ...p, ...obj }));
+  // Vacinas: vaccines[patientId] continua sendo a fonte; espelha em
+  // at.vacinas SÓ os tipos aplicados NESTE atendimento (o alerta de
+  // vencimento do Dashboard lê a.vacinas — auditoria §2). O patch entra
+  // no autosave e chega ao store via onCommit.
+  const handleSaveVaccines = (list) => {
+    if (onSaveVaccines) onSaveVaccines(list);
+    const desteAt = (list || []).filter((v) => v.atId === at.id)
+      .map((v) => ({ id: v.id, tipo: v.tipo, tipoCustom: v.tipoCustom, aplicacao: v.aplicacao, proxima: v.proxima, vet: v.vet, atId: v.atId }));
+    patch({ vacinas: desteAt });
+  };
   const group = (g) => (k, v) => setAt((p) => ({ ...p, [g]: { ...p[g], [k]: v } }));
   const go = (t) => { setTab(t); setProcSub(null); setCirSub(null); if (tabRef.current) tabRef.current.scrollTop = 0; };
 
@@ -645,8 +685,9 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
     else if (id === 'finalizar') { go('final'); }
     else if (id === 'faturar') {
       const r = window.vtFaturarAtendimento(at, patient);
+      if (r.duplicado) { window.vtToast('Este atendimento já foi finalizado/faturado — nada foi lançado novamente.', 'err'); return; }
       if (!r.nReceitas && !r.baixados.length) { window.vtToast('Nada a faturar — registre procedimentos, vendas ou medicamentos.', 'err'); return; }
-      onCommit({ ...at, faturado: true });
+      onCommit(r.at || { ...at, faturado: true });
       window.vtToast(`Faturado: receita ${window.PR.money(r.receita)} · custo ${window.PR.money(r.custo)} · lucro ${window.PR.money(r.lucro)}${r.baixados.length ? ' · estoque baixado' : ''}.`, 'ok');
     }
   };
@@ -739,7 +780,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
         {tab === 'procedimentos' && procSub && (
           <div>
             <button className="pr-proc-back" onClick={() => setProcSub(null)}>← Voltar para Procedimentos</button>
-            {procSub === 'vacina'       && <VacinaTab p={patient} vaccines={vaccines || []} onSave={onSaveVaccines} vet={at.vet} />}
+            {procSub === 'vacina'       && <VacinaTab p={patient} vaccines={vaccines || []} onSave={handleSaveVaccines} vet={at.vet} atId={at.id} />}
             {procSub === 'medicamentos' && <PrMedicamentos at={at} patch={patch} />}
             {procSub === 'proc-outros'  && <PrProcedimentos at={at} patch={patch} />}
           </div>

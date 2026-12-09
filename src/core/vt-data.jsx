@@ -109,37 +109,47 @@ window.VtData = (function () {
   };
 
   return { patients, owners, week, appointments, treatments, inventory, finance,
+    /* MIGRAÇÃO 2026-12-09 (auditoria §7 P0-3): preço é NÚMERO (R$) no
+       código; a formatação 'R$ 200,00' fica só na tela (vtMoney /
+       maskMoney). Valores antigos em string ('R$ 200,00') ainda são
+       aceitos na leitura (window.vtConsults normaliza p/ número), mas
+       tudo o que é salvo a partir daqui é número. */
     consultTypes: [
       /* ── Clínica Geral ─────────────────────────────────── */
-      { id: 'consulta-geral',      label: 'Consulta – Clínica Geral',          dur: 40,  price: 'R$ 200,00',    model: 'geral'  },
-      { id: 'retorno',             label: 'Retorno / Reavaliação',              dur: 20,  price: 'R$ 0,00',      model: 'geral'  },
-      { id: 'vacinacao',           label: 'Vacinação',                          dur: 20,  price: 'R$ 120,00',    model: 'geral'  },
-      { id: 'exames-gerais',       label: 'Coleta / Solicitação de Exames',     dur: 30,  price: 'R$ 80,00',     model: 'geral'  },
+      { id: 'consulta-geral',      label: 'Consulta – Clínica Geral',          dur: 40,  price: 200.00,    model: 'geral'  },
+      { id: 'retorno',             label: 'Retorno / Reavaliação',              dur: 20,  price: 0.00,      model: 'geral'  },
+      { id: 'vacinacao',           label: 'Vacinação',                          dur: 20,  price: 120.00,    model: 'geral'  },
+      { id: 'exames-gerais',       label: 'Coleta / Solicitação de Exames',     dur: 30,  price: 80.00,     model: 'geral'  },
       /* ── Odontológica ──────────────────────────────────── */
-      { id: 'avaliacao-odonto',    label: 'Avaliação Odontológica',             dur: 45,  price: 'R$ 250,00',    model: 'odonto' },
-      { id: 'profilaxia',          label: 'Profilaxia Odontológica',            dur: 90,  price: 'R$ 380,00',    model: 'odonto' },
-      { id: 'exodontia-simples',   label: 'Exodontia Simples',                  dur: 60,  price: 'R$ 320,00',    model: 'odonto' },
-      { id: 'exodontia-cirurgica', label: 'Exodontia Cirúrgica',                dur: 120, price: 'R$ 680,00',    model: 'odonto' },
-      { id: 'trat-periodontal',    label: 'Tratamento Periodontal',             dur: 90,  price: 'R$ 480,00',    model: 'odonto' },
-      { id: 'cirurgia-oral',       label: 'Cirurgia Oral',                      dur: 180, price: 'R$ 1.500,00',  model: 'odonto' },
-      { id: 'endodontia',          label: 'Endodontia / Tratamento de Canal',   dur: 120, price: 'R$ 750,00',    model: 'odonto' },
-      { id: 'rx-odonto',           label: 'Radiografia Intraoral',              dur: 30,  price: 'R$ 180,00',    model: 'odonto' },
+      { id: 'avaliacao-odonto',    label: 'Avaliação Odontológica',             dur: 45,  price: 250.00,    model: 'odonto' },
+      { id: 'profilaxia',          label: 'Profilaxia Odontológica',            dur: 90,  price: 380.00,    model: 'odonto' },
+      { id: 'exodontia-simples',   label: 'Exodontia Simples',                  dur: 60,  price: 320.00,    model: 'odonto' },
+      { id: 'exodontia-cirurgica', label: 'Exodontia Cirúrgica',                dur: 120, price: 680.00,    model: 'odonto' },
+      { id: 'trat-periodontal',    label: 'Tratamento Periodontal',             dur: 90,  price: 480.00,    model: 'odonto' },
+      { id: 'cirurgia-oral',       label: 'Cirurgia Oral',                      dur: 180, price: 1500.00,  model: 'odonto' },
+      { id: 'endodontia',          label: 'Endodontia / Tratamento de Canal',   dur: 120, price: 750.00,    model: 'odonto' },
+      { id: 'rx-odonto',           label: 'Radiografia Intraoral',              dur: 30,  price: 180.00,    model: 'odonto' },
       /* ── Dermatológica ─────────────────────────────────── */
-      { id: 'consulta-derma',      label: 'Consulta – Dermatológica',           dur: 50,  price: 'R$ 220,00',    model: 'derma'  },
-      { id: 'citologia-raspad',    label: 'Citologia / Raspado Cutâneo',        dur: 30,  price: 'R$ 150,00',    model: 'derma'  },
-      { id: 'trat-otite',          label: 'Tratamento de Otite',                dur: 30,  price: 'R$ 140,00',    model: 'derma'  },
+      { id: 'consulta-derma',      label: 'Consulta – Dermatológica',           dur: 50,  price: 220.00,    model: 'derma'  },
+      { id: 'citologia-raspad',    label: 'Citologia / Raspado Cutâneo',        dur: 30,  price: 150.00,    model: 'derma'  },
+      { id: 'trat-otite',          label: 'Tratamento de Otite',                dur: 30,  price: 140.00,    model: 'derma'  },
       /* ── Neurologia ───────────────────────────────────── */
-      { id: 'consulta-neuro',      label: 'Consulta – Neurologia',              dur: 60,  price: 'R$ 280,00',    model: 'neuro'  },
-      { id: 'neuro-retorno',       label: 'Retorno Neurológico',                dur: 30,  price: 'R$ 0,00',      model: 'neuro'  },
+      { id: 'consulta-neuro',      label: 'Consulta – Neurologia',              dur: 60,  price: 280.00,    model: 'neuro'  },
+      { id: 'neuro-retorno',       label: 'Retorno Neurológico',                dur: 30,  price: 0.00,      model: 'neuro'  },
       /* ── Nutrição ──────────────────────────────────────── */
-      { id: 'consulta-nutri',      label: 'Consulta – Nutrição',                dur: 50,  price: 'R$ 220,00',    model: 'nutri'  },
-      { id: 'nutri-retorno',       label: 'Retorno Nutricional',                dur: 30,  price: 'R$ 0,00',      model: 'nutri'  },
+      { id: 'consulta-nutri',      label: 'Consulta – Nutrição',                dur: 50,  price: 220.00,    model: 'nutri'  },
+      { id: 'nutri-retorno',       label: 'Retorno Nutricional',                dur: 30,  price: 0.00,      model: 'nutri'  },
       /* ── Ortopédica ────────────────────────────────────── */
-      { id: 'consulta-orto',       label: 'Consulta – Ortopédica',              dur: 50,  price: 'R$ 220,00',    model: 'orto'   },
-      { id: 'fisiote',             label: 'Fisioterapia / Reabilitação',        dur: 60,  price: 'R$ 180,00',    model: 'orto'   },
+      { id: 'consulta-orto',       label: 'Consulta – Ortopédica',              dur: 50,  price: 220.00,    model: 'orto'   },
+      { id: 'fisiote',             label: 'Fisioterapia / Reabilitação',        dur: 60,  price: 180.00,    model: 'orto'   },
+      /* ── Cardiologia ─────────────────────────────────────────────── */
+      { id: 'consulta-cardio',    label: 'Consulta – Cardiologia',            dur: 60,  price: 280,       model: 'cardio' },
+      { id: 'ecocardiograma',     label: 'Ecocardiograma',                    dur: 45,  price: 350,       model: 'cardio' },
+      { id: 'ecg',                label: 'Eletrocardiograma (ECG)',           dur: 30,  price: 180,       model: 'cardio' },
+      { id: 'cardio-retorno',     label: 'Retorno Cardiológico',              dur: 30,  price: 0,         model: 'cardio' },
       /* ── Avaliação Anestésica ──────────────────────────── */
-      { id: 'avaliacao-anest',     label: 'Avaliação Anestésica (Pré-op)',      dur: 30,  price: 'R$ 180,00',    model: 'anest'  },
-      { id: 'anestesia',           label: 'Anestesia / Sedação',                dur: 60,  price: 'R$ 380,00',    model: 'anest'  },
+      { id: 'avaliacao-anest',     label: 'Avaliação Anestésica (Pré-op)',      dur: 30,  price: 180.00,    model: 'anest'  },
+      { id: 'anestesia',           label: 'Anestesia / Sedação',                dur: 60,  price: 380.00,    model: 'anest'  },
     ],
     vets: [
       { id: 'v1', name: 'Sofia Silva', role: 'Odontologia', color: '#2f6fed' },

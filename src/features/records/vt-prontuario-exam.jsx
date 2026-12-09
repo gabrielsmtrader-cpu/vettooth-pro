@@ -367,8 +367,32 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     const EXAMES_COMP       = ['Hemograma', 'Bioquímico', 'Urinálise', 'US abdominal', 'Radiografia', 'ECG', 'PIF/sorologia'];
     const ck  = at.checklistTriagem || [];
     const exC = at.examesComp || [];
+    // Solicitações de exame (P1-6): {nome, valor, status:'solicitado',
+    // resultado:null, data}. O checkbox mantém examesComp (legado, só
+    // nomes) e espelha a solicitação em at.exames — é ela que entra no
+    // fechamento (buildChargeItems/vt-flow). Valor padrão do catálogo de
+    // serviços ('Exame', nome exato), editável; sem catálogo, R$ 0.
+    // Não há tela de laudo — só o campo resultado editável.
     const toggleCk = (item) => patch({ checklistTriagem: ck.includes(item) ? ck.filter((x) => x !== item) : [...ck, item] });
-    const toggleEx = (item) => patch({ examesComp: exC.includes(item) ? exC.filter((x) => x !== item) : [...exC, item] });
+    const exSol = (at.exames || []).filter((e) => typeof e === 'object');
+    const exValorPadrao = (nome) => {
+      const svc = window.vtServiceCatalog ? window.vtServiceCatalog('Exame').find((s) => (s.nome || '').trim().toLowerCase() === nome.trim().toLowerCase()) : null;
+      return svc ? (window.vtFlow ? window.vtFlow.parseMoney(svc.preco) : (Number(svc.preco) || 0)) : 0;
+    };
+    const toggleEx = (item) => {
+      const nomes = exC.includes(item) ? exC.filter((x) => x !== item) : [...exC, item];
+      let exames = (at.exames || []).slice();
+      if (exC.includes(item)) {
+        exames = exames.filter((e) => (typeof e === 'string' ? e : e.nome) !== item);
+      } else {
+        const ja = exames.find((e) => (typeof e === 'string' ? e : e.nome) === item);
+        if (!ja) exames = [...exames, { nome: item, valor: exValorPadrao(item), status: 'solicitado', resultado: null, data: window.PR ? window.PR.todayBR() : '' }];
+        else if (typeof ja === 'string') exames = exames.map((e) => e === item ? { nome: item, valor: exValorPadrao(item), status: 'solicitado', resultado: null, data: window.PR ? window.PR.todayBR() : '' } : e);
+      }
+      patch({ examesComp: nomes, exames });
+    };
+    const setExameValor = (nome, valor) => patch({ exames: (at.exames || []).map((e) => (typeof e === 'object' && e.nome === nome) ? { ...e, valor: Number(valor) || 0 } : e) });
+    const setExameResultado = (nome, resultado) => patch({ exames: (at.exames || []).map((e) => (typeof e === 'object' && e.nome === nome) ? { ...e, resultado } : e) });
 
     return (
       <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--line)', boxShadow: '0 2px 14px rgba(0,0,0,0.07)', background: 'var(--card)' }}>
@@ -556,6 +580,19 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
                 })}
               </div>
             </div>
+            {exSol.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <p style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Exames solicitados — valor e resultado</p>
+                {exSol.map((ex) => (
+                  <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                    <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
+                    <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor || ''} onChange={(e) => setExameValor(ex.nome, parseFloat(String(e.target.value).replace(',', '.')) || 0)} placeholder="0,00" /></label>
+                    <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
+                  </div>
+                ))}
+                <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário.</p>
+              </div>
+            )}
             <label className="pr-field"><span>Diagnóstico presuntivo</span>
               <textarea value={at.diagPresuntivo || ''} onChange={(e) => patch({ diagPresuntivo: e.target.value })} placeholder="Diagnóstico presuntivo" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
             </label>

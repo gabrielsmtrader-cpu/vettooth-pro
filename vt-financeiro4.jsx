@@ -161,7 +161,9 @@ function ConciliacaoCartoes({ fin }) {
 
   const recebCartao = tx.filter(t => {
     const iso = (t.paidAt || t.date || '').slice(0, 10);
-    return iso.slice(0, 7) === mes && (t.status === 'pago' || t.status === 'recebido') && ['cartao','debito','credito','credito_parc'].includes(t.method);
+    // method normalizado: rótulos legados ('Cartão de crédito') passam a contar
+    const m = window.vtNormalizeMethod ? window.vtNormalizeMethod(t.method) : t.method;
+    return iso.slice(0, 7) === mes && (t.status === 'pago' || t.status === 'recebido') && ['cartao','debito','credito','credito_parc'].includes(m);
   });
 
   const [conciliados, setConciliados] = vtUseState(() => {
@@ -210,11 +212,12 @@ function ConciliacaoCartoes({ fin }) {
           {recebCartao.map(t => {
             const conc = conciliados.includes(t.id);
             const labels = { cartao: 'Cartão', debito: 'Débito', credito: 'Crédito', credito_parc: 'Crédito Parc.' };
+            const mNorm = window.vtNormalizeMethod ? window.vtNormalizeMethod(t.method) : t.method;
             return (
               <div key={t.id} className="vt-tr" style={{ display: 'grid', gridTemplateColumns: '100px 2fr 1fr 100px 90px', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line-2)', alignItems: 'center', background: conc ? 'var(--green-t)' : 'transparent' }}>
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>{f4Fmt((t.paidAt || t.date || '').slice(0,10))}</span>
                 <span><b style={{ fontSize: 13.5 }}>{t.desc || '—'}</b>{t.patient ? <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)' }}>{t.patient}</span> : null}</span>
-                <span style={{ fontSize: 13 }}>{labels[t.method] || t.method || '—'}</span>
+                <span style={{ fontSize: 13 }}>{labels[mNorm] || t.method || '—'}</span>
                 <span style={{ fontWeight: 800, color: 'var(--green)' }}>{f4Money(t.value || t.val || 0)}</span>
                 <span>
                   <button onClick={() => toggleConciliar(t.id)}
@@ -580,6 +583,119 @@ function FluxoCaixaPrevistoReal({ fin }) {
 }
 
 /* ============================================================
+   Aba: A Receber (recepção/caixa — P1)
+   Pendentes agrupados por paciente (nome, itens, total, forma,
+   parcelas), dar baixa com taxa de maquininha por parcelas e recibo
+   interno imprimível dos recebidos. A baixa usa window.vtDarBaixaFin
+   (vt-financeiro.jsx) — a mesma da aba A Receber v1.
+   ============================================================ */
+function AReceberV4() {
+  const [fin, setFin] = vtUseState(() => {
+    const d = window.VtStore && window.VtStore.getData();
+    return (d && d.fin) || { tx: [] };
+  });
+  const [modal, setModal] = vtUseState(null);
+  const [paidDate, setPaidDate] = vtUseState(f4Today());
+  const [parcelas, setParcelas] = vtUseState(1);
+  const saveFin = (next) => { setFin(next); if (window.VtStore) window.VtStore.setData({ fin: next }); };
+
+  const tx = (fin && fin.tx) || [];
+  const pend = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && t.status === 'pendente');
+  const totalPend = pend.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  const recebidoHoje = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && (t.status === 'pago' || t.status === 'recebido') && (t.paidAt || '').slice(0, 10) === f4Today()).reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  const patientOf = (t) => t.patient || (((t.desc || '').split('—')[1] || '').trim()) || 'Sem paciente';
+  const groups = {};
+  pend.forEach((t) => { const k = patientOf(t); (groups[k] = groups[k] || []).push(t); });
+  const methodLabel = (t) => {
+    const m = window.vtNormalizeMethod ? window.vtNormalizeMethod(t.method) : t.method;
+    const found = (window.vtPayCfg ? window.vtPayCfg().methods : []).find((x) => x.id === m);
+    return found ? found.label : (t.method || '—');
+  };
+  const openModal = (t) => { setPaidDate(f4Today()); setParcelas(Number(t.parcelas) || 1); setModal(t); };
+  const doBaixa = (method) => {
+    if (!window.vtDarBaixaFin) { window.vtToast && window.vtToast('Módulo financeiro v1 não carregado.', 'err'); return; }
+    const res = window.vtDarBaixaFin(fin, saveFin, modal.id, method, method === 'credito_parc' ? parcelas : null, paidDate);
+    if (!res.ok) { window.vtToast(res.error || 'Não foi possível dar baixa.', 'err'); return; }
+    setModal(null);
+    window.vtToast(res.taxa > 0 ? 'Baixa registrada · taxa de maquininha lançada como custo.' : 'Baixa registrada.', 'ok');
+  };
+  // recebidos recentes (p/ recibo): pagos nos últimos 30 dias, máx. 10
+  const cutoff = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); })();
+  const recebidos = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && (t.status === 'pago' || t.status === 'recebido') && (t.paidAt || t.date || '') >= cutoff).slice(0, 10);
+
+  return (
+    <div>
+      <div className="fin-row3">
+        <div className="fin-kpi"><div className="lbl">Total a receber</div><div className="val down">{f4Money(totalPend)}</div><div className="sub">{pend.length} pendência(s) · {Object.keys(groups).length} paciente(s)</div></div>
+        <div className="fin-kpi"><div className="lbl">Recebido hoje</div><div className="val up">{f4Money(recebidoHoje)}</div></div>
+        <div className="fin-kpi"><div className="lbl">Caixa</div><div className="val">{(fin.caixa && fin.caixa.open) ? 'Aberto' : 'Fechado'}</div></div>
+      </div>
+      <div className="vt-card vt-sec">
+        <h3 className="vt-sec-title">A receber · por paciente</h3>
+        <div className="fin-list">
+          {pend.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>Nenhuma conta pendente. 🎉</p>}
+          {Object.entries(groups).map(([pac, items]) => (
+            <div key={pac} style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 2px 4px', borderBottom: '1px solid var(--line)' }}>
+                <b style={{ fontSize: 14 }}>{pac}</b>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{f4Money(items.reduce((s, t) => s + Number(t.value || t.val || 0), 0))} · {items.length} {items.length === 1 ? 'item' : 'itens'}</span>
+              </div>
+              {items.map((t) => (
+                <div key={t.id} className="fin-item">
+                  <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {f4Fmt((t.date || '').slice(0, 10))}{t.parcelas ? ` · ${t.parcelas}x` : ''}{t.method ? ` · ${methodLabel(t)}` : ''}</i></span>
+                  <span className="fin-tagm pend">Pendente</span>
+                  <span className="fin-amt down">{f4Money(t.value || t.val || 0)}</span>
+                  <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="vt-card vt-sec">
+        <h3 className="vt-sec-title">Recebidos recentes · recibo interno</h3>
+        <p className="vt-muted" style={{ fontSize: 12, marginTop: -6 }}>Recibo interno da clínica — não é nota fiscal (NFSe). Para nota fiscal é necessário provedor e certificado.</p>
+        <div className="fin-list">
+          {recebidos.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>Nenhum recebimento nos últimos 30 dias.</p>}
+          {recebidos.map((t) => (
+            <div key={t.id} className="fin-item">
+              <span className="desc"><b>{t.desc}</b><i>{t.patient || ''} · {f4Fmt((t.paidAt || t.date || '').slice(0, 10))} · {methodLabel(t)}{t.parcelas ? ` · ${t.parcelas}x` : ''}</i></span>
+              <span className="fin-amt up">{f4Money(t.value || t.val || 0)}</span>
+              <button className="fin-baixa" onClick={() => window.vtPrintRecibo && window.vtPrintRecibo(t)}>Recibo</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {modal && (
+        <div className="fin-modal-bg" onClick={() => setModal(null)}>
+          <div className="fin-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Dar baixa · {f4Money(modal.value || modal.val || 0)}</h3>
+            <p>{modal.desc}</p>
+            <label className="vtf" style={{ width: '100%', marginBottom: 14 }}>
+              <span className="vtf-label">Data do pagamento</span>
+              <span className="vtf-inputwrap"><input className="vtf-input" type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></span>
+            </label>
+            <label className="vtf" style={{ width: '100%', marginBottom: 12 }}>
+              <span className="vtf-label">Parcelas (só vale p/ crédito parcelado — 10x = 12% de taxa)</span>
+              <span className="vtf-inputwrap"><select className="vtf-input" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => <option key={n} value={n}>{n}x{window.vtPayFee ? (window.vtPayFee('credito_parc', n) ? ` · taxa ${window.vtPayFee('credito_parc', n)}%` : '') : ''}</option>)}</select></span>
+            </label>
+            <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--muted)' }}>Escolha a forma de pagamento recebida:</p>
+            <div className="fin-method-pick">
+              {(window.vtPayCfg ? window.vtPayCfg().methods : [{ id: 'dinheiro', label: 'Dinheiro', icon: '💵' }, { id: 'pix', label: 'PIX', icon: '⚡' }]).map((m) => (
+                <button key={m.id} className="fin-method-opt" onClick={() => doBaixa(m.id)}>
+                  <span style={{ fontSize: 20 }}>{m.icon}</span> {m.label}{m.id === 'credito_parc' && window.vtPayFee ? <i style={{ fontStyle: 'normal', color: 'var(--faint)', fontSize: 11, display: 'block' }}>taxa {window.vtPayFee('credito_parc', parcelas)}% em {parcelas}x</i> : (m.fee > 0 ? <i style={{ fontStyle: 'normal', color: 'var(--faint)', fontSize: 11, display: 'block' }}>taxa {m.fee}%</i> : null)}
+                </button>
+              ))}
+            </div>
+            <div className="fin-modal-actions"><button className="vt-btn-ghost" onClick={() => setModal(null)}>Cancelar</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
    FinancasModuleV4 — wrapper que extende o módulo existente
    ============================================================ */
 function FinancasModuleV4() {
@@ -594,6 +710,7 @@ function FinancasModuleV4() {
     { id: 'visao',        label: 'Visão Geral' },
     { id: 'fluxo',        label: 'Fluxo de Caixa' },
     { id: 'fluxo_prev',   label: 'Fluxo Previsto' },
+    { id: 'a_receber',    label: 'A Receber' },
     { id: 'receitas',     label: 'Receitas' },
     { id: 'despesas',     label: 'Despesas' },
     { id: 'contas_pagar', label: 'Contas a Pagar' },
@@ -633,6 +750,7 @@ function FinancasModuleV4() {
 
       {/* Conteúdo das abas novas v4 */}
       {tab === 'fluxo_prev'   && <FluxoCaixaPrevistoReal fin={fin} />}
+      {tab === 'a_receber'    && <AReceberV4 key="ar" />}
       {tab === 'contas_pagar' && <ContasPagarV4 />}
       {tab === 'contas_banco' && <ContasCartoes fin={fin} />}
       {tab === 'conciliacao'  && <ConciliacaoCartoes fin={fin} />}

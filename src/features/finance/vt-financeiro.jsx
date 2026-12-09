@@ -33,14 +33,102 @@ window.VT_PAY_DEFAULT = {
     { id: 'pix', label: 'PIX', icon: '⚡', fee: 0 },
     { id: 'debito', label: 'Cartão de débito', icon: '💳', fee: 1.5 },
     { id: 'credito', label: 'Cartão de crédito', icon: '💳', fee: 3.2 },
-    { id: 'credito_parc', label: 'Crédito parcelado', icon: '💳', fee: 5.5 },
+    { id: 'credito_parc', label: 'Crédito parcelado', icon: '💳', fee: 5.5, feeByParcelas: { '1': 3.2, '10': 12 } },
     { id: 'boleto', label: 'Boleto', icon: '🧾', fee: 0 },
   ],
   splits: [],
 };
-window.vtPayCfg = function () { const d = window.VtStore && window.VtStore.getData(); const c = (d && d.payCfg) || {}; return { methods: c.methods || window.VT_PAY_DEFAULT.methods, splits: c.splits || window.VT_PAY_DEFAULT.splits }; };
+window.vtPayCfg = function () {
+  const d = window.VtStore && window.VtStore.getData(); const c = (d && d.payCfg) || {};
+  const methods = c.methods || window.VT_PAY_DEFAULT.methods;
+  // configs antigas sem a tabela por parcelas herdam o default (10x = 12%)
+  const norm = methods.map((m) => (m.id === 'credito_parc' && !m.feeByParcelas ? { ...m, feeByParcelas: { '1': 3.2, '10': 12 } } : m));
+  return { methods: norm, splits: c.splits || window.VT_PAY_DEFAULT.splits };
+};
 window.vtSavePayCfg = function (c) { if (window.VtStore) window.VtStore.setData({ payCfg: c }); };
 window.vtPayMethod = function (id) { return window.vtPayCfg().methods.find((m) => m.id === id); };
+/* Taxa de maquininha por nº de parcelas (P1): a taxa base do método
+   continua valendo quando a parcela não tem valor na tabela; 10x = 12%
+   é o custo real do Gabriel. Editável em Configurações › Financeiro
+   (PagamentosTab). A taxa NUNCA é embutida no valor da consulta: ela
+   vira custo separado na baixa (vtDarBaixaFin). */
+window.vtPayFee = function (methodId, parcelas) {
+  const m = window.vtPayMethod(methodId);
+  if (!m) return 0;
+  const n = Number(parcelas) || 0;
+  if (m.feeByParcelas && n > 0 && m.feeByParcelas[String(n)] != null) return Number(m.feeByParcelas[String(n)]) || 0;
+  return parseFloat(String(m.fee).replace(',', '.')) || 0;
+};
+/* method sempre ID ('pix', 'credito_parc', ...): normaliza rótulos
+   antigos vindos do atendimento ('Pix', 'Cartão de crédito') na leitura,
+   para a conciliação e a baixa enxergarem esses lançamentos. */
+window.vtNormalizeMethod = function (raw) {
+  if (raw == null || raw === '') return null;
+  const k = String(raw).trim().toLowerCase();
+  const map = {
+    'pix': 'pix', 'dinheiro': 'dinheiro', 'boleto': 'boleto',
+    'cartao': 'cartao', 'cartão': 'cartao',
+    'debito': 'debito', 'débito': 'debito', 'cartão de débito': 'debito', 'cartao de debito': 'debito',
+    'credito': 'credito', 'crédito': 'credito', 'cartão de crédito': 'credito', 'cartao de credito': 'credito',
+    'credito_parc': 'credito_parc', 'credito parc': 'credito_parc', 'crédito parcelado': 'credito_parc', 'cartão de crédito parcelado': 'credito_parc',
+  };
+  if (map[k]) return map[k];
+  const known = (window.vtPayCfg().methods || []).map((m) => m.id);
+  if (known.indexOf(k) >= 0) return k;
+  return String(raw);
+};
+window.vtTxMethod = function (t) { return window.vtNormalizeMethod(t && (t.method != null ? t.method : t.forma)); };
+/* Baixa compartilhada (v1 ReceberTab e v4 AReceberV4): marca o lançamento
+   como pago, lança a taxa de maquininha como CUSTO SEPARADO (nunca
+   embutida no valor) e os splits configurados. Respeita pago/pendente:
+   se o lançamento já está pago, não lança nada de novo. */
+window.vtDarBaixaFin = function (fin, save, id, method, parcelas, paidDate) {
+  const tx = (fin.tx || []).find((t) => t.id === id);
+  if (!tx) return { ok: false, error: 'Lançamento não encontrado.' };
+  if (tx.status === 'pago' || tx.status === 'recebido') return { ok: false, error: 'Lançamento já está baixado.' };
+  const dataPg = paidDate || finToday();
+  const mId = window.vtNormalizeMethod(method) || window.vtTxMethod(tx);
+  const feeN = window.vtPayFee(mId, parcelas);
+  const feeVal = feeN > 0 ? +(Number(tx.value || 0) * feeN / 100).toFixed(2) : 0;
+  const extra = [];
+  if (feeVal > 0) {
+    extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${((window.vtPayMethod(mId) || {}).label || mId)} (${feeN}%${parcelas ? ' · ' + parcelas + 'x' : ''}) — ${tx.desc}`, cat: 'Taxas de cartão', value: feeVal, date: dataPg, status: 'pago', method: mId, paidAt: dataPg });
+  }
+  (window.vtPayCfg().splits || []).forEach((sp) => {
+    const pctN = parseFloat(String(sp.pct).replace(',', '.')) || 0;
+    if (pctN > 0) {
+      const val = +(Number(tx.value || 0) * pctN / 100).toFixed(2);
+      extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method: mId, paidAt: dataPg });
+    }
+  });
+  const next = { ...fin, tx: [...extra, ...fin.tx.map((t) => t.id === id ? { ...t, status: 'pago', method: mId, parcelas: parcelas || t.parcelas || null, taxaMaquininha: feeVal, paidAt: dataPg } : t)] };
+  save(next);
+  return { ok: true, taxa: feeVal, fee: feeN };
+};
+/* Recibo interno simples (P1): imprimível a partir de fin.tx. NÃO é
+   nota fiscal: NFSe precisa de provedor + certificado (decisão do
+   Gabriel) — ver CHANGES.md; nada aqui promete isso. */
+window.vtPrintRecibo = function (t) {
+  if (!t) return;
+  const clinic = window.vtClinic ? window.vtClinic() : {};
+  const methodLabel = ((window.vtPayCfg().methods || []).find((m) => m.id === window.vtTxMethod(t)) || {}).label || t.method || '—';
+  const itens = (t.itens && t.itens.length ? t.itens : [{ desc: t.desc, value: t.value }]);
+  const rows = itens.map((it) => `<tr><td>${String(it.desc || it.nome || '—')}</td><td style="text-align:right">${window.vtMoney(Number(it.value || it.valor || 0))}</td></tr>`).join('');
+  const w = window.open('', '_blank', 'width=640,height=760');
+  if (!w) { window.vtToast && window.vtToast('Permita pop-ups para imprimir o recibo.', 'err'); return; }
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibo</title><style>body{font-family:serif;padding:40px;color:#111}h1{font-size:18px;text-align:center}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{border-bottom:1px solid #ddd;padding:8px 4px;font-size:14px}.tot{font-weight:800;font-size:16px}.muted{color:#666;font-size:12px}</style></head><body>'
+    + '<h1>RECIBO</h1>'
+    + `<p style="text-align:center">${clinic.name || 'VetTooth Pro'}${clinic.phone ? ' · Tel: ' + clinic.phone : ''}</p>`
+    + `<p>Paciente: <b>${t.patient || '—'}</b><br>Data: ${fmtBR(t.paidAt || t.date)}${t.paidAt ? ' (pagamento)' : ''}<br>Forma: ${methodLabel}${t.parcelas ? ' · ' + t.parcelas + 'x' : ''}<br>Status: ${t.status === 'pago' ? 'Pago' : 'Pendente'}</p>`
+    + `<table><thead><tr><th style="text-align:left">Item</th><th style="text-align:right">Valor</th></tr></thead><tbody>${rows}</tbody></table>`
+    + `<p class="tot">Total: ${window.vtMoney(Number(t.value || 0))}</p>`
+    + (t.taxaMaquininha ? `<p class="muted">Taxa de maquininha: ${window.vtMoney(Number(t.taxaMaquininha))} (lançada como custo, não embutida no valor).</p>` : '')
+    + '<p class="muted">Recibo interno da clínica — não é nota fiscal (NFSe). Para nota fiscal é necessário provedor e certificado.</p>'
+    + '<p style="margin-top:48px">___________________________________<br>Assinatura</p>'
+    + '</body></html>');
+  w.document.close(); w.focus();
+  setTimeout(() => { w.print(); }, 500);
+};
 
 const finToday = () => new Date().toISOString().slice(0, 10);
 const finBRL = (n) => window.vtMoney(n);
@@ -161,29 +249,22 @@ function CaixaTab({ fin, save }) {
 function ReceberTab({ fin, save }) {
   const [modal, setModal] = vtUseState(null);
   const [paidDate, setPaidDate] = vtUseState(finToday());
+  const [parcelas, setParcelas] = vtUseState(1);
   const pend = fin.tx.filter((t) => t.kind === 'receita' && t.status === 'pendente');
   const total = pend.reduce((s, t) => s + t.value, 0);
-  const openModal = (t) => { setPaidDate(finToday()); setModal(t); };
+  // A Receber por paciente (P1): nome, itens, total, forma e parcelas.
+  const pendByPatient = {};
+  pend.forEach((t) => {
+    const fromDesc = ((t.desc || '').split('—')[1] || '').trim();
+    const pac = t.patient || fromDesc || 'Sem paciente';
+    (pendByPatient[pac] = pendByPatient[pac] || []).push(t);
+  });
+  const openModal = (t) => { setPaidDate(finToday()); setParcelas(Number(t.parcelas) || 1); setModal(t); };
   const darBaixa = (id, method) => {
-    const tx = fin.tx.find((t) => t.id === id);
-    const dataPg = paidDate || finToday();
-    const m = window.vtPayMethod(method);
-    const feeN = m ? (parseFloat(String(m.fee).replace(',', '.')) || 0) : 0;
-    const extra = [];
-    if (tx && feeN > 0) {
-      const taxa = +(tx.value * feeN / 100).toFixed(2);
-      extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${m.label} (${feeN}%) — ${tx.desc}`, cat: 'Taxas de cartão', value: taxa, date: dataPg, status: 'pago', method, paidAt: dataPg });
-    }
-    (window.vtPayCfg().splits || []).forEach((sp) => {
-      const pctN = parseFloat(String(sp.pct).replace(',', '.')) || 0;
-      if (tx && pctN > 0) {
-        const val = +(tx.value * pctN / 100).toFixed(2);
-        extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method, paidAt: dataPg });
-      }
-    });
-    save({ ...fin, tx: [...extra, ...fin.tx.map((t) => t.id === id ? { ...t, status: 'pago', method, paidAt: dataPg } : t)] });
+    const res = window.vtDarBaixaFin(fin, save, id, method, method === 'credito_parc' ? parcelas : null, paidDate);
     setModal(null);
-    if (extra.length) window.vtToast('Baixa registrada · taxas lançadas como custo.', 'ok');
+    if (!res.ok) { window.vtToast(res.error || 'Não foi possível dar baixa.', 'err'); return; }
+    if (res.taxa > 0) window.vtToast('Baixa registrada · taxa de maquininha lançada como custo.', 'ok');
     else window.vtToast('Baixa registrada.', 'ok');
   };
   return (
@@ -194,15 +275,23 @@ function ReceberTab({ fin, save }) {
         <div className="fin-kpi"><div className="lbl">Caixa</div><div className="val">{fin.caixa.open ? 'Aberto' : 'Fechado'}</div></div>
       </div>
       <div className="vt-card vt-sec">
-        <h3 className="vt-sec-title">Contas a receber</h3>
+        <h3 className="vt-sec-title">Contas a receber · por paciente</h3>
         <div className="fin-list">
           {pend.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>Nenhuma conta pendente. 🎉</p>}
-          {pend.map((t) => (
-            <div key={t.id} className="fin-item">
-              <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {fmtBR(t.date)}</i></span>
-              <span className="fin-tagm pend">Pendente</span>
-              <span className="fin-amt down">{finBRL(t.value)}</span>
-              <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
+          {Object.entries(pendByPatient).map(([pac, items]) => (
+            <div key={pac} style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 2px 4px', borderBottom: '1px solid var(--line)' }}>
+                <b style={{ fontSize: 14 }}>{pac}</b>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{finBRL(items.reduce((s, t) => s + Number(t.value || 0), 0))} · {items.length} {items.length === 1 ? 'item' : 'itens'}</span>
+              </div>
+              {items.map((t) => (
+                <div key={t.id} className="fin-item">
+                  <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {fmtBR(t.date)}{t.parcelas ? ` · ${t.parcelas}x` : ''}{t.method ? ` · ${(window.vtPayCfg().methods.find((m) => m.id === window.vtTxMethod(t)) || {}).label || t.method}` : ''}</i></span>
+                  <span className="fin-tagm pend">Pendente</span>
+                  <span className="fin-amt down">{finBRL(t.value)}</span>
+                  <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
+                </div>
+              ))}
             </div>
           ))}
         </div>
@@ -217,10 +306,14 @@ function ReceberTab({ fin, save }) {
               <span className="vtf-inputwrap"><input className="vtf-input" type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></span>
             </label>
             <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--muted)' }}>Escolha a forma de pagamento recebida:</p>
+            <label className="vtf" style={{ width: '100%', marginBottom: 12 }}>
+              <span className="vtf-label">Parcelas (só vale p/ crédito parcelado — 10x = 12% de taxa)</span>
+              <span className="vtf-inputwrap"><select className="vtf-input" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => <option key={n} value={n}>{n}x{window.vtPayFee('credito_parc', n) ? ` · taxa ${window.vtPayFee('credito_parc', n)}%` : ''}</option>)}</select></span>
+            </label>
             <div className="fin-method-pick">
-              {window.vtActiveFINMethods().map((m) => (
+              {window.vtPayCfg().methods.map((m) => (
                 <button key={m.id} className="fin-method-opt" onClick={() => darBaixa(modal.id, m.id)}>
-                  <span style={{ fontSize: 20 }}>{m.icon}</span> {m.label}{m.fee > 0 ? <i style={{ fontStyle: 'normal', color: 'var(--faint)', fontSize: 11, display: 'block' }}>taxa {m.fee}%</i> : null}
+                  <span style={{ fontSize: 20 }}>{m.icon}</span> {m.label}{m.id === 'credito_parc' ? <i style={{ fontStyle: 'normal', color: 'var(--faint)', fontSize: 11, display: 'block' }}>taxa {window.vtPayFee('credito_parc', parcelas)}% em {parcelas}x</i> : (m.fee > 0 ? <i style={{ fontStyle: 'normal', color: 'var(--faint)', fontSize: 11, display: 'block' }}>taxa {m.fee}%</i> : null)}
                 </button>
               ))}
             </div>
@@ -416,6 +509,33 @@ function PagamentosTab() {
           </tbody>
         </table>
       </div>
+      <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+        <div className="vt-head-row" style={{ marginBottom: 8 }}>
+          <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Taxa por número de parcelas (crédito parcelado)</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>A taxa é lançada como custo separado ao dar baixa. 10x = 12% é o custo real em 10x sem juros. Parcelas sem valor na tabela usam a taxa base do método (5,5%).</p></div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => {
+            const parcMethod = cfg.methods.find((m) => m.id === 'credito_parc') || {};
+            const tbl = parcMethod.feeByParcelas || {};
+            const cur = tbl[String(n)] != null ? tbl[String(n)] : '';
+            return (
+              <label key={n} className="vtf" style={{ width: 110 }}>
+                <span className="vtf-label">{n}x (%)</span>
+                <span className="vtf-inputwrap"><input className="vtf-input num" value={cur} placeholder="—" onChange={(e) => {
+                  const v = e.target.value.replace(',', '.');
+                  const next = cfg.methods.map((m) => {
+                    if (m.id !== 'credito_parc') return m;
+                    const t2 = { ...(m.feeByParcelas || {}) };
+                    if (v === '' || v == null) delete t2[String(n)]; else t2[String(n)] = Number(v) || 0;
+                    return { ...m, feeByParcelas: t2 };
+                  });
+                  persist({ ...cfg, methods: next });
+                }} /></span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
       <div className="vt-card vt-sec">
         <div className="vt-head-row" style={{ marginBottom: 8 }}>
           <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Split / repasse a terceirizados</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Percentual repassado a parceiros (ex.: veterinário volante, laboratório). Lançado como custo ao receber.</p></div>
@@ -441,17 +561,54 @@ function PagamentosTab() {
 }
 
 /* ---------------- Visão Geral (dashboard financeiro) ---------------- */
+/* Shim do helper unificado de KPIs (P0-2): delega p/ window.vtKpiResolve
+   (vt-app.jsx; canônico em window.VtFlow.calcularTotais) com fallback
+   local de fórmulas IDÊNTICAS — ver CHANGES.md. */
+function vtKpiLocalFin(input) {
+  if (window.vtKpiResolve) return window.vtKpiResolve(input);
+  const tx = input.tx || [], atsL = input.ats || [];
+  const isoTx = (t) => { const s2 = t.date || t.paidAt || ''; const mm = s2.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return mm ? `${mm[3]}-${mm[2]}-${mm[1]}` : s2.slice(0, 10); };
+  const isoAt = (a) => { const s2 = a.dataISO || a.date || ''; const mm = s2.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return mm ? `${mm[3]}-${mm[2]}-${mm[1]}` : s2.slice(0, 10); };
+  const isRecL = (t) => t.kind === 'receita' || t.type === 'entrada';
+  const isCusL = (t) => t.kind === 'custo' || t.type === 'saida';
+  const valL = (t) => Number(t.value || t.val || 0);
+  const ymL = input.ym, startL = input.start, endL = input.end;
+  const recMesL = tx.filter((t) => isRecL(t) && isoTx(t).slice(0, 7) === ymL);
+  const fatMesL = recMesL.reduce((s2, t) => s2 + valL(t), 0);
+  const fatMesPagoL = recMesL.filter((t) => t.status === 'pago' || t.status === 'recebido').reduce((s2, t) => s2 + valL(t), 0);
+  const fatMesPendenteL = recMesL.filter((t) => t.status === 'pendente').reduce((s2, t) => s2 + valL(t), 0);
+  const custoMesL = tx.filter((t) => isCusL(t) && isoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
+  const recPeriodoL = tx.filter((t) => isRecL(t) && isoTx(t) >= startL && isoTx(t) <= endL);
+  const ticketNL = recPeriodoL.length;
+  const ticketL = ticketNL ? recPeriodoL.reduce((s2, t) => s2 + valL(t), 0) / ticketNL : 0;
+  const cancelL = (st) => st === 'arquivado' || st === 'cancelado';
+  const atsPeriodoL = atsL.filter((a) => !cancelL(a.status) && isoAt(a) >= startL && isoAt(a) <= endL);
+  const porPacL = {};
+  atsPeriodoL.forEach((a) => { if (a.patientId) porPacL[a.patientId] = (porPacL[a.patientId] || 0) + 1; });
+  const retornoDenL = Object.keys(porPacL).length;
+  const retornoNumL = Object.keys(porPacL).filter((id) => porPacL[id] > 1).length;
+  const taxaRetornoL = retornoDenL ? Math.round((retornoNumL / retornoDenL) * 100) : 0;
+  const procMesL = atsL.filter((a) => a.status === 'finalizado' && isoAt(a).slice(0, 7) === ymL).length;
+  return { fatMes: fatMesL, fatMesPago: fatMesPagoL, fatMesPendente: fatMesPendenteL, custoMes: custoMesL, ticket: ticketL, ticketN: ticketNL, taxaRetorno: taxaRetornoL, retornoNum: retornoNumL, retornoDen: retornoDenL, procMes: procMesL };
+}
 function VisaoGeralTab({ fin, save }) {
   const now = new Date();
   const year = now.getFullYear();
+  const ymNow = year + '-' + String(now.getMonth() + 1).padStart(2, '0');
   const sameMonth = (s) => { const d = new Date((s) + 'T00:00:00'); return d.getMonth() === now.getMonth() && d.getFullYear() === year; };
+  // KPIs unificados (P0-2): faturamento do mês e ticket médio vêm do
+  // helper; o lucro, a margem e a meta continuam sobre o REALIZADO
+  // (pago) — o pendente entra no faturamento total, mas não no lucro.
+  const storeD = (window.VtStore && window.VtStore.getData()) || {};
+  const kpiFin = vtKpiLocalFin({ tx: fin.tx, ats: storeD.atendimentos || [], patients: storeD.patients || [], ym: ymNow, start: ymNow + '-01', end: finToday() });
   const paidMonth = fin.tx.filter((t) => t.status === 'pago' && sameMonth(t.paidAt || t.date));
-  const receitaMes = paidMonth.filter((t) => t.kind === 'receita').reduce((s, t) => s + t.value, 0);
+  const receitaMesPago = paidMonth.filter((t) => t.kind === 'receita').reduce((s, t) => s + t.value, 0);
+  const receitaMes = kpiFin.fatMes;
   const despesaMes = paidMonth.filter((t) => t.kind === 'custo').reduce((s, t) => s + t.value, 0);
-  const lucro = receitaMes - despesaMes;
-  const atend = paidMonth.filter((t) => t.kind === 'receita' && t.cat !== 'Venda').length;
-  const ticket = atend ? receitaMes / atend : 0;
-  const margem = receitaMes ? (lucro / receitaMes) * 100 : 0;
+  const lucro = receitaMesPago - despesaMes;
+  const atend = kpiFin.ticketN;
+  const ticket = kpiFin.ticket;
+  const margem = receitaMesPago ? (lucro / receitaMesPago) * 100 : 0;
 
   // receita × despesa por mês (ano corrente)
   const rev = Array(12).fill(0), cost = Array(12).fill(0);
@@ -503,10 +660,10 @@ function VisaoGeralTab({ fin, save }) {
   const toneIc = { up: ['var(--green-t)', 'var(--green)'], down: ['var(--red-t)', 'var(--red)'], neutral: ['var(--teal-t)', 'var(--teal-d)'] };
   const fmtPct = (p) => p == null ? '' : (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p) + '% vs mês ant.';
   const kpis = [
-    { l: 'Receita do mês', v: finBRL(receitaMes), ic: 'dollar', tone: 'up', sub: fmtPct(pctChange(receitaMes, receitaPrev)) || (MES[now.getMonth()] + '/' + year) },
+    { l: 'Receita do mês', v: finBRL(receitaMes), ic: 'dollar', tone: 'up', sub: `Pago ${finBRL(receitaMesPago)} · Pendente ${finBRL(kpiFin.fatMesPendente)}` },
     { l: 'Despesas do mês', v: finBRL(despesaMes), ic: 'receipt', tone: 'down', sub: fmtPct(pctChange(despesaMes, despesaPrev)) || (MES[now.getMonth()] + '/' + year) },
     { l: 'Lucro líquido', v: finBRL(lucro), ic: 'chart', tone: lucro >= 0 ? 'up' : 'down', sub: fmtPct(pctChange(lucro, lucroPrev)) || (lucro >= 0 ? 'resultado positivo' : 'prejuízo') },
-    { l: 'Ticket médio', v: finBRL(ticket), ic: 'spark', tone: 'neutral', sub: atend + ' atendimento(s)' },
+    { l: 'Ticket médio', v: finBRL(ticket), ic: 'spark', tone: 'neutral', sub: atend + ' lançamento(s) no mês' },
     { l: 'Margem de lucro', v: margem.toFixed(1) + '%', ic: 'check', tone: margem >= 0 ? 'up' : 'down', sub: 'sobre a receita' },
   ];
 
