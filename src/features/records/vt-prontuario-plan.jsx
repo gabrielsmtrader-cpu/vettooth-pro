@@ -162,20 +162,47 @@ function PrDiagnosticos({ at, set }) {
 /* ---------- Exames solicitados ---------- */
 function PrExames({ at, patch, patient }) {
   const [custom, setCustom] = lUse('');
-  const sel = at.exames;
+  /* Rodada 3 (item 1): at.exames no formato único de objetos
+     { nome, valor, status, resultado, data } (helpers globais de
+     vt-prontuario-exam.jsx, carregado antes deste arquivo).
+     Strings legadas são normalizadas na leitura (selObjs/selNomes)
+     e migram para objeto no primeiro toggle/edição, sem perder os
+     demais itens. examObs segue indexado pelo NOME do exame. */
+  const exNome = window.vtExNome || ((e) => (typeof e === 'string' ? e : ((e && e.nome) || '')));
+  const exNormalizar = window.vtExNormalizar || ((e, dataPadrao) => {
+    const nome = exNome(e);
+    if (!nome) return null;
+    const data = dataPadrao !== undefined ? dataPadrao : (window.PR ? window.PR.todayBR() : '');
+    if (typeof e !== 'object' || !e) return { nome, valor: window.vtExValorPadrao ? window.vtExValorPadrao(nome) : 0, status: 'solicitado', resultado: '', data };
+    const temValor = e.valor !== undefined && e.valor !== null && e.valor !== '' && Number(e.valor) !== 0;
+    return { ...e, nome, valor: temValor ? e.valor : (window.vtExValorPadrao ? window.vtExValorPadrao(nome) : (e.valor || 0)), status: e.status || 'solicitado', resultado: e.resultado || '', data: e.data || data };
+  });
+  const exPatchCampo = window.vtExPatchCampo || ((atAtual, patchFn, nome, campo, valorCampo) => {
+    const exames = (atAtual.exames || []).slice();
+    const idx = exames.findIndex((e) => exNome(e) === nome);
+    const novo = { nome, valor: window.vtExValorPadrao ? window.vtExValorPadrao(nome) : 0, status: 'solicitado', resultado: '', data: window.PR ? window.PR.todayBR() : '', [campo]: valorCampo };
+    if (idx >= 0) exames[idx] = (typeof exames[idx] === 'object' && exames[idx]) ? { ...exames[idx], [campo]: valorCampo } : novo;
+    else exames.push(novo);
+    patchFn({ exames });
+  });
+  const selObjs = (at.exames || []).map((e) => exNormalizar(e)).filter(Boolean);
+  const selNomes = selObjs.map((o) => o.nome);
+  const sel = selNomes;
   const examObs = at.exameObs || {};       // { [nomeExame]: 'observação' }
   const motivos = at.exameMotivos || [''];  // array de strings
   const instrucoes = at.exameInstrucoes || '';
 
-  const toggle = (n) => patch({ exames: sel.includes(n) ? sel.filter((x) => x !== n) : [...sel, n] });
+  const toggle = (n) => patch({ exames: selNomes.includes(n) ? selObjs.filter((o) => o.nome !== n) : [...selObjs, exNormalizar(n)] });
   const setExameObs = (nome, val) => patch({ exameObs: { ...examObs, [nome]: val } });
+  const setExameValor = (nome, valor) => exPatchCampo(at, patch, nome, 'valor', valor);
+  const setExameResultado = (nome, resultado) => exPatchCampo(at, patch, nome, 'resultado', resultado);
   const setMotivo = (i, val) => { const m = [...motivos]; m[i] = val; patch({ exameMotivos: m }); };
   const addMotivo = () => patch({ exameMotivos: [...motivos, ''] });
   const delMotivo = (i) => patch({ exameMotivos: motivos.filter((_, j) => j !== i) });
 
-  const addCustom = () => { if (custom.trim() && !sel.includes(custom.trim())) { patch({ exames: [...sel, custom.trim()] }); setCustom(''); } };
+  const addCustom = () => { const n = custom.trim(); if (n && !selNomes.includes(n)) { patch({ exames: [...selObjs, exNormalizar(n)] }); setCustom(''); } };
   const presets = window.vtExamPresets();
-  const applyPreset = (p) => { patch({ exames: Array.from(new Set([...sel, ...p.itens])) }); window.vtToast(`Perfil "${p.nome}" adicionado.`, 'ok'); };
+  const applyPreset = (p) => { const novos = (p.itens || []).filter((n) => !selNomes.includes(n)).map((n) => exNormalizar(n)); patch({ exames: [...selObjs, ...novos] }); window.vtToast(`Perfil "${p.nome}" adicionado.`, 'ok'); };
   const [editor, setEditor] = lUse(false);
 
   const examText = () => {
@@ -189,10 +216,12 @@ function PrExames({ at, patch, patient }) {
     if (mots.length) s += `Suspeita(s) clínica(s): ${mots.join(' · ')}\n\n`;
     else if (at.exameSuspeita) s += `Suspeita clínica: ${at.exameSuspeita}\n\n`;
     s += `Exames solicitados:\n`;
-    (sel.length ? sel : ['___________']).forEach((e, i) => {
-      s += `  ${i + 1}) ${e}\n`;
-      const ob = examObs[e];
+    (selObjs.length ? selObjs : [null]).forEach((e, i) => {
+      if (!e) { s += `  ${i + 1}) ___________\n`; return; }
+      s += `  ${i + 1}) ${e.nome}\n`;
+      const ob = examObs[e.nome];
       if (ob) s += `      Obs: ${ob}\n`;
+      if (e.resultado) s += `      Resultado: ${e.resultado}\n`;
     });
     if (instrucoes) s += `\nInstruções / Observações gerais:\n${instrucoes}\n`;
     s += `\nData: ${window.PR.todayBR()}`;
@@ -259,6 +288,25 @@ function PrExames({ at, patch, patient }) {
             </div>
             {sel.length > 0 && <div className="vt-chip-row" style={{ marginTop: 14 }}>{sel.map((s) => <span key={s} className="vt-tag teal" style={{ cursor: 'pointer' }} onClick={() => toggle(s)}>{s} ✕</span>)}</div>}
           </div>
+          {/* Selecionados — valor e resultado (Rodada 3, item 1):
+              mesmo padrão da rodada 2 — o input de valor guarda o
+              TEXTO cru digitado e grava esse texto via patch; quem lê
+              (buildChargeItems/montarItens) parseia com parseMoney.
+              Gravar via exPatchCampo atualiza o objeto em at.exames,
+              então valor/resultado persistem ao reabrir. */}
+          {selObjs.length > 0 && (
+            <div className="pr-block" style={{ marginTop: 12 }}>
+              <p className="pr-block-title">Selecionados — valor e resultado</p>
+              {selObjs.map((ex) => (
+                <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                  <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
+                  <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => setExameValor(ex.nome, e.target.value)} placeholder="0,00" /></label>
+                  <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ ...inputStyle, width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável)" /></label>
+                </div>
+              ))}
+              <p className="vt-muted" style={{ fontSize: 12, margin: '4px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário e na ficha do paciente.</p>
+            </div>
+          )}
           {/* Instruções / Observações gerais */}
           <div className="pr-block" style={{ marginTop: 12 }}>
             <p className="pr-block-title">Instruções / Observações gerais da solicitação <span className="vt-muted">(opcional)</span></p>

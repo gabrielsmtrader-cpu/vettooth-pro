@@ -97,6 +97,34 @@ function vtExPatchCampo(at, patch, nome, campo, valorCampo) {
   }
   patch({ exames });
 }
+/* ── Rodada 3 (item 1): nome + normalização única de exame ─────────
+   Formato único de at.exames: objeto
+   { nome, valor, status, resultado, data }. Strings legadas viram
+   esse objeto sem perder os demais itens. vtExNome extrai o nome de
+   string ou objeto. vtExNormalizar NÃO sobrescreve valor já gravado
+   (manual, > 0 ou texto cru como '180,00'): só resolve do catálogo
+   (vtExValorPadrao) quando o valor está ausente/vazio ou é 0. */
+function vtExNome(e) {
+  return typeof e === 'string' ? e : ((e && e.nome) || '');
+}
+function vtExNormalizar(exameOuString, dataPadrao) {
+  const data = dataPadrao !== undefined ? dataPadrao : (window.PR ? window.PR.todayBR() : '');
+  const nome = vtExNome(exameOuString);
+  if (!nome) return null;
+  if (typeof exameOuString !== 'object' || !exameOuString) {
+    return { nome, valor: vtExValorPadrao(nome), status: 'solicitado', resultado: '', data };
+  }
+  const e = exameOuString;
+  const temValor = e.valor !== undefined && e.valor !== null && e.valor !== '' && vtExParse(e.valor) !== 0;
+  return {
+    ...e,
+    nome,
+    valor: temValor ? e.valor : vtExValorPadrao(nome),
+    status: e.status || 'solicitado',
+    resultado: e.resultado || '',
+    data: e.data || data,
+  };
+}
 
 /* ── Separador de seção estilo VetFicha ── */
 function SLabel({ color, children, first }) {
@@ -1030,4 +1058,4 @@ function PrAnamnese() { return null; }
 function PrExame()    { return null; }
 function PrSistemas() { return null; }
 
-Object.assign(window, { PrConsulta, PrAnamnese, PrExame, PrSistemas, PrRoteiro });
+Object.assign(window, { PrConsulta, PrAnamnese, PrExame, PrSistemas, PrRoteiro, vtExNormNome, vtExParse, vtExValorPadrao, vtExLinhas, vtExPatchCampo, vtExNome, vtExNormalizar });
