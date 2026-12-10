@@ -352,11 +352,14 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
   const activeId = at.consultModel || 'geral';
   const activeM  = models.find((m) => m.id === activeId) || models[0];
   const activeC  = CONSULT_COLORS[activeId] || 'var(--teal)';
+  /* Seções visíveis do modelo — Rodada A; default tudo ligado = comportamento atual. */
+  const inc = window.vtConsultInclude ? window.vtConsultInclude(activeId) : { roteiro: true, exame: true, sistemas: true };
   const PR_VETS  = window.vtVets();
   const selVet   = PR_VETS.find((v) => at.vet.includes(v.name)) || PR_VETS[0];
 
   const useModel = (m) => {
-    const ct = window.vtConsults ? window.vtConsults().find((c) => c.label === m.label) : null;
+    /* B3: casa por MODELO (c.model === m.id), não por label — nenhum label de tipo do seed é igual ao label do modelo, então por label o preço nunca era aplicado. */
+    const ct = window.vtConsults ? window.vtConsults().find((c) => c.model === m.id) : null;
     const precoConsulta = ct && ct.price ? ct.price : null;
     patch({ type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) });
     setView('form');
@@ -631,6 +634,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           </div>
 
           {/* ─── 3. EXAME FÍSICO GERAL ─── */}
+          {inc.exame !== false && (<>
           <SLabel color={odC}>Exame físico geral</SLabel>
           <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
@@ -676,6 +680,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
               </div>
             </div>
           </div>
+          </>)}
 
           {/* ─── 4. DIAGNÓSTICO & CONDUTA ─── */}
           <SLabel color={odC}>Diagnóstico &amp; conduta</SLabel>
@@ -906,7 +911,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           )}
 
           {/* ─── 4. EXAME CLÍNICO POR ESPECIALIDADE ─── */}
-          {roteiroData.items.length > 0 && (
+          {inc.roteiro !== false && roteiroData.items.length > 0 && (
             <>
               <SLabel color={activeC}>Exame Clínico — {activeM.label}{rAlt ? ` · ${rAlt} alterado(s)` : ''}</SLabel>
               <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
@@ -937,6 +942,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           )}
 
           {/* ─── 5. EXAME FÍSICO GERAL ─── */}
+          {inc.exame !== false && (<>
           <SLabel color={activeC}>Exame Físico Geral</SLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
             <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
@@ -977,6 +983,10 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
               </div>
             </div>
           </div>
+          </>)}
+
+          {/* ─── 5b. AVALIAÇÃO POR SISTEMAS (Rodada A2) ─── */}
+          {inc.sistemas !== false && (<PrSistemas at={at} setSistemas={setSistemas} modelId={activeId} color={activeC} />)}
 
           {/* ─── 6. DIAGNÓSTICO & PROGNÓSTICO ─── */}
           <SLabel color={activeC}>Diagnóstico & Prognóstico</SLabel>
@@ -1056,6 +1066,45 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
 function PrRoteiro() { return null; }
 function PrAnamnese() { return null; }
 function PrExame()    { return null; }
-function PrSistemas() { return null; }
+/* ── Rodada A2: Avaliação por Sistemas ──────────────────────────
+   Lista de sistemas do modelo (vtSistemasForModel; fallback
+   PR.systems). Grava via setSistemas(nome, { s, obs }) do shell
+   (at.sistemas[nome], com autosave). String legada em
+   at.sistemas[nome] é ignorada com segurança (tratada como {}). */
+function PrSistemas({ at, setSistemas, modelId, color } = {}) {
+  const sistemas = (window.vtSistemasForModel ? window.vtSistemasForModel(modelId) : (window.PR ? window.PR.systems : [])) || [];
+  const dados = (at && at.sistemas) || {};
+  const setS = (nome, prop, val) => { if (!setSistemas) return; const cur = (typeof dados[nome] === 'object' && dados[nome]) ? dados[nome] : {}; setSistemas(nome, { ...cur, [prop]: val }); };
+  if (!sistemas.length) return null;
+  return (
+    <>
+      <SLabel color={color}>Avaliação por Sistemas</SLabel>
+      <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
+        {sistemas.map((nome, idx) => {
+          const raw = dados[nome];
+          const cur = (typeof raw === 'object' && raw) ? raw : {};
+          return (
+            <div key={nome} style={{ padding: '11px 18px', borderBottom: idx < sistemas.length - 1 ? '1px solid var(--line)' : 'none' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ flex: 1, minWidth: 150, fontSize: 13.5, color: 'var(--ink)', fontWeight: 500 }}>{nome}</span>
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  {[['normal', 'Normal', '#16a34a', '#dcfce7'], ['alterado', 'Alterado', '#f59e0b', '#fef3c7'], ['na', 'N/A', 'var(--muted)', 'var(--bg)']].map(([s, l, c, bg]) => {
+                    const sel = cur.s === s;
+                    return (
+                      <button key={s} onClick={() => setS(nome, 's', sel ? '' : s)} style={{ padding: '5px 13px', borderRadius: 7, border: `1.5px solid ${sel ? c : 'var(--line)'}`, background: sel ? bg : '#fff', color: sel ? c : 'var(--muted)', fontWeight: sel ? 700 : 400, fontSize: 12.5, cursor: 'pointer', transition: 'all 0.12s' }}>{l}</button>
+                    );
+                  })}
+                </div>
+              </div>
+              {cur.s === 'alterado' && (
+                <input value={cur.obs || ''} onChange={(e) => setS(nome, 'obs', e.target.value)} placeholder="Descreva o achado alterado..." style={{ width: '100%', marginTop: 8, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 8, padding: '7px 11px', background: '#fff', boxSizing: 'border-box' }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 Object.assign(window, { PrConsulta, PrAnamnese, PrExame, PrSistemas, PrRoteiro, vtExNormNome, vtExParse, vtExValorPadrao, vtExLinhas, vtExPatchCampo, vtExNome, vtExNormalizar });

@@ -136,8 +136,10 @@ function prBlank(patient, base) {
 /* Garante que um atendimento legado (seed) tenha todos os campos */
 function prEnsure(at, patient) {
   const odonto = Object.assign({ flags: {}, obs: '', plano: '', charts: [] }, at.odonto || {});
-  // semeia um odontograma p/ atendimentos odontológicos sem registro
-  if (!odonto.charts.length && /odont|profilax|exod/i.test(at.type || '')) {
+  // semeia um odontograma p/ atendimentos cujo MODELO do tipo é 'odonto'
+  // (decisão por vtModelForType/consultModel, não mais por regex no tipo)
+  const _model = at.consultModel || (window.vtModelForType ? window.vtModelForType(at.type) : 'geral');
+  if (!odonto.charts.length && _model === 'odonto') {
     odonto.charts = [{ id: 'OG' + (at.id || ''), date: at.date || window.PR.todayBR(), vet: (at.vet || '').replace('M.V. ', '') || 'Equipe', summary: at.procedure || at.type || 'Odontograma' }];
   }
   return Object.assign(prBlank(patient), at, {

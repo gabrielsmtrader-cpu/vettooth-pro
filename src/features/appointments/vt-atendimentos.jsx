@@ -658,13 +658,17 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     window.vtToast(mesAtualLabel + ' arquivado com sucesso!', 'ok');
   };
   // iniciar: Agendado → Em andamento + abre o PRONTUÁRIO CLÍNICO, não o
-  // odontograma (auditoria §1) — exceto tipo odontológico, que mantém o
-  // caminho existente para o odontograma (arquivos de odonto não mexidos).
+  // odontograma (auditoria §1) — exceto quando o MODELO do tipo é 'odonto',
+  // que mantém o caminho existente para o odontograma (arquivos de odonto
+  // não mexidos). A decisão agora é pelo modelo do tipo
+  // (vtModelForType/consultModel); a regex existe só como fallback dentro
+  // de vtModelForType para tipo sem model.
   const iniciarAt = (a) => {
-    const next = { ...a, status: 'em_andamento' };
+    const model = a.consultModel || (window.vtModelForType ? window.vtModelForType(a.type) : 'geral');
+    const next = { ...a, status: 'em_andamento', ...(a.consultModel ? {} : { consultModel: model }) };
     const nextAt = atend.map((x) => x.id === a.id ? next : x);
     setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
-    if (/odont|profilax|exod/i.test(a.type || '')) {
+    if (model === 'odonto') {
       window.vtToast('Atendimento iniciado. Abrindo odontograma…', 'ok');
       if (openOdonto) openOdonto(a.patientId);
     } else {
