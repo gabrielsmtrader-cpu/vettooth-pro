@@ -661,7 +661,7 @@ function EstoqueModule3() {
     setFornModal(null);
     window.vtToast && window.vtToast(`Fornecedor "${f.name}" salvo.`, 'ok');
   };
-  const delFornecedor = (id) => { if (window.confirm('Excluir fornecedor?')) { saveForn(fornecedores.filter(x => x.id !== id)); } };
+  const delFornecedor = async (id) => { if (await window.vtConfirm('Excluir fornecedor?', { title: 'Excluir fornecedor', confirmLabel: 'Excluir' })) { saveForn(fornecedores.filter(x => x.id !== id)); } };
 
   /* TABS */
   const TABS = [

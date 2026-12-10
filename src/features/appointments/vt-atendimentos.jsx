@@ -386,9 +386,9 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     if (store) store.setData({ atendimentos: nextAt, agendaAppts: nextAgenda });
     return rec;
   };
-  const removeAgendaAppt = (agId) => {
+  const removeAgendaAppt = async (agId) => {
     if (!window.vtIsAdmin || !window.vtIsAdmin()) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
-    if (!window.confirm('Excluir este agendamento? Esta ação não pode ser desfeita.')) return;
+    if (!(await window.vtConfirm('Excluir este agendamento? Esta ação não pode ser desfeita.', { title: 'Excluir agendamento', confirmLabel: 'Excluir' }))) return;
     persistAgenda(agenda.filter((x) => x.id !== agId));
     window.vtToast('Agendamento excluído.', 'ok');
   };
@@ -454,9 +454,9 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     if (clearFocus) clearFocus();
   }, [focus]);
 
-  const removeAt = (id) => {
+  const removeAt = async (id) => {
     if (!window.vtIsAdmin || !window.vtIsAdmin()) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
-    if (!window.confirm('Excluir este atendimento? Esta ação não pode ser desfeita.')) return;
+    if (!(await window.vtConfirm('Excluir este atendimento? Esta ação não pode ser desfeita.', { title: 'Excluir atendimento', confirmLabel: 'Excluir' }))) return;
     const nextAt = atend.filter((a) => a.id !== id);
     setAtend(nextAt);
     if (store) store.setData({ atendimentos: nextAt });
@@ -726,8 +726,8 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     setFinalizar(null);
     window.vtToast(val ? `Atendimento concluído. Receita ${paid ? 'paga' : 'pendente'} lançada no Financeiro.` : 'Atendimento concluído.', 'ok');
   };
-  const cancelarAt = (a) => {
-    if (!window.confirm('Cancelar este atendimento?')) return;
+  const cancelarAt = async (a) => {
+    if (!(await window.vtConfirm('Cancelar este atendimento?', { title: 'Cancelar atendimento', confirmLabel: 'Confirmar cancelamento' }))) return;
     const nextAt = atend.map((x) => x.id === a.id ? { ...x, status: 'arquivado' } : x);
     setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
     window.vtToast('Atendimento cancelado.', 'ok');

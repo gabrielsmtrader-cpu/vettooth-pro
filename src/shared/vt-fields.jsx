@@ -220,3 +220,53 @@ Object.assign(window, {
     setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); }, isErr ? 3800 : 2600);
   };
 })();
+
+/* ---------------- confirmação global (modal do app) ---------------- */
+(function () {
+  let aberto = false;
+  window.vtConfirm = function (message, opts) {
+    opts = opts || {};
+    if (aberto) return Promise.resolve(false);
+    aberto = true;
+    return new Promise((resolve) => {
+      const bg = document.createElement('div');
+      bg.className = 'fin-modal-bg';
+      const box = document.createElement('div');
+      box.className = 'fin-modal';
+      box.style.width = '440px';
+      const x = document.createElement('button');
+      x.className = 'fin-modal-x';
+      x.textContent = '×';
+      const h = document.createElement('h3');
+      h.textContent = opts.title || 'Confirmação';
+      const p = document.createElement('p');
+      p.textContent = message;
+      const actions = document.createElement('div');
+      actions.className = 'fin-modal-actions';
+      actions.style.marginTop = '12px';
+      const btnCancel = document.createElement('button');
+      btnCancel.className = 'vt-btn-ghost';
+      btnCancel.textContent = opts.cancelLabel || 'Cancelar';
+      const btnOk = document.createElement('button');
+      btnOk.className = 'vt-btn-primary';
+      btnOk.style.background = 'var(--red)';
+      btnOk.textContent = opts.confirmLabel || 'Confirmar';
+      actions.appendChild(btnCancel);
+      actions.appendChild(btnOk);
+      box.appendChild(x);
+      box.appendChild(h);
+      box.appendChild(p);
+      box.appendChild(actions);
+      bg.appendChild(box);
+      const done = (v) => { document.removeEventListener('keydown', onKey, true); bg.remove(); aberto = false; resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      bg.addEventListener('click', () => done(false));
+      box.addEventListener('click', (e) => e.stopPropagation());
+      x.addEventListener('click', () => done(false));
+      btnCancel.addEventListener('click', () => done(false));
+      btnOk.addEventListener('click', () => done(true));
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(bg);
+    });
+  };
+})();

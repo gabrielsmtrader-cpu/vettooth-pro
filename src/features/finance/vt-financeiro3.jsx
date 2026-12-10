@@ -59,12 +59,12 @@ function AssinaturasTab() {
     persist(next);
     window.vtToast('Assinatura renovada — receita lançada no Financeiro.', 'ok');
   };
-  const cancelar = (a) => {
-    if (!window.confirm('Cancelar a assinatura "' + a.plano + '" de ' + a.patient + '?')) return;
+  const cancelar = async (a) => {
+    if (!(await window.vtConfirm('Cancelar a assinatura "' + a.plano + '" de ' + a.patient + '?', { title: 'Cancelar assinatura', confirmLabel: 'Cancelar assinatura' }))) return;
     persist(list.map((x) => x.id === a.id ? { ...x, status: 'Cancelada' } : x));
     window.vtToast('Assinatura cancelada.', 'ok');
   };
-  const del = (a) => { if (!window.confirm('Excluir definitivamente esta assinatura?')) return; persist(list.filter((x) => x.id !== a.id)); };
+  const del = async (a) => { if (!(await window.vtConfirm('Excluir definitivamente esta assinatura?', { title: 'Excluir assinatura', confirmLabel: 'Excluir' }))) return; persist(list.filter((x) => x.id !== a.id)); };
   const saveAss = (a) => {
     const exists = a.id && list.some((x) => x.id === a.id);
     persist(exists ? list.map((x) => x.id === a.id ? a : x) : [{ ...a, id: 'AS' + Date.now().toString(36) }, ...list]);

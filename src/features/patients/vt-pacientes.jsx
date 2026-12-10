@@ -476,9 +476,9 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
     if (onAfterTransfer) onAfterTransfer(updated, next);
     else if (onBack) onBack();
   };
-  const doDelete = () => {
+  const doDelete = async () => {
     if (!isAdmin) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
-    if (!window.confirm(`Excluir o paciente ${p.name}? Esta ação não pode ser desfeita.`)) return;
+    if (!(await window.vtConfirm(`Excluir o paciente ${p.name}? Esta ação não pode ser desfeita.`, { title: 'Excluir paciente', confirmLabel: 'Excluir' }))) return;
     const d = window.VtStore && window.VtStore.getData();
     const list = (d && d.patients) || [];
     if (window.VtStore) window.VtStore.setData({ patients: list.filter((x) => x.id !== p.id) });

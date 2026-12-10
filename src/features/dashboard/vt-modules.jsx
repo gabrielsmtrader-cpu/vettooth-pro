@@ -3009,7 +3009,7 @@ function ServiceCatalogTab() {
     window.vtToast('Serviço salvo.', 'ok');
   };
 
-  const del = (id) => { if (!confirm('Excluir este serviço?')) return; window.vtDeleteServiceItem(id); reload(); };
+  const del = async (id) => { if (!(await window.vtConfirm('Excluir este serviço?', { title: 'Excluir serviço', confirmLabel: 'Excluir' }))) return; window.vtDeleteServiceItem(id); reload(); };
 
   const preco = form ? (parseFloat(String(form.preco).replace(',', '.')) || 0) : 0;
   const custo = form ? (parseFloat(String(form.custo).replace(',', '.')) || calcCusto(form.insumos || [])) : 0;
@@ -3239,10 +3239,10 @@ function ContaTab() {
   const onFile = (e) => {
     const file = e.target.files[0]; if (!file) return;
     const r = new FileReader();
-    r.onload = () => {
+    r.onload = async () => {
       try {
         const payload = JSON.parse(r.result);
-        if (!window.confirm('Restaurar este backup vai SUBSTITUIR os dados atuais. Continuar?')) return;
+        if (!(await window.vtConfirm('Restaurar este backup vai SUBSTITUIR os dados atuais. Continuar?', { title: 'Restaurar backup', confirmLabel: 'Restaurar' }))) return;
         const res = window.VtStore.importData(payload, 'replace');
         if (res.ok) { window.vtToast('Backup restaurado. Recarregando...', 'ok'); setTimeout(() => location.reload(), 900); }
         else window.vtToast(res.error, 'err');
@@ -4475,8 +4475,8 @@ function ModelosTab() {
     window.vtToast(`Modelo "${name}" criado.`, 'ok');
     open(name);
   };
-  const remove = (name) => {
-    if (!window.confirm(`Excluir o modelo "${name}"? Os documentos já gerados a partir dele não são apagados.`)) return;
+  const remove = async (name) => {
+    if (!(await window.vtConfirm(`Excluir o modelo "${name}"? Os documentos já gerados a partir dele não são apagados.`, { title: 'Excluir modelo', confirmLabel: 'Excluir' }))) return;
     const next = { ...docs }; delete next[name];
     setDocs(next);
     if (window.VtStore) window.VtStore.setData({ docTemplates: next });
@@ -4654,15 +4654,15 @@ function EspecialidadesTab() {
     refresh(); cancel();
   };
 
-  const doReset = (id) => {
-    if (!window.confirm('Restaurar os valores padrão desta especialidade?')) return;
+  const doReset = async (id) => {
+    if (!(await window.vtConfirm('Restaurar os valores padrão desta especialidade?', { title: 'Restaurar especialidade', confirmLabel: 'Restaurar' }))) return;
     window.vtResetConsultModel(id);
     window.vtToast('Especialidade restaurada.', 'ok');
     refresh(); cancel();
   };
 
-  const doDelete = (id) => {
-    if (!window.confirm('Excluir esta especialidade personalizada?')) return;
+  const doDelete = async (id) => {
+    if (!(await window.vtConfirm('Excluir esta especialidade personalizada?', { title: 'Excluir especialidade', confirmLabel: 'Excluir' }))) return;
     window.vtDeleteConsultModel(id);
     window.vtToast('Especialidade excluída.', 'ok');
     refresh(); cancel();
@@ -4768,12 +4768,12 @@ function OdontogramaTab() {
     saveConds(newMode ? [...conds, row] : conds.map((c, i) => (i === editIdx ? row : c)));
     cancelEdit();
   };
-  const deleteRow = (idx) => {
+  const deleteRow = async (idx) => {
     if (OD_DEFAULT_IDS.includes(conds[idx].id)) { window.vtToast('Condições padrão não podem ser removidas.', 'err'); return; }
-    if (!window.confirm('Remover esta condição?')) return;
+    if (!(await window.vtConfirm('Remover esta condição?', { title: 'Remover condição', confirmLabel: 'Remover' }))) return;
     saveConds(conds.filter((_, i) => i !== idx)); cancelEdit();
   };
-  const resetConds = () => { if (!window.confirm('Restaurar condições padrão? Personalizações serão perdidas.')) return; const def = getDefConds(); setConds(def); saveCfg({ conds: def }); };
+  const resetConds = async () => { if (!(await window.vtConfirm('Restaurar condições padrão? Personalizações serão perdidas.', { title: 'Restaurar condições', confirmLabel: 'Restaurar' }))) return; const def = getDefConds(); setConds(def); saveCfg({ conds: def }); };
 
   const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 };
   const sec = { marginBottom: 28 };
@@ -4910,8 +4910,8 @@ function OdontogramaTab() {
           saveDx({ ...dxCfg, [activeSp]: spData });
           cancelEdit();
         };
-        const removeItem = (cat, idx) => {
-          if (!window.confirm('Remover este achado?')) return;
+        const removeItem = async (cat, idx) => {
+          if (!(await window.vtConfirm('Remover este achado?', { title: 'Remover achado', confirmLabel: 'Remover' }))) return;
           const spData = { ...dxCfg[activeSp] };
           spData[cat] = spData[cat].filter((_,i)=>i!==idx);
           saveDx({ ...dxCfg, [activeSp]: spData });
@@ -5229,7 +5229,7 @@ function EstoqueConfigTab() {
     if (fornForm.idx != null) list[fornForm.idx] = f; else list.push(f);
     save({ fornecedores: list }); setFornForm(null);
   };
-  const deleteForn = (idx) => { if (!window.confirm('Remover fornecedor?')) return; save({ fornecedores: (cfg.fornecedores || []).filter((_, i) => i !== idx) }); setFornForm(null); };
+  const deleteForn = async (idx) => { if (!(await window.vtConfirm('Remover fornecedor?', { title: 'Remover fornecedor', confirmLabel: 'Remover' }))) return; save({ fornecedores: (cfg.fornecedores || []).filter((_, i) => i !== idx) }); setFornForm(null); };
 
   return (
     <div>
