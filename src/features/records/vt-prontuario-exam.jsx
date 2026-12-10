@@ -359,7 +359,23 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
 
   const useModel = (m) => {
     /* B3: casa por MODELO (c.model === m.id), não por label — nenhum label de tipo do seed é igual ao label do modelo, então por label o preço nunca era aplicado. */
-    const ct = window.vtConsults ? window.vtConsults().find((c) => c.model === m.id) : null;
+    const tipos = window.vtConsults ? window.vtConsults() : [];
+    let ct = tipos.find((c) => c.model === m.id) || null;
+    /* Rodada Clínica Geral (2026-12-10): se a lista de tipos do usuário
+       não tem NENHUM tipo apontando para o modelo escolhido (caso real
+       de produção: a lista tinha um único tipo, "Consulta Odontológica"
+       — trocar para Clínica Geral não achava tipo, o toast saía sem
+       valor, at.value não era gravado e a linha da consulta congelava
+       no preço anterior), o preço vem do tipo padrão de fábrica daquele
+       modelo — a mesma fonte do "Restaurar padrão" de Tipos de consulta
+       (VT_CONSULT_DEFAULTS || VtData.consultTypes), normalizada como o
+       vtConsults faz. Tipo do usuário, quando existe, sempre vence: o
+       fallback só age na ausência total de tipo para o modelo. */
+    if (!ct) {
+      const defs = (window.VT_CONSULT_DEFAULTS || (window.VtData && window.VtData.consultTypes) || [])
+        .map((t) => ({ ...t, price: window.vtConsultPrice ? window.vtConsultPrice(t.price) : (Number(t.price) || 0), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
+      ct = defs.find((c) => c.model === m.id) || null;
+    }
     const precoConsulta = ct && ct.price ? ct.price : null;
     const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) };
     /* AB2 (B3): se a aba Finalizar já persistiu itens editados
