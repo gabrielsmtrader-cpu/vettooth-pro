@@ -154,7 +154,12 @@ function PrAtestados({ at, patch, patient }) {
           ))}
         </div>
       )}
-      {editor && <DocEditor tipo={editor.tipo} patient={patient} at={at} initialBody={editor.body} onClose={() => setEditor(null)} onSave={saveDoc} />}
+      {/* Rodada P0 (item 3): savedDoc marca a REABERTURA de um documento
+          já emitido (editor.id presente) — o DocEditor abre com o texto
+          salvo da emissão e não regerando do modelo (vale p/ os
+          receituários/pedidos/orçamentos que agora também emitem aqui).
+          Na geração nova (gerar), nada muda. */}
+      {editor && <DocEditor tipo={editor.tipo} patient={patient} at={at} initialBody={editor.body} onClose={() => setEditor(null)} onSave={saveDoc} savedDoc={!!editor.id} />}
     </div>
   );
 }

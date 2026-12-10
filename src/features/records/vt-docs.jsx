@@ -57,6 +57,7 @@ window.vtDocTemplateFor = function (tipo) {
     let hit = null;
     if (/receitu/.test(nt)) hit = byRe(/receitu/);
     else if (/exame|solicita/.test(nt)) hit = byRe(/exame/);
+    else if (/orcament/.test(nt)) hit = byRe(/orcament/);
     else if (/laudo/.test(nt)) hit = byRe(/laudo/);
     else if (/pos[-\s]?operat|posoperatorio/.test(nt)) hit = byRe(/pos[-\s]?operat|posoperatorio/);
     else if (/termo/.test(nt)) hit = keys.find((k) => { const nk = vtDocNorm(k); return nk.indexOf('termo') >= 0 && (nt.indexOf(nk.replace(/^termo de |^termo /, '')) >= 0 || nk.indexOf(nt.replace(/^termo de |^termo /, '')) >= 0); }) || byRe(/termo/);
@@ -98,6 +99,40 @@ window.vtDocExamesText = function (at) {
     return parts.join(' · ');
   }).join('\n');
 };
+/* Itens do orçamento do atendimento em texto puro (p/ {{itens_orcamento}}
+   e p/ a seção anexada ao documento quando o modelo editado não tem a
+   variável). SOMENTE o que o cliente pode ver: descrição, quantidade,
+   valor unitário, subtotal por item e os totais da aba Orçamento
+   (subtotal, taxas, desconto, total — mesma fórmula de PrOrcamento).
+   Custo/lucro/margem da planilha interna NUNCA entram aqui. */
+window.vtDocOrcamentoText = function (at) {
+  const orc = (at && at.orcamento) || null;
+  const itens = (orc && orc.items) || [];
+  if (!itens.length) return '';
+  const money = (v) => (window.vtMoney ? window.vtMoney(Number(v) || 0) : ('R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',')));
+  const linhas = itens.map((r, i) => {
+    const qtd = Number(r.qtd) || 1;
+    const vu = Number(r.valor) || 0;
+    return `${i + 1}. ${r.nome || r.tipo || 'Item'} — ${qtd} x ${money(vu)} = ${money(vu * qtd)}`;
+  });
+  const subtotal = itens.reduce((s, r) => s + (Number(r.valor) || 0) * (Number(r.qtd) || 1), 0);
+  const taxa = Number(orc.taxa) || 0;
+  const desconto = Number(orc.desconto) || 0;
+  const total = Math.max(0, subtotal + taxa - desconto);
+  linhas.push('');
+  linhas.push(`Subtotal: ${money(subtotal)}`);
+  if (taxa > 0) linhas.push(`Taxas: ${money(taxa)}`);
+  if (desconto > 0) linhas.push(`Desconto: ${money(desconto)}`);
+  linhas.push(`Total: ${money(total)}`);
+  return linhas.join('\n');
+};
+/* Total numérico do orçamento (mesma fórmula da aba) p/ {{total_orcamento}}. */
+window.vtDocOrcamentoTotal = function (at) {
+  const orc = (at && at.orcamento) || null;
+  const itens = (orc && orc.items) || [];
+  const subtotal = itens.reduce((s, r) => s + (Number(r.valor) || 0) * (Number(r.qtd) || 1), 0);
+  return Math.max(0, subtotal + (Number(orc && orc.taxa) || 0) - (Number(orc && orc.desconto) || 0));
+};
 function vtApplyDocVars(text, ctx) {
   const vetName = (ctx.vet && ctx.vet.name) ? ('M.V. ' + ctx.vet.name) : '';
   const at = ctx.at || null;
@@ -113,7 +148,9 @@ function vtApplyDocVars(text, ctx) {
     .replace(/\{\{\s*diagnostico\s*\}\}/gi, diag)
     .replace(/\{\{\s*achados\s*\}\}/gi, diag)
     .replace(/\{\{\s*suspeita\s*\}\}/gi, suspeita)
-    .replace(/\{\{\s*orientacoes\s*\}\}/gi, (at && (at.rxObs || at.prescricaoInstrucoes)) || '');
+    .replace(/\{\{\s*orientacoes\s*\}\}/gi, (at && (at.rxObs || at.prescricaoInstrucoes)) || '')
+    .replace(/\{\{\s*itens_orcamento\s*\}\}/gi, window.vtDocOrcamentoText(at))
+    .replace(/\{\{\s*total_orcamento\s*\}\}/gi, (window.vtMoney ? window.vtMoney(window.vtDocOrcamentoTotal(at)) : ('R$ ' + window.vtDocOrcamentoTotal(at).toFixed(2).replace('.', ','))));
 }
 
 window.DOC_TEMPLATES = {
@@ -183,6 +220,15 @@ function docBody(tipo, ctx) {
       if (susp && !/\{\{\s*(suspeita|diagnostico)\s*\}\}/i.test(found.texto)) out += '\n\nHipótese diagnóstica / suspeita clínica: ' + susp;
       if (exs) out += '\n\nExames solicitados:\n' + exs;
     }
+    // Rodada P0 (item 1): orçamento com modelo editado — os itens entram
+    // pela variável {{itens_orcamento}} (vtApplyDocVars); sem a variável
+    // no modelo, a lista é anexada ao fim, como nas demais famílias.
+    // (Regex com [cç]: o tipo chega cru como "Orçamento", com cedilha —
+    // diferente de vtDocTemplateFor, que compara o texto normalizado.)
+    if (/or[cç]ament/i.test(tipo || '') && !/\{\{\s*itens_orcamento\s*\}\}/i.test(found.texto)) {
+      const itensOrc = window.vtDocOrcamentoText(at);
+      if (itensOrc) out += '\n\nItens do orçamento:\n' + itensOrc;
+    }
     return out;
   }
   // 2) template fixo do código (só quando não há modelo editado)
@@ -203,6 +249,13 @@ function docBody(tipo, ctx) {
     const exs = window.vtDocExamesText(at0);
     const susp = at0 && (at0.exameSuspeita || (at0.diag && at0.diag.principal));
     return `${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`;
+  }
+  // Rodada P0 (item 1): orçamento sem modelo editado — o corpo nasce da
+  // planilha do atendimento (at.orcamento), só com itens e valores
+  // visíveis ao cliente (sem custo/lucro internos).
+  if (/or[cç]ament/i.test(tipo || '')) {
+    const itens = window.vtDocOrcamentoText(at0);
+    return `${(tipo || 'ORÇAMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nItens do orçamento:\n${itens || '(nenhum item no orçamento)'}\n\nValidade: 15 dias a contar desta data.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: ${ctx.date}`;
   }
   return `${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`;
 }
@@ -431,7 +484,7 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
 }
 
 /* ---- Editor / preview de documento ---- */
-function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
+function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }) {
   const ctx = docCtx(patient, at);
   const isRx    = /receitu/i.test(tipo || '');
   const isExame = /solicita|exame/i.test(tipo || '');
@@ -445,7 +498,11 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   // anexados se o modelo não tiver {{medicamentos}}), NÃO o
   // initialBody fixo de rxToText vindo do chamador. Demais tipos e o
   // receituário sem modelo mantêm initialBody ?? docBody.
-  const useModelBody = isRx && !!modelFound;
+  // Rodada P0 (item 3): EXCEÇÃO — ao REABRIR um documento já emitido
+  // (savedDoc, vindo de at.documentos[] pela lista Documentos
+  // emitidos), o body inicial é o texto SALVO da emissão, nunca
+  // regerado do modelo/dados: é ele que reimprime como foi emitido.
+  const useModelBody = isRx && !!modelFound && !savedDoc;
   const [body, setBody] = dUse(useModelBody ? docBody(tipo, ctx) : (initialBody != null ? initialBody : docBody(tipo, ctx)));
   const [edited, setEdited] = dUse(false);
   const showText = !!modelFound || !!edited || initialBody != null;
@@ -507,4 +564,4 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave }) {
   );
 }
 
-Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars, vtDocTemplateFor: window.vtDocTemplateFor, vtDocMedsText: window.vtDocMedsText, vtDocExamesText: window.vtDocExamesText });
+Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars, vtDocTemplateFor: window.vtDocTemplateFor, vtDocMedsText: window.vtDocMedsText, vtDocExamesText: window.vtDocExamesText, vtDocOrcamentoText: window.vtDocOrcamentoText, vtDocOrcamentoTotal: window.vtDocOrcamentoTotal });

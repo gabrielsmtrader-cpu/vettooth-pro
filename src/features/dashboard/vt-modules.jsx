@@ -4444,6 +4444,7 @@ function ModelosTab() {
   const DEFAULTS = {
     'Receituário padrão': 'RECEITUÁRIO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\nPrescrição:\n1. \n\n_______________________\nM.V. {{veterinario}} — CRMV',
     'Pedido de exame': 'PEDIDO DE EXAME\n\nPaciente: {{paciente}}\nExames solicitados:\n- Hemograma\n- Bioquímica\n\n_______________________\nM.V. {{veterinario}}',
+    'Orçamento': 'ORÇAMENTO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\nItens do orçamento:\n{{itens_orcamento}}\n\nValidade: 15 dias a contar da data de emissão.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: {{data}}\n\n_______________________\nM.V. {{veterinario}}',
     'Laudo odontológico': 'LAUDO ODONTOLÓGICO\n\nPaciente: {{paciente}}\nAchados: {{achados}}\nConduta: \n\n_______________________\nM.V. {{veterinario}}',
     'Termo de consentimento': 'TERMO DE CONSENTIMENTO\n\nEu, {{tutor}}, autorizo o procedimento em {{paciente}}.\n\nData: ___/___/______\nAssinatura: _______________________',
     'Pós-operatório': 'ORIENTAÇÕES PÓS-OPERATÓRIAS\n\nPaciente: {{paciente}}\n1. Repouso por X dias\n2. Medicação conforme receita\n3. Retorno em: ___',
@@ -4484,7 +4485,7 @@ function ModelosTab() {
   return (
     <div className="vt-card vt-sec">
       <h3 className="vt-sec-title">Modelos de documentos</h3>
-      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema).</p>
+      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema). No modelo de Orçamento, {'{{itens_orcamento}}'} lista os itens com valores (sem custos internos) e {'{{total_orcamento}}'} traz o total.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
         <input className="vtf-input" style={{ flex: 1 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome do novo modelo (ex.: Atestado de viagem)" />
         <button className="vt-btn-primary" onClick={create}><VtIcon name="plus" size={15} /> Novo modelo</button>

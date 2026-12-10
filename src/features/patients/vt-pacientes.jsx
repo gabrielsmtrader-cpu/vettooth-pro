@@ -753,7 +753,8 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                   <div className="pf-anexos">
                     {anexos.slice(0, 4).map((a, i) => (
                       <div key={i} className="pf-anexo">
-                        {a.preview ? <img src={a.preview} alt="" /> : <div className="pf-anexo-ph">{(a.kind || 'FILE').toUpperCase().slice(0, 3)}</div>}
+                        {/* Rodada P0 (item 2): preview agora existe também p/ PDF/doc — só imagem vira <img>; os demais mostram o selo do tipo. */}
+                        {a.kind === 'img' && a.preview ? <img src={a.preview} alt="" /> : <div className="pf-anexo-ph">{(a.kind || 'FILE').toUpperCase().slice(0, 3)}</div>}
                         <span>{a.nome}</span>
                       </div>
                     ))}
@@ -775,7 +776,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             <div className="vt-card vt-sec">
               {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3><AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id)} /></div>}
               {tab === 'exames' && <div><h3 className="vt-sec-title">Exames</h3>{history.flatMap((h) => (h.exames || []).map((e, i) => { const nome = typeof e === 'string' ? e : ((e && e.nome) || 'Exame'); const data = (typeof e === 'object' && e && e.data) || h.date || ''; const status = typeof e === 'object' && e ? (e.status || '') : ''; const resultado = typeof e === 'object' && e ? (e.resultado || '') : ''; return <div key={h.id + i} className="vt-clin-row"><span>{nome}{status ? <span className="vt-muted"> · {status}</span> : null}{resultado ? <span className="vt-muted"> · Resultado: {resultado}</span> : null}</span><span className="vt-muted">{data}</span></div>; }))}{history.every((h) => !(h.exames || []).length) && <p className="pf-empty">Nenhum exame solicitado.</p>}</div>}
-              {tab === 'fotos' && <div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{history.flatMap((h) => (h.anexos || []).filter((a) => a.preview)).map((a, i) => <div key={i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{history.every((h) => !(h.anexos || []).some((a) => a.preview)) && <p className="pf-empty">Nenhuma foto.</p>}</div>}
+              {tab === 'fotos' && <div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{history.flatMap((h) => (h.anexos || []).filter((a) => a.preview && a.kind === 'img')).map((a, i) => <div key={i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{history.every((h) => !(h.anexos || []).some((a) => a.preview && a.kind === 'img')) && <p className="pf-empty">Nenhuma foto.</p>}</div>}
               {tab === 'arquivos' && <div><h3 className="vt-sec-title">Arquivos</h3>{history.flatMap((h) => (h.anexos || [])).map((a, i) => <div key={i} className="vt-clin-row"><span>{a.nome}</span><span className="vt-muted">{a.size || ''}</span></div>)}{history.every((h) => !(h.anexos || []).length) && <p className="pf-empty">Nenhum arquivo.</p>}</div>}
               {tab === 'notas' && (
                 <div>

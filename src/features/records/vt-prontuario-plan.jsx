@@ -204,6 +204,15 @@ function PrExames({ at, patch, patient }) {
   const presets = window.vtExamPresets();
   const applyPreset = (p) => { const novos = (p.itens || []).filter((n) => !selNomes.includes(n)).map((n) => exNormalizar(n)); patch({ exames: [...selObjs, ...novos] }); window.vtToast(`Perfil "${p.nome}" adicionado.`, 'ok'); };
   const [editor, setEditor] = lUse(false);
+  /* Rodada P0 (item 3): o "Salvar" do editor agora emite de verdade —
+     o texto final vai para at.documentos[] no mesmo formato dos
+     atestados/termos ({id, tipo, date, body}) e aparece em Atestados e
+     Termos › Documentos emitidos, de onde reabre e reimprime como foi
+     emitido. Antes o onSave só fechava o modal e a edição se perdia. */
+  const saveDocEmitido = (body) => {
+    patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: 'Solicitação de exames', date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
+    setEditor(false);
+  };
 
   const examText = () => {
     const idade = patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
@@ -321,7 +330,7 @@ function PrExames({ at, patch, patient }) {
           {(() => { const c = window.vtClinic ? window.vtClinic() : {}; const vet = window.vtVetSignature ? window.vtVetSignature(at.vet) : {}; const DP = window.DocPage; return DP ? <DP tipo="Solicitação de exames" patient={patient} at={at} body="" accent={c.docColor||'#14a8a0'} layout={c.docLayout||'classico'} c={c} vet={vet} signed={false} onToggleSigned={null} /> : null; })()}
         </div>
       </div>
-      {editor && <DocEditor tipo="Solicitação de exames" patient={patient} at={at} initialBody={examText()} onClose={() => setEditor(false)} onSave={() => setEditor(false)} />}
+      {editor && <DocEditor tipo="Solicitação de exames" patient={patient} at={at} initialBody={examText()} onClose={() => setEditor(false)} onSave={saveDocEmitido} />}
     </div>
   );
 }
@@ -338,6 +347,13 @@ function PrPrescricoes({ at, patch, patient }) {
   const upd = (i, patchRow) => setRows(rows.map((r, j) => j === i ? { ...r, ...patchRow } : r));
   const del = (i) => setRows(rows.filter((_, j) => j !== i));
   const tipoInfo = window.PR_RX_TYPES.find((t) => t.id === tipo) || window.PR_RX_TYPES[0];
+  /* Rodada P0 (item 3): idem PrExames — salvar a emissão do receituário
+     em at.documentos[] (formato dos termos), em vez de descartar o
+     texto editado ao fechar o modal. */
+  const saveDocEmitido = (body) => {
+    patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: `Receituário ${tipoInfo.label}`, date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
+    setEditor(false);
+  };
   const presets = window.vtRxPresets();
   const applyPreset = (p) => { patch({ prescricaoTipo: p.tipo, prescricoes: [...rows, ...p.itens.map((it) => ({ ...it, pos: {} }))] }); window.vtToast(`Modelo "${p.nome}" aplicado.`, 'ok'); };
 
@@ -440,7 +456,7 @@ function PrPrescricoes({ at, patch, patient }) {
       </div>
 
       <RxMedDatalist />
-      {editor && <DocEditor tipo={`Receituário ${tipoInfo.label}`} patient={patient} at={at} initialBody={window.rxToText(at, patient)} onClose={() => setEditor(false)} onSave={() => setEditor(false)} />}
+      {editor && <DocEditor tipo={`Receituário ${tipoInfo.label}`} patient={patient} at={at} initialBody={window.rxToText(at, patient)} onClose={() => setEditor(false)} onSave={saveDocEmitido} />}
     </div>
   );
 }
@@ -677,6 +693,36 @@ function PrOrcamento({ at, patch, patient }) {
     window.VtStore.setData({ orcamentos: list });
     setOrc({ savedId: oid });
   };
+  /* Rodada P0 (item 1): o orçamento virou documento de verdade.
+     "Gerar PDF" abre o DocEditor do documento Orçamento (modelo
+     editável em Configurações › Modelos, DocPage imprimível, sem
+     precisar finalizar o atendimento) e o "Salvar" dele emite o
+     documento em at.documentos[] (item 3, formato dos termos). */
+  const [docEditor, setDocEditor] = lUse(false);
+  const openDocEditor = () => {
+    if (!items.length) { window.vtToast('Adicione itens ao orçamento.', 'err'); return; }
+    setDocEditor(true);
+  };
+  const saveOrcDoc = (body) => {
+    patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: 'Orçamento', date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
+    setDocEditor(false);
+  };
+  /* "Enviar por WhatsApp" REAL, no padrão dos envios manuais do app
+     (vtWaLink + window.open, como no modal de WhatsApp do prontuário):
+     abre o wa.me com o resumo do orçamento (itens e total, sem custos
+     internos) para o usuário enviar do próprio WhatsApp. Sem telefone
+     do tutor, avisa de verdade — nada é fingido. */
+  const sendWa = () => {
+    if (!items.length) { window.vtToast('Adicione itens ao orçamento.', 'err'); return; }
+    const phone = (patient && (patient.whats || patient.phone)) || '';
+    if (!phone) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+    const money = window.PR.money;
+    const linhas = items.map((r, i) => `${i + 1}. ${r.nome || r.tipo || 'Item'} — ${(Number(r.qtd) || 1)} x ${money(Number(r.valor) || 0)} = ${money((Number(r.valor) || 0) * (Number(r.qtd) || 1))}`);
+    const msg = `Olá ${patient.owner || ''}! Segue o orçamento do atendimento de ${patient.name}:\n\n${linhas.join('\n')}\n\nTotal: ${money(total)}\n\nQualquer dúvida estou à disposição. 🐾`;
+    const link = window.vtWaLink ? window.vtWaLink(phone, msg) : ('https://wa.me/?text=' + encodeURIComponent(msg));
+    if (!link) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+    window.open(link, '_blank', 'noopener');
+  };
   return (
     <div>
       <div className="pr-sec-head">
@@ -720,60 +766,101 @@ function PrOrcamento({ at, patch, patient }) {
             <button className="vt-btn-primary" onClick={() => { persistOrc(); window.vtToast('Orçamento salvo em Finanças › Orçamentos.', 'ok'); }}><VtIcon name="plus" size={15} /> Salvar orçamento</button>
             <button className={o.aprovado ? 'vt-btn-ghost' : 'vt-btn-primary'} style={{ background: o.aprovado ? '' : 'var(--green)' }} onClick={() => { const na = !o.aprovado; setOrc({ aprovado: na }); persistOrc(na ? 'aprovado' : 'pendente'); window.vtToast(na ? 'Orçamento aprovado.' : 'Aprovação removida.', 'ok'); }}>{o.aprovado ? 'Cancelar aprovação' : '✓ Aprovar'}</button>
             <button className="vt-btn-ghost" onClick={() => window.vtToast('Convertido em procedimento.', 'ok')}><VtIcon name="tooth" size={15} /> Converter em procedimento</button>
-            <button className="vt-btn-ghost" onClick={() => window.vtToast('Orçamento enviado por WhatsApp.', 'ok')}>💬 Enviar por WhatsApp</button>
-            <button className="vt-btn-ghost" onClick={() => window.vtToast('PDF do orçamento gerado.', 'ok')}><VtIcon name="receipt" size={15} /> Gerar PDF</button>
+            <button className="vt-btn-ghost" onClick={sendWa}>💬 Enviar por WhatsApp</button>
+            <button className="vt-btn-ghost" onClick={openDocEditor}><VtIcon name="receipt" size={15} /> Gerar PDF</button>
           </div>
         </div>
       </div>
+      {docEditor && <DocEditor tipo="Orçamento" patient={patient} at={at} onClose={() => setDocEditor(false)} onSave={saveOrcDoc} />}
     </div>
   );
 }
 
 /* ---------- Anexos ---------- */
 const FILE_KINDS = { pdf: ['#e0533c', 'PDF'], img: ['#14a8a0', 'IMG'], doc: ['#2f6fed', 'DOC'], other: ['#67788c', 'FILE'] };
+/* Rodada P0 (item 2): o anexo agora guarda o CONTEÚDO do arquivo (data
+   URL em `preview`, o mesmo padrão que as imagens já usavam) — antes,
+   arquivos não-imagem salvavam só nome/tamanho e o conteúdo era
+   DESCARTADO, apesar de a tela prometer vínculo permanente. Como tudo
+   vive num JSON único sincronizado (localStorage + Supabase) e o
+   base64 infla o arquivo em ~33%, há um teto honesto por arquivo:
+   4 MB (≈5,5 MB gravados). Acima disso o arquivo é recusado com
+   aviso, em vez de entrar e estourar a sincronização em silêncio.
+   A solução estrutural (Supabase Storage) fica registrada no resumo
+   da rodada P0 — não há bucket/políticas verificáveis no código. */
+const ANEXO_MAX_BYTES = 4 * 1024 * 1024;
 function PrAnexos({ at, patch }) {
   const [drag, setDrag] = lUse(false);
   const inp = lRef(null);
-  const files = at.anexos;
+  const files = at.anexos || [];
   const kindOf = (name, type) => {
     if (/pdf/i.test(type) || /\.pdf$/i.test(name)) return 'pdf';
     if (/image/i.test(type)) return 'img';
     if (/\.(docx?|txt|rtf)$/i.test(name)) return 'doc';
     return 'other';
   };
+  const fmtSize = (bytes) => bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
   const addFiles = (fileList) => {
     const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    const aceitos = [];
     arr.forEach((file) => {
-      const k = kindOf(file.name, file.type);
-      const meta = { nome: file.name, kind: k, size: (file.size / 1024).toFixed(0) + ' KB', preview: '' };
-      if (k === 'img') {
-        const r = new FileReader();
-        r.onload = () => patch({ anexos: [...(at.anexos || []), { ...meta, preview: r.result }] });
-        r.readAsDataURL(file);
-      } else {
-        patch({ anexos: [...(at.anexos || []), meta] });
-      }
+      if (file.size > ANEXO_MAX_BYTES) window.vtToast(`"${file.name}" tem ${fmtSize(file.size)} e passa do limite de 4 MB por arquivo — não foi anexado.`, 'err');
+      else aceitos.push(file);
     });
+    if (!aceitos.length) return;
+    /* Lê todos os aceitos e grava UMA vez no fim: cada patch usa a
+       lista do render atual, então gravar arquivo a arquivo (como o
+       código antigo fazia com as imagens) perdia anexos quando vários
+       eram enviados de uma vez. */
+    const novos = [];
+    let pendentes = aceitos.length;
+    const concluir = () => { if (--pendentes === 0 && novos.length) patch({ anexos: [...(at.anexos || []), ...novos] }); };
+    aceitos.forEach((file) => {
+      const r = new FileReader();
+      r.onload = () => { novos.push({ nome: file.name, kind: kindOf(file.name, file.type), size: fmtSize(file.size), preview: r.result }); concluir(); };
+      r.onerror = () => { window.vtToast(`Não foi possível ler "${file.name}".`, 'err'); concluir(); };
+      r.readAsDataURL(file);
+    });
+  };
+  /* Abre o arquivo de verdade numa nova aba (blob a partir do data URL
+     salvo): o PDF cai no visualizador do navegador — dá para ler e
+     baixar — e a imagem abre em tamanho real (ampliar). Anexos antigos,
+     salvos sem conteúdo (preview vazio), avisam isso com honestidade. */
+  const openAnexo = (f) => {
+    if (!f.preview) { window.vtToast('Este anexo é de antes da correção: só o nome ficou salvo, sem o conteúdo do arquivo. Exclua e envie o arquivo novamente.', 'err'); return; }
+    try {
+      const partes = String(f.preview).split(',');
+      const mime = ((partes[0] || '').match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+      const bin = atob(partes.slice(1).join(','));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      window.open(url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      window.vtToast('Não foi possível abrir este anexo.', 'err');
+    }
   };
   const del = (i) => patch({ anexos: files.filter((_, j) => j !== i) });
   return (
     <div>
-      <div className="pr-sec-head"><div><h2 className="pr-h">Anexos</h2><p className="pr-h-sub">PDFs, fotos, radiografias, exames — vinculados permanentemente</p></div></div>
+      <div className="pr-sec-head"><div><h2 className="pr-h">Anexos</h2><p className="pr-h-sub">PDFs, fotos, radiografias e exames — o arquivo fica salvo neste atendimento (até 4 MB por arquivo)</p></div></div>
       <div className={`pr-drop${drag ? ' drag' : ''}`} onClick={() => inp.current && inp.current.click()}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
         <div className="pr-drop-ic"><VtIcon name="plus" size={24} /></div>
         <b style={{ fontSize: 15, color: 'var(--ink)' }}>Arraste arquivos ou clique para enviar</b>
-        <p style={{ margin: '4px 0 0', fontSize: 13 }}>PDF · Fotos · Vídeos · Radiografias · Tomografias · Exames laboratoriais</p>
-        <input ref={inp} type="file" multiple style={{ display: 'none' }} onChange={(e) => addFiles(e.target.files)} />
+        <p style={{ margin: '4px 0 0', fontSize: 13 }}>PDF · Fotos · Vídeos · Radiografias · Tomografias · Exames laboratoriais — até 4 MB por arquivo</p>
+        <input ref={inp} type="file" multiple style={{ display: 'none' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       </div>
       {files.length > 0 && (
         <div className="pr-files">
           {files.map((f, i) => (
-            <div key={i} className="pr-file">
-              {f.preview ? <img className="pr-file-img" src={f.preview} alt="" /> : <span className="pr-file-ic" style={{ background: FILE_KINDS[f.kind][0] }}>{FILE_KINDS[f.kind][1]}</span>}
-              <div style={{ flex: 1, minWidth: 0 }}><b>{f.nome}</b><i>{f.size}</i></div>
-              <button className="pr-del-btn" onClick={() => del(i)}>✕</button>
+            <div key={i} className="pr-file" style={f.preview ? { cursor: 'pointer' } : null} onClick={() => openAnexo(f)} title={f.preview ? 'Clique para abrir o arquivo' : undefined}>
+              {f.kind === 'img' && f.preview ? <img className="pr-file-img" src={f.preview} alt="" /> : <span className="pr-file-ic" style={{ background: (FILE_KINDS[f.kind] || FILE_KINDS.other)[0] }}>{(FILE_KINDS[f.kind] || FILE_KINDS.other)[1]}</span>}
+              <div style={{ flex: 1, minWidth: 0 }}><b>{f.nome}</b><i>{f.size}{f.preview ? ' · clique para abrir' : ' · sem conteúdo salvo'}</i></div>
+              <button className="pr-del-btn" onClick={(e) => { e.stopPropagation(); del(i); }}>✕</button>
             </div>
           ))}
         </div>
