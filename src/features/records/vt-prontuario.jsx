@@ -836,6 +836,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
               setSistemas={group('sistemas')}
               setDiag={group('diag')}
               patient={patient}
+              onPickOdonto={(nextAt) => { onCommit(nextAt); if (onOpenOdonto) onOpenOdonto(); else window.vtToast('Odontograma disponível no menu lateral.', 'ok'); }}
             />
           </div>
         )}

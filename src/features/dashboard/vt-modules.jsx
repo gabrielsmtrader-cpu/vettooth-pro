@@ -3952,6 +3952,83 @@ function ConsultasTab() {
   );
 }
 
+/* ── Campos Globais editor ──
+   AB2: CamposGlobaisEditor e o acordeão foram elevados ao nível do
+   módulo. Antes eram consts DENTRO de ModelosConsultaTab e de
+   CamposGlobaisEditor: componente definido dentro de outro é um
+   tipo novo a cada render — e como globalExame/globalSistemas/
+   globalDiag vivem no pai, CADA TECLA disparava o re-render do pai
+   e remontava o editor inteiro: o acordeão fechava (o estado open,
+   interno, voltava ao valor inicial) e o input perdia o foco —
+   a digitação instável observada no reteste do A3, comum aos três
+   editores (exame/sistemas/diagnóstico). Com os tipos estáveis, a
+   digitação fica fluida e o acordeão permanece aberto. A semântica
+   de salvamento (saveAll) não mudou. */
+function CamposGlobaisAcc({ open, onToggle, title, children }) {
+  return (
+    <div style={{ border: '1px solid var(--line)', borderRadius: 10, marginBottom: 10, overflow: 'hidden' }}>
+      <button onClick={onToggle} style={{ width: '100%', textAlign: 'left', padding: '12px 16px', background: open ? 'var(--teal-t, #e2f4f3)' : 'var(--card)', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 14, display: 'flex', justifyContent: 'space-between' }}>
+        {title} <span style={{ color: 'var(--muted)' }}>{open ? '▲' : '▼'}</span>
+      </button>
+      {open && <div style={{ padding: '14px 16px', background: 'var(--bg)' }}>{children}</div>}
+    </div>
+  );
+}
+
+function CamposGlobaisEditor({ globalExame, setGlobalExame, globalSistemas, setGlobalSistemas, globalDiag, setGlobalDiag }) {
+  const [open, setOpen] = vtUseState('exame');
+  const saveAll = () => {
+    window.vtSaveExamCfg(globalExame.filter((x) => x.l && x.l.trim()).map((x) => ({ ...x, k: x.k || x.l.toLowerCase().replace(/\s+/g, '_') })));
+    window.vtSaveSistemasCfg(globalSistemas.filter((x) => x && x.trim()));
+    window.vtSaveDiagCfg(globalDiag.filter((x) => x.label && x.label.trim()).map((x) => ({ ...x, k: x.k || x.label.toLowerCase().replace(/\s+/g, '_') })));
+    window.vtToast('Campos globais salvos.', 'ok');
+  };
+  return (
+    <div>
+      <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 14px' }}>Campos compartilhados por todos os modelos. Alterações afetam todas as consultas.</p>
+      <CamposGlobaisAcc open={open === 'exame'} onToggle={() => setOpen(open === 'exame' ? '' : 'exame')} title={`Parâmetros do Exame Físico (${globalExame.length})`}>
+        {globalExame.map((it, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+            <input value={it.l} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, l: e.target.value } : x))}
+              placeholder="Parâmetro" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <input value={it.u} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, u: e.target.value } : x))}
+              placeholder="Unidade" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <input value={it.ph || ''} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
+              placeholder="Valor padrão" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <button className="pr-del-btn" onClick={() => setGlobalExame(globalExame.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <button className="pr-addrow" onClick={() => setGlobalExame([...globalExame, { k: 'p' + Date.now().toString(36), l: '', u: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar parâmetro</button>
+      </CamposGlobaisAcc>
+      <CamposGlobaisAcc open={open === 'sistemas'} onToggle={() => setOpen(open === 'sistemas' ? '' : 'sistemas')} title={`Sistemas da Avaliação Clínica (${globalSistemas.length})`}>
+        {globalSistemas.map((s, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+            <input value={s} onChange={(e) => setGlobalSistemas(globalSistemas.map((x, j) => j === i ? e.target.value : x))}
+              placeholder="Ex: Cardiovascular" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <button className="pr-del-btn" onClick={() => setGlobalSistemas(globalSistemas.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <button className="pr-addrow" onClick={() => setGlobalSistemas([...globalSistemas, ''])}><VtIcon name="plus" size={14} /> Adicionar sistema</button>
+      </CamposGlobaisAcc>
+      <CamposGlobaisAcc open={open === 'diag'} onToggle={() => setOpen(open === 'diag' ? '' : 'diag')} title={`Campos de Diagnóstico (${globalDiag.length})`}>
+        {globalDiag.map((it, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+            <input value={it.label} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
+              placeholder="Campo" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <input value={it.ph || ''} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
+              placeholder="Texto de ajuda" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+            <button className="pr-del-btn" onClick={() => setGlobalDiag(globalDiag.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <button className="pr-addrow" onClick={() => setGlobalDiag([...globalDiag, { k: 'd' + Date.now().toString(36), label: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar campo</button>
+      </CamposGlobaisAcc>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+        <button className="vt-btn-primary" onClick={saveAll}>Salvar campos globais</button>
+      </div>
+    </div>
+  );
+}
+
 function ModelosConsultaTab() {
   const ALL_MODELS = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).filter((m) => m.id !== 'livre');
   const [editing, setEditing] = vtUseState(null); // modelId being edited
@@ -4098,69 +4175,6 @@ function ModelosConsultaTab() {
     );
   };
 
-  /* ── Campos Globais editor ── */
-  const CamposGlobaisEditor = () => {
-    const [open, setOpen] = vtUseState('exame');
-    const saveAll = () => {
-      window.vtSaveExamCfg(globalExame.filter((x) => x.l && x.l.trim()).map((x) => ({ ...x, k: x.k || x.l.toLowerCase().replace(/\s+/g, '_') })));
-      window.vtSaveSistemasCfg(globalSistemas.filter((x) => x && x.trim()));
-      window.vtSaveDiagCfg(globalDiag.filter((x) => x.label && x.label.trim()).map((x) => ({ ...x, k: x.k || x.label.toLowerCase().replace(/\s+/g, '_') })));
-      window.vtToast('Campos globais salvos.', 'ok');
-    };
-    const Acc = ({ id, title, children }) => (
-      <div style={{ border: '1px solid var(--line)', borderRadius: 10, marginBottom: 10, overflow: 'hidden' }}>
-        <button onClick={() => setOpen(open === id ? '' : id)} style={{ width: '100%', textAlign: 'left', padding: '12px 16px', background: open === id ? 'var(--teal-t, #e2f4f3)' : 'var(--card)', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 14, display: 'flex', justifyContent: 'space-between' }}>
-          {title} <span style={{ color: 'var(--muted)' }}>{open === id ? '▲' : '▼'}</span>
-        </button>
-        {open === id && <div style={{ padding: '14px 16px', background: 'var(--bg)' }}>{children}</div>}
-      </div>
-    );
-    return (
-      <div>
-        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 14px' }}>Campos compartilhados por todos os modelos. Alterações afetam todas as consultas.</p>
-        <Acc id="exame" title={`Parâmetros do Exame Físico (${globalExame.length})`}>
-          {globalExame.map((it, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-              <input value={it.l} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, l: e.target.value } : x))}
-                placeholder="Parâmetro" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <input value={it.u} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, u: e.target.value } : x))}
-                placeholder="Unidade" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <input value={it.ph || ''} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
-                placeholder="Valor padrão" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <button className="pr-del-btn" onClick={() => setGlobalExame(globalExame.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-          <button className="pr-addrow" onClick={() => setGlobalExame([...globalExame, { k: 'p' + Date.now().toString(36), l: '', u: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar parâmetro</button>
-        </Acc>
-        <Acc id="sistemas" title={`Sistemas da Avaliação Clínica (${globalSistemas.length})`}>
-          {globalSistemas.map((s, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-              <input value={s} onChange={(e) => setGlobalSistemas(globalSistemas.map((x, j) => j === i ? e.target.value : x))}
-                placeholder="Ex: Cardiovascular" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <button className="pr-del-btn" onClick={() => setGlobalSistemas(globalSistemas.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-          <button className="pr-addrow" onClick={() => setGlobalSistemas([...globalSistemas, ''])}><VtIcon name="plus" size={14} /> Adicionar sistema</button>
-        </Acc>
-        <Acc id="diag" title={`Campos de Diagnóstico (${globalDiag.length})`}>
-          {globalDiag.map((it, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-              <input value={it.label} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
-                placeholder="Campo" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <input value={it.ph || ''} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
-                placeholder="Texto de ajuda" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-              <button className="pr-del-btn" onClick={() => setGlobalDiag(globalDiag.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-          <button className="pr-addrow" onClick={() => setGlobalDiag([...globalDiag, { k: 'd' + Date.now().toString(36), label: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar campo</button>
-        </Acc>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-          <button className="vt-btn-primary" onClick={saveAll}>Salvar campos globais</button>
-        </div>
-      </div>
-    );
-  };
-
   /* ── Editor de um modelo ── */
   if (editing) {
     const model = ALL_MODELS.find((m) => m.id === editing);
@@ -4196,7 +4210,7 @@ function ModelosConsultaTab() {
           {tab === 'anamnese' && <AnmEditor modelId={editing} />}
           {tab === 'roteiro'  && <RoteiroEditor modelId={editing} />}
           {tab === 'secoes'   && <SecoesEditor modelId={editing} />}
-          {tab === 'globais'  && <CamposGlobaisEditor />}
+          {tab === 'globais'  && <CamposGlobaisEditor globalExame={globalExame} setGlobalExame={setGlobalExame} globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas} globalDiag={globalDiag} setGlobalDiag={setGlobalDiag} />}
         </div>
       </div>
     );

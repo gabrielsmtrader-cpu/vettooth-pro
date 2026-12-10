@@ -344,7 +344,7 @@ function SpecialtyPicker({ models, onSelect }) {
    Tela 1: seleção de especialidade em cards
    Tela 2: formulário completo da especialidade selecionada
    ============================================================ */
-function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSistemas, setDiag, patient }) {
+function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSistemas, setDiag, patient, onPickOdonto }) {
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const models  = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
   const [view, setView] = eUse('pick');
@@ -361,7 +361,38 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     /* B3: casa por MODELO (c.model === m.id), não por label — nenhum label de tipo do seed é igual ao label do modelo, então por label o preço nunca era aplicado. */
     const ct = window.vtConsults ? window.vtConsults().find((c) => c.model === m.id) : null;
     const precoConsulta = ct && ct.price ? ct.price : null;
-    patch({ type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) });
+    const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) };
+    /* AB2 (B3): se a aba Finalizar já persistiu itens editados
+       (at.itens + _itensEditados, sem fechamento), montarItens/
+       buildChargeItems passam a ler os itens CONGELADOS e a linha da
+       consulta ficaria com o preço ANTIGO — o toast e o at.value
+       diriam o novo, a cobrança guardaria o antigo. Atualiza a linha
+       da consulta dentro de at.itens no mesmo patch (preservando
+       qtd/desconto da linha). */
+    if (precoConsulta && at._itensEditados && Array.isArray(at.itens) && at.itens.length && !at.fechamento) {
+      let trocou = false;
+      const pm = (v) => window.vtFlow ? window.vtFlow.parseMoney(v) : (Number(v) || 0);
+      const nextItens = at.itens.map((it) => {
+        if (trocou || !(it.id === 'c0' || it.tipo === 'Consulta')) return it;
+        trocou = true;
+        const qtd = Number(it.qtd) || 1;
+        const desconto = pm(it.desconto);
+        return { ...it, nome: m.label, valorUnit: precoConsulta, valor: Math.round((precoConsulta * qtd - desconto) * 100) / 100 };
+      });
+      if (trocou) patchObj.itens = nextItens;
+    }
+    patch(patchObj);
+    /* AB2 (B2): escolher a especialidade Odontologia num atendimento
+       ATIVO abre o odontograma — o modelo odonto é definido aqui
+       dentro do shell (era o caminho do reteste, que caía no
+       formulário clínico). Atendimento concluído (com fechamento) ou
+       shell sem o callback: comportamento atual (formulário). */
+    const ativo = !at.fechamento && ['agendado', 'confirmado', 'aguardando', 'em_andamento'].includes(at.status || 'em_andamento');
+    if (m.id === 'odonto' && onPickOdonto && ativo) {
+      window.vtToast(`Especialidade "${m.label}" selecionada.${precoConsulta ? ' Valor: ' + precoConsulta : ''} Abrindo odontograma…`, 'ok');
+      onPickOdonto({ ...at, ...patchObj });
+      return;
+    }
     setView('form');
     window.vtToast(`Especialidade "${m.label}" selecionada.${precoConsulta ? ' Valor: ' + precoConsulta : ''}`, 'ok');
   };

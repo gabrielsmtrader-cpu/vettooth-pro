@@ -373,7 +373,13 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       vet: card.vet || '', vetColor: card.vetColor || '#2f6fed',
       value: card.value || '', status: 'agendado', _agId: card._agId,
     };
-    const rec = p ? window.prEnsure(Object.assign(window.prBlank(p), base), p) : base;
+    // AB2 (B2): prBlank(p, base) — com a base, o consultModel é calculado
+    // do tipo REAL do card (vtModelForType(base.type)). Antes era
+    // prBlank(p) sem base: o modelo nascia 'geral' (tipo default) e o
+    // assign posterior trocava o type mas não o modelo; o iniciarAt, que
+    // confia no consultModel, abria o prontuário clínico para
+    // atendimento odonto vindo da Agenda (regressão do B2).
+    const rec = p ? window.prEnsure(window.prBlank(p, base), p) : base;
     const nextAt = [rec, ...atend];
     const nextAgenda = agenda.map((x) => x.id === card._agId ? { ...x, _mirroredAtId: rec.id } : x);
     setAtend(nextAt); setAgenda(nextAgenda);
@@ -395,6 +401,14 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
 
   const openExisting = (at) => {
     const p = findPatient(at.patientId); if (!p) return;
+    // AB2 (B2): atendimento ATIVO (agendado/confirmado/aguardando/em
+    // andamento) de modelo odonto abre na visão do odontograma — a
+    // mesma decisão do iniciarAt. Antes, abrir pelo card, pela ficha ou
+    // pela busca caía sempre no prontuário clínico, qualquer que fosse
+    // o modelo. Atendimento concluído continua abrindo o prontuário,
+    // para leitura do registro.
+    const _m = at.consultModel || (window.vtModelForType ? window.vtModelForType(at.type) : 'geral');
+    if (_m === 'odonto' && openOdonto && vtIsAgendado(at.status) && !at.fechamento) { openOdonto(at.patientId); return; }
     const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
     setView({ mode: 'pront', patient: p, at: merged });
   };
@@ -416,7 +430,20 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         if (appt.vet) base.vet = appt.vet;
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
         const newAt = window.prBlank ? window.prBlank(p, base) : {};
-        setView({ mode: 'pront', patient: p, at: window.prEnsure ? window.prEnsure(newAt, p) : newAt });
+        const ensured = window.prEnsure ? window.prEnsure(newAt, p) : newAt;
+        // AB2 (B2): "Iniciar Atendimento" vindo da Agenda com modelo
+        // odonto abre o odontograma, como o iniciarAt da lista — antes
+        // caía sempre no prontuário clínico. O atendimento é persistido
+        // antes de sair (no caminho do prontuário, quem grava é o
+        // autosave do shell).
+        if ((ensured.consultModel || 'geral') === 'odonto' && openOdonto) {
+          const nextAtList = [ensured, ...atend];
+          setAtend(nextAtList);
+          if (store) store.setData({ atendimentos: nextAtList });
+          openOdonto(p.id);
+        } else {
+          setView({ mode: 'pront', patient: p, at: ensured });
+        }
       } else {
         window.vtToast('Paciente "' + (appt.patient || '') + '" não encontrado no cadastro.', 'err');
       }
