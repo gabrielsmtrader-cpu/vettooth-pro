@@ -129,6 +129,21 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
   const ASAS = ['ASA I', 'ASA II', 'ASA III', 'ASA IV', 'ASA V'];
   const VIAS = ['IV', 'IM', 'SC', 'EV', 'PO', 'Epidural', 'Intratecal', 'Inalatória'];
 
+  const sedProtocols = (typeof window !== 'undefined' && window.vtSedProtocols) ? (window.vtSedProtocols() || []) : [];
+  const [protoSel, setProtoSel] = vtUseState('');
+  const aplicarProtocolo = () => {
+    const p = sedProtocols.find((x) => x.id === protoSel);
+    if (!p) return;
+    const viaOk = VIAS.includes(p.via) ? p.via : '';
+    const obs = viaOk ? (p.obs || '') : [p.via ? ('Via: ' + p.via) : '', p.obs || ''].filter(Boolean).join(' — ');
+    const row = { nome: p.nome || '', dose: p.dose || '', via: viaOk, horario: '', obs };
+    const cur = data.farmacos || [];
+    const soVazia = cur.length === 1 && !cur[0].nome && !cur[0].dose && !cur[0].via && !cur[0].obs;
+    persist({ ...data, farmacos: soVazia ? [row] : [...cur, row] });
+    setProtoSel('');
+    if (window.vtToast) window.vtToast('Protocolo "' + p.nome + '" aplicado aos fármacos.', 'ok');
+  };
+
   const preOk = data.preChecked.filter(Boolean).length;
   const posOk = data.posChecked.filter(Boolean).length;
 
@@ -217,7 +232,22 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
       <div className="vt-card" style={{ padding: '16px 18px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <b style={{ fontSize: 14 }}>💉 Fármacos Utilizados</b>
-          {!readOnly && <button className="vt-btn-primary" style={{ padding: '5px 12px', fontSize: 12 }} onClick={addFarmaco}>+ Adicionar</button>}
+          {!readOnly && (
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {sedProtocols.length > 0 && (
+                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <select value={protoSel} onChange={e => setProtoSel(e.target.value)} style={{ ...inputStyle, width: 'auto', maxWidth: 280 }}>
+                    <option value="">Protocolo de sedação…</option>
+                    {sedProtocols.map(p => (
+                      <option key={p.id} value={p.id}>{[p.nome, p.especie, p.dose].filter(Boolean).join(' · ')}</option>
+                    ))}
+                  </select>
+                  <button className="vt-btn-primary" style={{ padding: '5px 12px', fontSize: 12, opacity: protoSel ? 1 : .5 }} onClick={aplicarProtocolo} disabled={!protoSel}>Aplicar</button>
+                </span>
+              )}
+              <button className="vt-btn-primary" style={{ padding: '5px 12px', fontSize: 12 }} onClick={addFarmaco}>+ Adicionar</button>
+            </span>
+          )}
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

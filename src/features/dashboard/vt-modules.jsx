@@ -17,7 +17,10 @@ window.vtConsultPrice = function (v) {
 window.vtConsults = function () {
   const d = window.VtStore && window.VtStore.getData();
   const list = (d && d.consultTypes) || window.VtData.consultTypes;
-  return (list || []).map((t) => ({ ...t, price: window.vtConsultPrice(t.price) }));
+  /* Migração na leitura (sem persistir): tipo sem `model` ganha o modelo que a
+     regra atual (vtModelGuess) já decidiria — comportamento preservado; o
+     seletor da tela de Tipos de Consulta grava o `model` explicitamente daí em diante. */
+  return (list || []).map((t) => ({ ...t, price: window.vtConsultPrice(t.price), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
 };
 window.VT_CONSULT_DEFAULTS = null;
 window.vtSaveConsults = function (list) {
@@ -242,10 +245,8 @@ window.vtConsultRoteiros = function () {
 window.vtSaveConsultRoteiros = function (map) {
   if (window.VtStore) window.VtStore.setData({ consultRoteiros: map });
 };
-/* Mapeia label de tipo de atendimento → id do modelo de prontuário */
-window.vtModelForType = function (typeLabel) {
-  const ct = window.vtConsults().find((c) => c.label === typeLabel);
-  if (ct && ct.model) return ct.model;
+/* Palpite de modelo pelo label (cadeia de regex vigente, extraída sem alteração) */
+window.vtModelGuess = function (typeLabel) {
   const l = (typeLabel || '').toLowerCase();
   if (/odont|profilax|exodont|canal|endodont|period|cirurg.*oral|rx.*dent/.test(l)) return 'odonto';
   if (/derma|pele|citol|otite|raspad/.test(l)) return 'derma';
@@ -255,6 +256,12 @@ window.vtModelForType = function (typeLabel) {
   if (/orto|claudic|fisiot/.test(l)) return 'orto';
   if (/anest|sedac|pré.?op|pre.?op/.test(l)) return 'anest';
   return 'geral';
+};
+/* Mapeia label de tipo de atendimento → id do modelo de prontuário */
+window.vtModelForType = function (typeLabel) {
+  const ct = window.vtConsults().find((c) => c.label === typeLabel);
+  if (ct && ct.model) return ct.model;
+  return window.vtModelGuess(typeLabel);
 };
 /* inclusão de seções por modelo + listas globais personalizáveis */
 window.PR_DIAG_DEFAULT = [
@@ -296,7 +303,8 @@ window.vtExamCfg = function () { const d = window.VtStore && window.VtStore.getD
 window.vtSaveExamCfg = function (l) { if (window.VtStore) window.VtStore.setData({ examCfg: l }); };
 window.vtSistemasCfg = function () { const d = window.VtStore && window.VtStore.getData(); return (d && d.sistemasCfg) || window.PR.systems; };
 window.vtSaveSistemasCfg = function (l) { if (window.VtStore) window.VtStore.setData({ sistemasCfg: l }); };
-window.vtDiagCfg = function () { const d = window.VtStore && window.VtStore.getData(); const stored = d && d.diagCfg; if (!stored) return window.PR_DIAG_DEFAULT; const validKeys = window.PR_DIAG_DEFAULT.map((x) => x.k); const filtered = stored.filter((x) => validKeys.includes(x.k)); return filtered.length ? filtered : window.PR_DIAG_DEFAULT; };
+/* Campos configurados além do default agora valem (o editor vive em Modelos de consulta › Campos Globais). */
+window.vtDiagCfg = function () { const d = window.VtStore && window.VtStore.getData(); const stored = d && d.diagCfg; if (!Array.isArray(stored) || !stored.length) return window.PR_DIAG_DEFAULT; return stored.filter((x) => x && x.k && x.label); };
 window.vtSaveDiagCfg = function (l) { if (window.VtStore) window.VtStore.setData({ diagCfg: l }); };
 /* ---- Modelo Cardiologia (P0-3) + metadados por modelo ---- */
 /* Cardiologia não existe em window.PR.consultModels (vt-prontuario.jsx,
@@ -3903,12 +3911,13 @@ function EquipeTab() {
 
 function ConsultasTab() {
   const [rows, setRows] = vtUseState(() => window.vtConsults().map((t) => ({ ...t })));
+  const MODEL_OPTS = (() => { const base = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).map((m) => ({ id: m.id, label: m.label })); const extra = { anest: 'Anestesia / Pré-operatório' }; const seen = new Set(base.map((o) => o.id)); rows.forEach((r) => { if (r.model && !seen.has(r.model)) { base.push({ id: r.model, label: extra[r.model] || r.model }); seen.add(r.model); } }); return base; })();
   const [dirty, setDirty] = vtUseState(false);
   const upd = (i, k, v) => { setRows(rows.map((r, j) => j === i ? { ...r, [k]: v } : r)); setDirty(true); };
-  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, price: 0 }]); setDirty(true); };
+  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, price: 0, model: 'geral' }]); setDirty(true); };
   const del = (i) => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); };
   const save = () => {
-    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => ({ ...r, label: r.label.trim(), dur: Number(r.dur) || 0, price: window.vtConsultPrice(r.price) }));
+    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => ({ ...r, label: r.label.trim(), dur: Number(r.dur) || 0, price: window.vtConsultPrice(r.price), model: r.model || 'geral' }));
     if (!clean.length) { window.vtToast('Cadastre ao menos um tipo de consulta.', 'err'); return; }
     window.vtSaveConsults(clean);
     setRows(clean.map((r) => ({ ...r }))); setDirty(false);
@@ -3918,15 +3927,16 @@ function ConsultasTab() {
   return (
     <div className="vt-card vt-sec">
       <div className="vt-head-row" style={{ marginBottom: 6 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta e valores</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize os tipos de atendimento, duração estimada e valor padrão. Refletem na agenda e nos atendimentos.</p></div>
+        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta e valores</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize os tipos de atendimento, duração estimada e valor padrão. Cada tipo aponta para um modelo de prontuário (anamnese, roteiro e seções daquele modelo). Refletem na agenda e nos atendimentos.</p></div>
         <button className="vt-btn-primary" onClick={save} disabled={!dirty} style={!dirty ? { opacity: .5 } : null}><VtIcon name="plus" size={15} /> Salvar alterações</button>
       </div>
       <table className="pr-dtable" style={{ marginTop: 8 }}>
-        <thead><tr><th style={{ width: '52%' }}>Tipo de consulta</th><th style={{ width: 150 }}>Duração (min)</th><th style={{ width: 170 }}>Valor padrão</th><th style={{ width: 44 }}></th></tr></thead>
+        <thead><tr><th style={{ width: '40%' }}>Tipo de consulta</th><th style={{ width: 190 }}>Modelo do prontuário</th><th style={{ width: 130 }}>Duração (min)</th><th style={{ width: 160 }}>Valor padrão</th><th style={{ width: 44 }}></th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.id || i}>
               <td><input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
+              <td><select value={r.model || 'geral'} onChange={(e) => upd(i, 'model', e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13, width: '100%' }}>{MODEL_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></td>
               <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
               <td><input value={typeof r.price === 'number' ? (window.vtMoney ? window.vtMoney(r.price) : r.price) : r.price} onChange={(e) => upd(i, 'price', window.maskMoney(e.target.value))} placeholder="R$ 0,00" /></td>
               <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
@@ -3956,6 +3966,7 @@ function ModelosConsultaTab() {
   });
   const [globalExame, setGlobalExame] = vtUseState(() => window.vtExamCfg().map((x) => ({ ...x })));
   const [globalSistemas, setGlobalSistemas] = vtUseState(() => [...window.vtSistemasCfg()]);
+  const [globalDiag, setGlobalDiag] = vtUseState(() => window.vtDiagCfg().map((x) => ({ ...x })));
 
   const openModel = (id) => { setEditing(id); setTabM('anamnese'); };
   const closeModel = () => setEditing(null);
@@ -4093,6 +4104,7 @@ function ModelosConsultaTab() {
     const saveAll = () => {
       window.vtSaveExamCfg(globalExame.filter((x) => x.l && x.l.trim()).map((x) => ({ ...x, k: x.k || x.l.toLowerCase().replace(/\s+/g, '_') })));
       window.vtSaveSistemasCfg(globalSistemas.filter((x) => x && x.trim()));
+      window.vtSaveDiagCfg(globalDiag.filter((x) => x.label && x.label.trim()).map((x) => ({ ...x, k: x.k || x.label.toLowerCase().replace(/\s+/g, '_') })));
       window.vtToast('Campos globais salvos.', 'ok');
     };
     const Acc = ({ id, title, children }) => (
@@ -4129,6 +4141,18 @@ function ModelosConsultaTab() {
             </div>
           ))}
           <button className="pr-addrow" onClick={() => setGlobalSistemas([...globalSistemas, ''])}><VtIcon name="plus" size={14} /> Adicionar sistema</button>
+        </Acc>
+        <Acc id="diag" title={`Campos de Diagnóstico (${globalDiag.length})`}>
+          {globalDiag.map((it, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+              <input value={it.label} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
+                placeholder="Campo" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+              <input value={it.ph || ''} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
+                placeholder="Texto de ajuda" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+              <button className="pr-del-btn" onClick={() => setGlobalDiag(globalDiag.filter((_, j) => j !== i))}>✕</button>
+            </div>
+          ))}
+          <button className="pr-addrow" onClick={() => setGlobalDiag([...globalDiag, { k: 'd' + Date.now().toString(36), label: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar campo</button>
         </Acc>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
           <button className="vt-btn-primary" onClick={saveAll}>Salvar campos globais</button>
