@@ -564,7 +564,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 {(p.diseases || []).length > 0 && <span className="pf-pill amber">{p.diseases.join(', ')}</span>}
               </div>
             </div>
-            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : <button className="vt-btn-ghost" onClick={() => openAtendimento(p.id)}><VtIcon name="plus" size={15} /> Novo atendimento</button>}</div>
+            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : <button className="vt-btn-ghost" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={15} /> Novo atendimento</button>}</div>
           </div>
 
           {xfer && <TransferModal patient={p} onClose={() => setXfer(false)} onTransfer={doTransfer} />}
@@ -736,7 +736,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 <div className="pf-ocard-hd"><b>Procedimentos Recentes</b></div>
                 <div className="pf-proc">
                   {history.slice(0, 3).map((h) => (
-                    <div key={h.id} className="pf-proc-row" onClick={() => openAtendimento(p.id, h.id)}>
+                    <div key={h.id} className="pf-proc-row" onClick={() => openAtendimento(p.id, h.id, { module: 'pacientes', patientId: p.id })}>
                       <span className="pf-proc-date">{fmtDate(h.date)}</span>
                       <b>{h.type}</b>
                       {h.status === 'finalizado' ? <span className="pf-proc-ok">Concluído</span> : <span className="pf-proc-pend">Em andamento</span>}
@@ -744,7 +744,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                     </div>
                   ))}
                   {history.length === 0 && <p className="pf-empty">Nenhum procedimento.</p>}
-                  {history.length > 0 && <button className="pf-vertodos" onClick={() => openAtendimento(p.id, history[0].id)}>Ver todos</button>}
+                  {history.length > 0 && <button className="pf-vertodos" onClick={() => openAtendimento(p.id, history[0].id, { module: 'pacientes', patientId: p.id })}>Ver todos</button>}
                 </div>
               </div>
               <div className="vt-card pf-ocard">
@@ -774,7 +774,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
 
           {tab !== 'geral' && tab !== 'odonto' && (
             <div className="vt-card vt-sec">
-              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3><AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id)} /></div>}
+              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3><AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
               {tab === 'exames' && <div><h3 className="vt-sec-title">Exames</h3>{history.flatMap((h) => (h.exames || []).map((e, i) => { const nome = typeof e === 'string' ? e : ((e && e.nome) || 'Exame'); const data = (typeof e === 'object' && e && e.data) || h.date || ''; const status = typeof e === 'object' && e ? (e.status || '') : ''; const resultado = typeof e === 'object' && e ? (e.resultado || '') : ''; return <div key={h.id + i} className="vt-clin-row"><span>{nome}{status ? <span className="vt-muted"> · {status}</span> : null}{resultado ? <span className="vt-muted"> · Resultado: {resultado}</span> : null}</span><span className="vt-muted">{data}</span></div>; }))}{history.every((h) => !(h.exames || []).length) && <p className="pf-empty">Nenhum exame solicitado.</p>}</div>}
               {tab === 'fotos' && <div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{history.flatMap((h) => (h.anexos || []).filter((a) => a.preview && a.kind === 'img')).map((a, i) => <div key={i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{history.every((h) => !(h.anexos || []).some((a) => a.preview && a.kind === 'img')) && <p className="pf-empty">Nenhuma foto.</p>}</div>}
               {tab === 'arquivos' && <div><h3 className="vt-sec-title">Arquivos</h3>{history.flatMap((h) => (h.anexos || [])).map((a, i) => <div key={i} className="vt-clin-row"><span>{a.nome}</span><span className="vt-muted">{a.size || ''}</span></div>)}{history.every((h) => !(h.anexos || []).length) && <p className="pf-empty">Nenhum arquivo.</p>}</div>}
@@ -831,7 +831,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
           <div className="vt-card pf-actions">
             <h3 className="pf-aside-title">Ações Rápidas</h3>
             <button className="pf-act teal" onClick={() => setOdoHistOpen(true)}><VtIcon name="tooth" size={16} /> Odontogramas</button>
-            <button className="pf-act navy" onClick={() => openAtendimento(p.id)}><VtIcon name="plus" size={16} /> Novo Procedimento</button>
+            <button className="pf-act navy" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={16} /> Novo Procedimento</button>
             <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, tutor: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, true)}><VtIcon name="receipt" size={16} /> Gerar PDF do Prontuário</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Tutor (sem notas internas)</button>
@@ -1250,7 +1250,7 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
     window.vtToast(`Status alterado para ${status}.`, 'ok');
   };
 
-  if (view.mode === 'profile') return <><PatientProfile patient={view.patient} onBack={() => setView({ mode: 'list' })} onOpenOdonto={openOdonto} goAgenda={goAgenda} atendimentos={atendimentos} openAtendimento={openAtendimento} onEdit={() => setView({ mode: 'edit', patient: view.patient })} onStatus={setStatus} onAfterTransfer={(updated, next) => { setPatients(next); setView({ mode: 'profile', patient: updated }); }} />{postSave && <PatientSavedModal patient={postSave} onList={() => { setPostSave(null); setView({ mode: 'list' }); }} onAgendar={() => { const nome = postSave.name; setPostSave(null); if (openAgendaNew) openAgendaNew(nome); }} />}</>;
+  if (view.mode === 'profile') return <><PatientProfile patient={view.patient} onBack={() => setView({ mode: 'list' })} onOpenOdonto={(pid) => openOdonto(pid, { module: 'pacientes', patientId: pid || view.patient.id })} goAgenda={goAgenda} atendimentos={atendimentos} openAtendimento={openAtendimento} onEdit={() => setView({ mode: 'edit', patient: view.patient })} onStatus={setStatus} onAfterTransfer={(updated, next) => { setPatients(next); setView({ mode: 'profile', patient: updated }); }} />{postSave && <PatientSavedModal patient={postSave} onList={() => { setPostSave(null); setView({ mode: 'list' }); }} onAgendar={() => { const nome = postSave.name; setPostSave(null); if (openAgendaNew) openAgendaNew(nome); }} />}</>;
   if (view.mode === 'new') return <NewPatientForm initial={view.initial} onBack={() => setView({ mode: 'list' })} onSave={addPatient} />;
   if (view.mode === 'edit') return <NewPatientForm initial={view.patient} onBack={() => setView({ mode: 'profile', patient: view.patient })} onSave={addPatient} />;
   return <PatientsList patients={patients} onOpen={(p) => setView({ mode: 'profile', patient: p })} onNew={() => setView({ mode: 'new' })} />;

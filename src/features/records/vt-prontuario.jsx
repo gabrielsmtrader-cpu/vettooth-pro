@@ -190,7 +190,7 @@ const PR_CIR_SUBS = [
 const PR_TABS = [];
 
 /* ---------- Cabeçalho ---------- */
-function PrHeader({ at, patient, saving, onBack, onAction, go, tab }) {
+function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel }) {
   const [metaExpanded, setMetaExpanded] = pUse(false);
   const p = patient;
   const alerts = [];
@@ -233,7 +233,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab }) {
   ];
   return (
     <div className="pr-head">
-      <button className="pr-back" onClick={onBack}><VtIcon name="chevron" size={15} /> Atendimentos</button>
+      <button className="pr-back" onClick={onBack}><VtIcon name="chevron" size={15} /> {backLabel || 'Atendimentos'}</button>
       <div className="pr-head-top">
         <PetAvatar p={p} lg />
         <div className="pr-id">
@@ -719,7 +719,7 @@ function WaTemplatesModal({ at, patient, vaccines, onClose }) {
 }
 
 /* ---------- Shell do prontuário ---------- */
-function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit, onAddWeight, onSaveVaccines, onFinalizar, onOpenOdonto }) {
+function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit, onAddWeight, onSaveVaccines, onFinalizar, onOpenOdonto, backLabel }) {
   const [at, setAt] = pUse(() => prEnsure(atendimento, patient));
   const [tab, setTab] = pUse('resumo');
   const [procSub, setProcSub] = pUse(null); // sub-seleção dentro de Procedimentos
@@ -792,7 +792,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   return (
     <div className="pr">
       <div className="pr-top">
-        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} />
+        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} />
         {/* nav secundária: visão geral + histórico */}
         <div className="pr-secnav">
           <button className={`pr-secbtn${tab === 'resumo' ? ' on' : ''}`} onClick={() => go('resumo')}>Visão Geral</button>

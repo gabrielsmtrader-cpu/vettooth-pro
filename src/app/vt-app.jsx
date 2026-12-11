@@ -885,6 +885,67 @@ function PinLockScreen({ user, onUnlock, onLogout }) {
   );
 }
 
+/* ITEM1-NAV-BEGIN — Item 1 (voltar contextual): lógica PURA de origem/retorno.
+   Sem efeitos colaterais: só normaliza a origem registrada na abertura e
+   resolve o destino do "voltar". O harness (item1/tools/harness.js)
+   extrai e exercita exatamente este bloco. */
+/* Origem aceita: { module:'pacientes'|'atendimentos'|'agenda'|'dashboard',
+   patientId?, atendimentoId?, via?:'list'|'prontuario', backTo?, tab? }.
+   Sem origem válida, o destino é 'atendimentos' (comportamento atual). */
+function vtNavNormalizeReturn(from, patientIdFallback) {
+  if (!from || typeof from !== 'object') { const out0 = { module: 'atendimentos' }; if (patientIdFallback) out0.patientId = patientIdFallback; return out0; }
+  const mod = ['pacientes', 'atendimentos', 'agenda', 'dashboard'].indexOf(from.module) >= 0 ? from.module : 'atendimentos';
+  const out = { module: mod };
+  const pid = from.patientId || patientIdFallback || null;
+  if (pid) out.patientId = pid;
+  if (from.atendimentoId) out.atendimentoId = from.atendimentoId;
+  if (from.via) out.via = from.via;
+  if (from.backTo) out.backTo = from.backTo;
+  if (from.tab) out.tab = from.tab;
+  return out;
+}
+/* Destino do onClose do odontograma a partir da origem registrada:
+   - ficha do paciente (module 'pacientes') -> reabrir a ficha;
+   - prontuário (module 'atendimentos' + via 'prontuario') -> reabrir o
+     prontuário daquele atendimento, mantendo o backTo dele;
+   - lista de atendimentos / sem origem -> módulo Atendimentos (atual);
+   - agenda/dashboard -> voltar àquele módulo. */
+function vtNavResolveOdontoClose(navReturn) {
+  const r = vtNavNormalizeReturn(navReturn);
+  if (r.module === 'pacientes' && r.patientId) return { action: 'openPatient', module: 'pacientes', patientId: r.patientId };
+  if (r.module === 'atendimentos' && r.via === 'prontuario' && r.atendimentoId) return { action: 'reopenProntuario', module: 'atendimentos', patientId: r.patientId || null, atendimentoId: r.atendimentoId, backTo: r.backTo || 'list' };
+  if (r.module === 'agenda') return { action: 'setActive', module: 'agenda' };
+  if (r.module === 'dashboard') return { action: 'setActive', module: 'dashboard' };
+  return { action: 'setActive', module: 'atendimentos' };
+}
+/* backTo do prontuário a partir do foco/origem de abertura:
+   'ficha:<patientId>' quando aberto a partir da ficha do paciente
+   (focus.from.module === 'pacientes', focus.fromFicha ou focus.backTo
+   explícito); 'list' em qualquer outro caso. */
+function vtNavProntBackTo(focus, patientId) {
+  if (!focus || typeof focus !== 'object') return 'list';
+  if (typeof focus.backTo === 'string' && focus.backTo) return focus.backTo;
+  const fromPac = !!focus.fromFicha || focus.from === 'pacientes' || (focus.from && focus.from.module === 'pacientes');
+  const pid = patientId || focus.patientId || (focus.from && focus.from.patientId) || null;
+  return (fromPac && pid) ? 'ficha:' + pid : 'list';
+}
+/* Rótulo do botão voltar do prontuário (PrHeader): dinâmico, sem mudar
+   ícone/cor/layout — só o texto. */
+function vtNavProntBackLabel(backTo, patientName) {
+  if (typeof backTo === 'string' && backTo.indexOf('ficha:') === 0) return 'Ficha de ' + (patientName || 'paciente');
+  return 'Atendimentos';
+}
+/* Destino efetivo do voltar do prontuário para um dado backTo. */
+function vtNavResolveProntBack(backTo) {
+  if (typeof backTo === 'string' && backTo.indexOf('ficha:') === 0) {
+    const pid = backTo.slice('ficha:'.length);
+    if (pid) return { action: 'openPatient', patientId: pid };
+  }
+  return { action: 'list' };
+}
+window.vtNav = { normalizeReturn: vtNavNormalizeReturn, resolveOdontoClose: vtNavResolveOdontoClose, prontBackTo: vtNavProntBackTo, prontBackLabel: vtNavProntBackLabel, resolveProntBack: vtNavResolveProntBack };
+/* ITEM1-NAV-END */
+
 function App() {
   const [user, setUser] = useState(() => { const u = window.VtStore.currentUser(); if (u) { window.VtStore.migrate(); const cfg = window.vtSysCfg && window.vtSysCfg(); if (cfg && cfg.cor) document.documentElement.style.setProperty('--teal', cfg.cor); } return u; });
   const [active, setActive] = useState('dashboard');
@@ -893,6 +954,7 @@ function App() {
   const [focusOwner, setFocusOwner] = useState(null);
   const [focusAgenda, setFocusAgenda] = useState(null);
   const [odontoPatient, setOdontoPatient] = useState(null);
+  const [navReturn, setNavReturn] = useState(null); // Item 1: origem registrada ao abrir o odontograma (ver vtNav*)
   const [odontoEdit, setOdontoEdit] = useState(null); // { examId, initialData }
   const [focusIA, setFocusIA] = useState(null);
   const [dataVer, setDataVer] = useState(0);
@@ -942,17 +1004,40 @@ function App() {
   window._vtOpenIA = (prompt, patientId) => { setFocusIA({ prompt: prompt || '', patientId: patientId || null }); setActive('ia'); };
 
   const logout = () => { window.VtStore.logout(); setUser(null); };
-  const openPatient = (id) => { setFocusPatient(id); setActive('pacientes'); };
+  // Item 1: openPatient aceita a origem (from) por simetria com as demais
+  // aberturas; o voltar da ficha continua sendo a lista de pacientes
+  // (breadcrumb atual, considerado aceitável na auditoria §1).
+  const openPatient = (id, from) => { setFocusPatient(id); setActive('pacientes'); };
   const openIA = (prompt, patientId) => { setFocusIA({ prompt: prompt || '', patientId: patientId || null }); setActive('ia'); };
   const openOwner = (name) => { setFocusOwner(name); setActive('clientes'); };
-  const openAtendimento = (patientId, atendimentoId) => { setFocusAtend({ patientId, atendimentoId: atendimentoId || null }); setActive('atendimentos'); };
-  const openOdonto = (pid) => { setOdontoEdit(null); setOdontoPatient(pid || null); setActive('odontograma'); };
-  window._vtOpenOdontoEdit = (pid, examId, data) => { setOdontoEdit({ examId, initialData: data }); setOdontoPatient(pid || null); setActive('odontograma'); };
+  // Item 1: openAtendimento aceita a origem; vindo da ficha do paciente,
+  // o foco carrega backTo='ficha:<patientId>' para o prontuário saber
+  // para onde voltar (e com que rótulo).
+  const openAtendimento = (patientId, atendimentoId, from) => { const f = { patientId, atendimentoId: atendimentoId || null }; if (from) f.from = from; f.backTo = vtNavProntBackTo(f, patientId); setFocusAtend(f); setActive('atendimentos'); };
+  // Item 1: openOdonto registra a origem (from) em navReturn; o onClose
+  // do módulo resolve o destino a partir dela (padrão: Atendimentos).
+  const openOdonto = (pid, from) => { setOdontoEdit(null); setOdontoPatient(pid || null); setNavReturn(vtNavNormalizeReturn(from, pid)); setActive('odontograma'); };
+  // Item 1: a única chamada de _vtOpenOdontoEdit é a ficha do paciente
+  // (OdoHistModal, vt-pacientes.jsx) — origem registrada como ficha.
+  window._vtOpenOdontoEdit = (pid, examId, data) => { setOdontoEdit({ examId, initialData: data }); setOdontoPatient(pid || null); setNavReturn(vtNavNormalizeReturn({ module: 'pacientes', patientId: pid }, pid)); setActive('odontograma'); };
   const openAgendaNew = (patientName) => { setFocusAgenda(patientName || ''); setActive('agenda'); };
   const iniciarAtendimentoFromAgenda = (appt) => { setFocusAtend({ fromAgenda: appt }); setActive('atendimentos'); };
   const navSearch = { patient: openPatient, owner: openOwner, atendimento: openAtendimento, setActive };
   // adicionar novo animal a partir da ficha do responsável/propriedade
   window.vtAddAnimalFor = (owner, propertyName) => { setFocusPatient({ newFor: { owner: owner || '', property: propertyName || '' } }); setActive('pacientes'); };
+
+  // Item 1: fechar o odontograma volta para a origem registrada em
+  // navReturn (ficha, prontuário de origem ou, no padrão, Atendimentos).
+  // Nada é descartado aqui: o wizard persiste por paciente e o prontuário
+  // grava por autosave/commit — só muda o destino da navegação.
+  const closeOdonto = () => {
+    const dest = vtNavResolveOdontoClose(navReturn);
+    setOdontoEdit(null);
+    setNavReturn(null);
+    if (dest.action === 'openPatient') { openPatient(dest.patientId); return; }
+    if (dest.action === 'reopenProntuario') { setFocusAtend({ patientId: dest.patientId, atendimentoId: dest.atendimentoId, backTo: dest.backTo, returnToPront: true }); setActive('atendimentos'); return; }
+    setActive(dest.module || 'atendimentos');
+  };
 
   const isOdonto = active === 'odontograma';
 
@@ -966,7 +1051,7 @@ function App() {
           {active === 'pacientes' && <PacientesModule key={'pac-'+dataVer} openOdonto={openOdonto} goAgenda={() => setActive('agenda')} openAgendaNew={openAgendaNew} openAtendimento={openAtendimento} focusPatientId={focusPatient} clearFocus={() => setFocusPatient(null)} />}
           {active === 'clientes' && <ClientesModule key={'cli-'+dataVer} openPatient={openPatient} focusOwnerName={focusOwner} clearFocus={() => setFocusOwner(null)} />}
           {active === 'agenda' && <AgendaModule key={'ag-'+dataVer} focusNewPatient={focusAgenda} clearAgendaFocus={() => setFocusAgenda(null)} onIniciarAtendimento={iniciarAtendimentoFromAgenda} />}
-          {active === 'odontograma' && <Odontograma patientId={odontoPatient} examId={odontoEdit?.examId} initialData={odontoEdit?.initialData} onClose={() => { setOdontoEdit(null); setActive('atendimentos'); }} />}
+          {active === 'odontograma' && <Odontograma patientId={odontoPatient} examId={odontoEdit?.examId} initialData={odontoEdit?.initialData} onClose={closeOdonto} />}
           {active === 'atendimentos' && <AtendimentosModule key={'at-'+dataVer} openPatient={openPatient} openOdonto={openOdonto} focus={focusAtend} clearFocus={() => setFocusAtend(null)} />}
           {active === 'insumos' && <EstoqueModule3 key={'est-'+dataVer} />}
           {active === 'financas' && <FinancasModuleV4 key={'fin-'+dataVer} />}

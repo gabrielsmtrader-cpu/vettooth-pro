@@ -399,7 +399,10 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     return p && p.weight ? [{ date: (p.lastVisit && p.lastVisit !== 'Novo') ? p.lastVisit : window.PR.todayBR(), weight: p.weight, score: 5, obs: 'Registro inicial' }] : [];
   };
 
-  const openExisting = (at) => {
+  const openExisting = (at, opts) => {
+    opts = opts || {};
+    // Item 1: backTo da visão do prontuário ('list' ou 'ficha:<patientId>')
+    const backTo = opts.backTo || 'list';
     const p = findPatient(at.patientId); if (!p) return;
     // AB2 (B2): atendimento ATIVO (agendado/confirmado/aguardando/em
     // andamento) de modelo odonto abre na visão do odontograma — a
@@ -408,18 +411,29 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     // o modelo. Atendimento concluído continua abrindo o prontuário,
     // para leitura do registro.
     const _m = at.consultModel || (window.vtModelForType ? window.vtModelForType(at.type) : 'geral');
-    if (_m === 'odonto' && openOdonto && vtIsAgendado(at.status) && !at.fechamento) { openOdonto(at.patientId); return; }
+    if (_m === 'odonto' && openOdonto && vtIsAgendado(at.status) && !at.fechamento) { openOdonto(at.patientId, opts.odontoFrom || (backTo.indexOf('ficha:') === 0 ? { module: 'pacientes', patientId: at.patientId } : { module: 'atendimentos', patientId: at.patientId, atendimentoId: at.id, via: 'list' })); return; }
     const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
-    setView({ mode: 'pront', patient: p, at: merged });
+    setView({ mode: 'pront', patient: p, at: merged, backTo });
   };
-  const openNew = (p) => { setPick(false); setView({ mode: 'pront', patient: p, at: window.prEnsure(window.prBlank(p), p) }); };
+  const openNew = (p, backTo) => { setPick(false); setView({ mode: 'pront', patient: p, at: window.prEnsure(window.prBlank(p), p), backTo: backTo || 'list' }); };
+  // Item 1: reabrir o prontuário DIRETO (sem o desvio para o odontograma
+  // de openExisting) — usado quando o odontograma fecha de volta para o
+  // prontuário de onde foi chamado (foco com returnToPront).
+  const openProntDirect = (at, backTo) => {
+    const p = findPatient(at.patientId); if (!p) return;
+    const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
+    setView({ mode: 'pront', patient: p, at: merged, backTo: backTo || 'list' });
+  };
 
   // foco vindo de outro módulo (ex.: perfil do paciente → novo/abrir atendimento)
   vtUseEffect(() => {
     if (!focus) return;
     if (focus.atendimentoId) {
       const at = atend.find((a) => a.id === focus.atendimentoId);
-      if (at) openExisting(at);
+      // Item 1: backTo vem do foco (ex.: 'ficha:<id>' quando aberto pela ficha)
+      const bt = window.vtNav ? window.vtNav.prontBackTo(focus, focus.patientId || (at && at.patientId)) : 'list';
+      if (at && focus.returnToPront) openProntDirect(at, bt);
+      else if (at) openExisting(at, { backTo: bt });
     } else if (focus.fromAgenda) {
       const appt = focus.fromAgenda;
       const allPats = ((window.VtStore.getData() || {}).patients) || [];
@@ -440,16 +454,16 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           const nextAtList = [ensured, ...atend];
           setAtend(nextAtList);
           if (store) store.setData({ atendimentos: nextAtList });
-          openOdonto(p.id);
+          openOdonto(p.id, { module: 'atendimentos', patientId: p.id, via: 'list' });
         } else {
-          setView({ mode: 'pront', patient: p, at: ensured });
+          setView({ mode: 'pront', patient: p, at: ensured, backTo: 'list' });
         }
       } else {
         window.vtToast('Paciente "' + (appt.patient || '') + '" não encontrado no cadastro.', 'err');
       }
     } else if (focus.patientId) {
       const p = findPatient(focus.patientId);
-      if (p) openNew(p);
+      if (p) openNew(p, window.vtNav ? window.vtNav.prontBackTo(focus, focus.patientId) : 'list');
     }
     if (clearFocus) clearFocus();
   }, [focus]);
@@ -504,8 +518,14 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   };
 
   if (view.mode === 'pront') {
-    return <Prontuario patient={view.patient} atendimento={view.at} weights={weightsFor(view.patient.id)} vaccines={vaccinesFor(view.patient.id)}
-      onBack={() => setView({ mode: 'list' })} onCommit={commit}
+    // Item 1: voltar contextual do prontuário — ficha do paciente quando
+    // aberto a partir dela (reabre via openPatient/focusPatientId, o mesmo
+    // mecanismo de foco já usado para abrir a ficha), senão a lista.
+    const prontBackTo = view.backTo || 'list';
+    const prontBackDest = window.vtNav ? window.vtNav.resolveProntBack(prontBackTo) : { action: 'list' };
+    const prontBackLabel = window.vtNav ? window.vtNav.prontBackLabel(prontBackTo, view.patient.name) : (prontBackTo.indexOf('ficha:') === 0 ? 'Ficha de ' + view.patient.name : 'Atendimentos');
+    return <Prontuario patient={view.patient} atendimento={view.at} weights={weightsFor(view.patient.id)} vaccines={vaccinesFor(view.patient.id)} backLabel={prontBackLabel}
+      onBack={() => { if (prontBackDest.action === 'openPatient' && openPatient) openPatient(prontBackDest.patientId); else setView({ mode: 'list' }); }} onCommit={commit}
       onAddWeight={(w) => addWeight(view.patient, w)} onSaveVaccines={(list) => saveVaccines(view.patient, list, view.at.id)}
       onFinalizar={(at, info) => {
         if (info) {
@@ -536,7 +556,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           commit(at); setDarBaixa(at);
         }
       }}
-      onOpenOdonto={() => { if (openOdonto) openOdonto(view.patient.id); }} />;
+      onOpenOdonto={() => { if (openOdonto) openOdonto(view.patient.id, { module: 'atendimentos', via: 'prontuario', patientId: view.patient.id, atendimentoId: view.at.id, backTo: prontBackTo }); }} />;
   }
 
   const types = ['Todos', ...window.vtConsults().map((t) => t.label)];
@@ -697,7 +717,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
     if (model === 'odonto') {
       window.vtToast('Atendimento iniciado. Abrindo odontograma…', 'ok');
-      if (openOdonto) openOdonto(a.patientId);
+      if (openOdonto) openOdonto(a.patientId, { module: 'atendimentos', patientId: a.patientId, atendimentoId: a.id, via: 'list' });
     } else {
       window.vtToast('Atendimento iniciado. Abrindo prontuário clínico…', 'ok');
       openExisting(next);
