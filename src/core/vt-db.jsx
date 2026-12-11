@@ -48,6 +48,31 @@
   function _clearPending() { try { localStorage.removeItem(PENDING_KEY); } catch {} }
   function _hasPending()   { try { return !!localStorage.getItem(PENDING_KEY); } catch { return false; } }
 
+  // Marcador da última sincronização confirmada (updated_at do servidor) e
+  // carimbo da última edição local — base da regra de adoção por tempo:
+  // o pull adota o remoto quando ele é mais novo que o marcador e o local
+  // não está sujo. Comparações sempre via Date.parse (formatos ISO variam).
+  const REMOTEAT_KEY = 'vettooth:sync:remoteAt';
+  const LOCALAT_KEY  = 'vettooth:sync:localAt';
+  function _getRemoteAt()    { try { return localStorage.getItem(REMOTEAT_KEY); } catch { return null; } }
+  function _setRemoteAt(ts)  { try { if (ts) localStorage.setItem(REMOTEAT_KEY, ts); } catch {} }
+  function _markLocalEdit()  { try { localStorage.setItem(LOCALAT_KEY, new Date().toISOString()); } catch {} }
+  function _clearLocalEdit() { try { localStorage.removeItem(LOCALAT_KEY); } catch {} }
+  function _ts(s) { const t = Date.parse(s || ''); return isNaN(t) ? null : t; }
+  // Local "sujo": push pendente (falha/offline) ou edição local posterior ao
+  // último push confirmado — nesses casos o pull NÃO adota o remoto, para
+  // não perder a edição local (o push dela sobe e vence no servidor).
+  function _isLocalDirty() {
+    if (_hasPending()) return true;
+    try {
+      const localAt = _ts(localStorage.getItem(LOCALAT_KEY));
+      if (localAt === null) return false;
+      const remoteAt = _ts(_getRemoteAt());
+      if (remoteAt === null) return true;
+      return localAt > remoteAt;
+    } catch { return false; }
+  }
+
   function _getEmail() {
     try { return localStorage.getItem('vettooth:session') || null; } catch { return null; }
   }
@@ -81,14 +106,16 @@
     }
 
     try {
+      const sentAt = new Date().toISOString();
       const { error } = await window.vtDB.from('dados_clinica')
-        .upsert({ email, payload, updated_at: new Date().toISOString() });
+        .upsert({ email, payload, updated_at: sentAt });
       if (error) {
         console.warn('[vtSync] push error:', error.message);
         _markPending();
         document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'error' } }));
       } else {
         _clearPending();
+        _setRemoteAt(sentAt);
         console.log('[vtSync] Dados salvos no Supabase ✓');
         document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'ok' } }));
       }
@@ -114,7 +141,7 @@
     if (!window.vtDB || !email) return false;
     try {
       const { data, error } = await window.vtDB.from('dados_clinica')
-        .select('payload').eq('email', email).maybeSingle();
+        .select('payload, updated_at').eq('email', email).maybeSingle();
       if (error) { console.warn('[vtSync] pull error:', error.message); return false; }
       if (!data || !data.payload) {
         // Sem dados no Supabase → push o que existe localmente
@@ -124,7 +151,9 @@
       const remotePayload = window.VtStore && window.VtStore._normalizeData
         ? window.VtStore._normalizeData(data.payload)
         : data.payload;
-      // Mescla: Supabase como base, dados locais têm prioridade (usuário pode ter algo mais novo)
+      // Adoção do remoto: bootstrap (local vazio) ou remoto mais novo que a
+      // última sincronização confirmada, com o local limpo — nunca por
+      // contagem de pacientes (edições/exclusões/itens não mudam a contagem).
       if (window.VtStore && window.VtStore._loadDB && window.VtStore.setData) {
         const localDb = window.VtStore._loadDB();
         const localRaw = (localDb.data && localDb.data[email]) || {};
@@ -135,16 +164,33 @@
         // serializados como texto dentro do JSONB.
         if (typeof data.payload === 'string') {
           window.VtStore._setDataRaw(email, remotePayload);
+          _setRemoteAt(data.updated_at);
+          _clearLocalEdit();
           setTimeout(_push, 500);
           console.log('[vtSync] Formato legado do workspace corrigido ✓');
           return true;
         }
-        // Se o local não tem pacientes mas o Supabase tem → usa Supabase
+        const remoteAt = data.updated_at || null;
+        // Bootstrap: navegador vazio (local sem pacientes) adota o remoto,
+        // como sempre foi — é o caminho do primeiro acesso/restauração.
         const sbPats = (remotePayload.patients || []).length;
         const localPats = (local.patients || []).length;
-        if (sbPats > localPats) {
+        if (localPats === 0 && sbPats > 0) {
           window.VtStore._setDataRaw(email, remotePayload);
+          _setRemoteAt(remoteAt);
+          _clearLocalEdit();
           console.log('[vtSync] Dados restaurados do Supabase ✓', sbPats, 'pacientes');
+          return true;
+        }
+        // Regra por carimbo de tempo: adota o remoto quando ele é MAIS NOVO
+        // que a última sincronização confirmada e o local não está sujo.
+        const remoteTs = _ts(remoteAt);
+        const markerTs = _ts(_getRemoteAt());
+        if (remoteTs !== null && (markerTs === null || remoteTs > markerTs) && !_isLocalDirty()) {
+          window.VtStore._setDataRaw(email, remotePayload);
+          _setRemoteAt(remoteAt);
+          _clearLocalEdit();
+          console.log('[vtSync] Dados atualizados do Supabase ✓ (remoto mais novo)');
           return true;
         }
       }
@@ -180,6 +226,7 @@
       // Patcha setData para push automático
       window.VtStore.setData = function (patch) {
         origSetData.call(this, patch);
+        _markLocalEdit();
         _schedulePush();
       };
     }
