@@ -297,7 +297,7 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
     <div className="fin-modal-bg" onClick={onClose}>
       <div className="fin-modal" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
         <button className="fin-modal-x" onClick={onClose}>×</button>
-        <h3>{initial ? 'Editar atendimento' : 'Novo atendimento'}</h3>
+        <h3>{initial ? 'Editar atendimento' : 'Agendar atendimento'}</h3>
         <p>{initial ? 'Atualize os dados do agendamento.' : <>Agende um atendimento — entra na lista como <b>Agendado</b>.</>}</p>
         {picked ? (
           <div className="pr-pick-row" style={{ cursor: 'default', background: 'var(--bg)', borderRadius: 10, padding: 10 }}>
@@ -389,7 +389,6 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const [weights, setWeights] = vtUseState(() => { const d = store && store.getData(); return (d && d.weights) || {}; });
   const [vaccines, setVaccines] = vtUseState(() => { const d = store && store.getData(); return (d && d.vaccines) || {}; });
   const [view, setView] = vtUseState({ mode: 'list' });
-  const [pick, setPick] = vtUseState(false);
   const [novo, setNovo] = vtUseState(false);
   const [editAt, setEditAt] = vtUseState(null);
   const [finalizar, setFinalizar] = vtUseState(null);
@@ -399,12 +398,13 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const [tab, setTab] = vtUseState('hoje');
   const [histSearch, setHistSearch] = vtUseState('');
   const [expMes, setExpMes] = vtUseState(null);
-  const [pq, setPq] = vtUseState('');
   const [q, setQ] = vtUseState('');
   const [filterType, setFilterType] = vtUseState('Todos');
   const [layout, setLayout] = vtUseState('cards');
   const [filterVet, setFilterVet] = vtUseState('Todos');
   const [heroQ, setHeroQ] = vtUseState('');
+  // ITEM 3 — paciente aguardando a escolha do tipo no walk-in ("Atender agora")
+  const [walkIn, setWalkIn] = vtUseState(null);
 
   const findPatient = (id) => patients.find((p) => p.id === id);
   const persistAgenda = (next) => { setAgenda(next); if (store) store.setData({ agendaAppts: next }); };
@@ -466,7 +466,28 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
     setView({ mode: 'pront', patient: p, at: merged, backTo });
   };
-  const openNew = (p, backTo) => { setPick(false); setView({ mode: 'pront', patient: p, at: window.prEnsure(window.prBlank(p), p), backTo: backTo || 'list' }); };
+  // ITEM 1+3 (merge) — openNew unificado: o 2º argumento pode ser o backTo
+  // (string 'list' | 'ficha:<id>', vindo do foco do Item 1) ou o modelo dos
+  // chips do walk-in (objeto { id, label }, Item 3). Sem modelo, o prBlank
+  // nasce Clínica Geral como sempre; com modelo, a escolha vai como base ao
+  // prBlank. Walk-in de Odontologia persiste e abre direto no odontograma
+  // (mesmo desvio do openExisting), registrando a origem p/ o voltar.
+  const openNew = (p, arg) => {
+    let backTo = 'list'; let model = null;
+    if (typeof arg === 'string') backTo = arg;
+    else if (arg && typeof arg === 'object') { model = arg; if (arg.backTo) backTo = arg.backTo; }
+    const ensured = window.prEnsure(window.prBlank(p, model ? { type: model.label, consultModel: model.id } : undefined), p);
+    if ((ensured.consultModel || 'geral') === 'odonto' && openOdonto) {
+      const nextAtList = [ensured, ...atend];
+      setAtend(nextAtList);
+      if (store) store.setData({ atendimentos: nextAtList });
+      openOdonto(p.id, backTo.indexOf('ficha:') === 0
+        ? { module: 'pacientes', patientId: p.id }
+        : { module: 'atendimentos', via: 'prontuario', patientId: p.id, atendimentoId: ensured.id, backTo });
+      return;
+    }
+    setView({ mode: 'pront', patient: p, at: ensured, backTo });
+  };
   // Item 1: reabrir o prontuário DIRETO (sem o desvio para o odontograma
   // de openExisting) — usado quando o odontograma fecha de volta para o
   // prontuário de onde foi chamado (foco com returnToPront).
@@ -839,7 +860,11 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     window.vtToast('Atendimento cancelado.', 'ok');
   };
   const retornoAt = (a) => { window.vtToast('Abra a Agenda para marcar o retorno de ' + a.patientName + '.', 'ok'); };
-  const pickList = patients.filter((p) => p.status !== 'Óbito' && p.name.toLowerCase().includes(pq.toLowerCase()));
+  // ITEM 3 — modelos dos chips do walk-in: a MESMA lista do seletor de
+  // especialidade do prontuário (PrConsulta, vt-prontuario-exam.jsx):
+  // window.vtConsultModels() com fallback em window.PR.consultModels.
+  const walkModels = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels) || [];
+  const heroResults = patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(heroQ.toLowerCase()) || (p.owner || '').toLowerCase().includes(heroQ.toLowerCase())));
 
   // ----- listas por aba (Bloco 3) -----
   const fSearch = (a) => (a.patientName || '').toLowerCase().includes(q.toLowerCase()) || (a.type || '').toLowerCase().includes(q.toLowerCase());
@@ -935,7 +960,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     <div>
       <div className="vt-page-head vt-head-row">
         <div><h1>Atendimentos</h1><p>{atend.length} atendimentos · prontuário eletrônico</p></div>
-        <button className="vt-btn-primary" onClick={() => setNovo(true)}><VtIcon name="plus" size={17} /> Novo atendimento</button>
+        <button className="vt-btn-primary" onClick={() => setNovo(true)}><VtIcon name="plus" size={17} /> Agendar atendimento</button>
       </div>
 
       {/* Central de Atendimento — busca grande para iniciar o atendimento */}
@@ -952,14 +977,26 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         </div>
         {heroQ.trim() && (
           <div className="vt-at-central-results">
-            {patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(heroQ.toLowerCase()) || (p.owner || '').toLowerCase().includes(heroQ.toLowerCase()))).slice(0, 8).map((p) => (
-              <button key={p.id} className="pr-pick-row" onClick={() => { setHeroQ(''); openNew(p); }}>
+            {heroResults.slice(0, 8).map((p) => (
+              <div key={p.id} className="pr-pick-row" style={{ cursor: 'default' }}>
                 <PetAvatar p={p} />
                 <span style={{ flex: 1 }}><b>{p.name}</b><i>{[p.species, p.breed, p.owner].filter(Boolean).join(' · ')}</i></span>
-                <span className="vt-at-central-go">Iniciar <VtIcon name="chevron" size={15} /></span>
-              </button>
+                <button className="vt-btn-primary" onClick={() => setWalkIn(walkIn && walkIn.id === p.id ? null : p)}>Atender agora</button>
+                <button className="vt-btn-ghost" onClick={() => openPatient && openPatient(p.id)}>Ver ficha</button>
+              </div>
             ))}
-            {patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(heroQ.toLowerCase()) || (p.owner || '').toLowerCase().includes(heroQ.toLowerCase()))).length === 0 && <p className="pr-empty" style={{ padding: '10px 4px' }}>Nenhum paciente encontrado para “{heroQ}”.</p>}
+            {heroResults.length === 0 && <p className="pr-empty" style={{ padding: '10px 4px' }}>Nenhum paciente encontrado para “{heroQ}”.</p>}
+          </div>
+        )}
+        {walkIn && (
+          <div className="vt-at-central-results">
+            <p style={{ margin: '4px 4px 8px', fontSize: 13 }}>Atender agora — <b>{walkIn.name}</b>: escolha o tipo da consulta</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '0 4px 4px' }}>
+              {walkModels.map((m) => (
+                <button key={m.id} className="vt-btn-ghost" onClick={() => { const p = walkIn; setWalkIn(null); setHeroQ(''); openNew(p, m); }}>{m.label}</button>
+              ))}
+              <button className="vt-btn-ghost" onClick={() => setWalkIn(null)}>Cancelar</button>
+            </div>
           </div>
         )}
       </div>
@@ -1067,27 +1104,6 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
                   </div>
                 );
               })}
-        </div>
-      )}
-
-      {pick && (
-        <div className="fin-modal-bg" onClick={() => setPick(false)}>
-          <div className="fin-modal" style={{ width: 460 }} onClick={(e) => e.stopPropagation()}>
-            <h3>Novo atendimento</h3>
-            <p>Selecione o paciente para abrir o prontuário eletrônico.</p>
-            <div className="vt-search inline" style={{ margin: '4px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar paciente..." value={pq} onChange={(e) => setPq(e.target.value)} /></div>
-            <div className="pr-pick">
-              {pickList.map((p) => (
-                <button key={p.id} className="pr-pick-row" onClick={() => openNew(p)}>
-                  <PetAvatar p={p} />
-                  <span style={{ flex: 1 }}><b>{p.name}</b><i>{p.species} · {p.breed} · {p.owner}</i></span>
-                  <VtIcon name="chevron" size={16} />
-                </button>
-              ))}
-              {pickList.length === 0 && <p className="pr-empty">Nenhum paciente encontrado.</p>}
-            </div>
-            <div className="fin-modal-actions" style={{ marginTop: 10 }}><button className="vt-btn-ghost" onClick={() => setPick(false)}>Cancelar</button></div>
-          </div>
         </div>
       )}
 

@@ -100,6 +100,40 @@ window.PR = (function () {
 /* ---------- Esqueleto de um atendimento completo ---------- */
 function prBlank(patient, base) {
   const D = window.VtData;
+  /* ITEM 3 (walk-in "Atender agora"): a base pode trazer a escolha
+     explícita de modelo dos chips de vt-atendimentos.jsx —
+     { type: <label do modelo>, consultModel: <id do modelo> }. Com
+     consultModel na base, o modelo da base VENCE a derivação por label
+     (vtModelForType('Modelo Livre') cairia em 'geral' pelo palpite) e
+     type/value derivam como na troca de especialidade do prontuário
+     (useModel, vt-prontuario-exam.jsx): type = label do modelo (quando
+     a base não traz type) e value = preço do primeiro tipo do USUÁRIO
+     com aquele modelo; sem tipo do usuário para o modelo, vale o tipo
+     padrão de fábrica (rodada Clínica Geral: VT_CONSULT_DEFAULTS ||
+     VtData.consultTypes, normalizado como o vtConsults faz); modelo
+     sem nenhum tipo (ex.: Modelo Livre) nasce sem valor, como hoje.
+     Sem base — ou só com type, como mirrorAgenda e o focus da Agenda —
+     o comportamento é exatamente o anterior a esta rodada. */
+  const modelId = (base && base.consultModel)
+    || ((base && base.type && window.vtModelForType) ? window.vtModelForType(base.type) : 'geral');
+  let walkType = null, walkValue = null;
+  if (base && base.consultModel) {
+    if (!base.type) {
+      const models = (window.vtConsultModels ? window.vtConsultModels() : (window.PR ? window.PR.consultModels : [])) || [];
+      const m = models.find((x) => x.id === base.consultModel);
+      if (m) walkType = m.label;
+    }
+    if (base.value == null || base.value === '') {
+      const tipos = window.vtConsults ? window.vtConsults() : [];
+      let ct = tipos.find((c) => c.model === base.consultModel) || null;
+      if (!ct) {
+        const defs = ((window.VT_CONSULT_DEFAULTS || (window.VtData && window.VtData.consultTypes) || []))
+          .map((t) => ({ ...t, price: window.vtConsultPrice ? window.vtConsultPrice(t.price) : (Number(t.price) || 0), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
+        ct = defs.find((c) => c.model === base.consultModel) || null;
+      }
+      if (ct && ct.price) walkValue = ct.price;
+    }
+  }
   return Object.assign({
     id: 'A' + Date.now().toString(36),
     patientId: patient.id,
@@ -107,14 +141,14 @@ function prBlank(patient, base) {
     status: 'em_andamento',
     date: window.PR.todayBR(),
     time: window.PR.nowHM(),
-    type: 'Consulta – Clínica Geral',
+    type: walkType || 'Consulta – Clínica Geral',
     vet: 'M.V. ' + (window.vtCurrentVet ? window.vtCurrentVet() : 'Veterinário'),
     vetColor: (window.vtVets ? (window.vtVets()[0] || {}).color : null) || '#14a8a0',
     local: 'Clínica própria',
     motivo: '', queixa: '',
     alergias: '',
     comorbidades: [], medicacoesUso: '', vacinacao: '', vermifugacao: '',
-    consultModel: (base && base.type && window.vtModelForType) ? window.vtModelForType(base && base.type) : 'geral',
+    consultModel: modelId,
     weight: patient.weight || '',
     isRetorno: false,
     anamnese: {}, exame: {}, exameObs: '', roteiro: {},
@@ -129,7 +163,7 @@ function prBlank(patient, base) {
     agendamentos: [], retornos: [], documentos: [], medicamentos: [], cirurgias: [], internacoes: [], vendas: [],
     vacinas: [],
     final: { vetSign: '', tutorSign: '', retorno: '', email: '', auditoria: false },
-    value: '',
+    value: walkValue != null ? walkValue : '',
   }, base || {});
 }
 
