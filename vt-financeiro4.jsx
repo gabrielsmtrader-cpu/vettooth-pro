@@ -720,33 +720,50 @@ function AReceberV4() {
 function FinancasModuleV4() {
   const FinancasModule = window.FinancasModule;
   const [tab, setTab] = vtUseState('visao');
+  const [det, setDet] = vtUseState('dre');
   const [fin, setFin] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
     return (d && d.fin) || { tx: [] };
   });
 
+  /* Item 4 — barra enxuta: 17 abas → 6.
+     - "A Pagar" é a atual Contas a Pagar (ContasPagarV4), só o rótulo muda.
+     - "Lançamentos" = Receitas + Despesas (LancamentosTab, vt-financeiro.jsx).
+     - "Fluxo Previsto" virou alternância dentro do Fluxo de Caixa.
+     - Precificação/Pagamentos/Comissões foram para Configurações.
+     - "IA Financeira" virou cartões na Visão Geral.
+     - O resto vive no menu "Detalhes ▾" (sub-barra, mesma classe fin-tabs). */
   const TABS = [
     { id: 'visao',        label: 'Visão Geral' },
     { id: 'fluxo',        label: 'Fluxo de Caixa' },
-    { id: 'fluxo_prev',   label: 'Fluxo Previsto' },
     { id: 'a_receber',    label: 'A Receber' },
-    { id: 'receitas',     label: 'Receitas' },
-    { id: 'despesas',     label: 'Despesas' },
-    { id: 'contas_pagar', label: 'Contas a Pagar' },
-    { id: 'contas_banco', label: 'Contas e Cartões' },
-    { id: 'conciliacao',  label: 'Conciliação' },
-    { id: 'dre',          label: 'DRE' },
-    { id: 'orcamentos',   label: 'Orçamentos' },
-    { id: 'precificacao', label: 'Precificação' },
-    { id: 'comissoes',    label: 'Comissões' },
-    { id: 'assinaturas',  label: 'Assinaturas' },
-    { id: 'pagamentos',   label: 'Pagamentos' },
-    { id: 'projecoes',    label: 'Projeções' },
-    { id: 'ia',           label: 'IA Financeira' },
+    { id: 'contas_pagar', label: 'A Pagar' },
+    { id: 'lancamentos',  label: 'Lançamentos' },
+    { id: 'detalhes',     label: 'Detalhes ▾' },
   ];
+  const DETALHES = [
+    { id: 'dre',          label: 'DRE' },
+    { id: 'conciliacao',  label: 'Conciliação' },
+    { id: 'contas_banco', label: 'Contas e Cartões' },
+    { id: 'projecoes',    label: 'Projeções' },
+    { id: 'orcamentos',   label: 'Orçamentos' },
+    { id: 'assinaturas',  label: 'Assinaturas' },
+  ];
+  const DET_IDS = DETALHES.map((d) => d.id);
+  // Ids das 17 abas antigas que apontavam para o segundo nível.
+  const LEGACY_DET = ['dre', 'conciliacao', 'contas_banco', 'projecoes', 'orcamentos', 'assinaturas'];
+  // Navegação tolerante a estado antigo: qualquer id fora das 6 abas
+  // cai para a Visão Geral; id de segundo nível abre Detalhes nele.
+  const goTab = (id) => {
+    if (DET_IDS.includes(id) || LEGACY_DET.includes(id)) { setDet(id); setTab('detalhes'); return; }
+    if (id === 'fluxo_prev') { setTab('fluxo'); return; }
+    if (id === 'receitas' || id === 'despesas') { setTab('lancamentos'); return; }
+    setTab(TABS.some((t) => t.id === id) ? id : 'visao');
+  };
 
   // Abas cujo conteúdo vive no FinancasModule original
-  const OLD_TABS = ['visao','fluxo','receitas','despesas','orcamentos','precificacao','comissoes','assinaturas','pagamentos','projecoes','ia'];
+  const OLD_TABS = ['visao', 'fluxo', 'lancamentos'];
+  const OLD_DET = ['projecoes', 'orcamentos', 'assinaturas'];
 
   return (
     <div>
@@ -755,25 +772,36 @@ function FinancasModuleV4() {
         <p>Gestão financeira completa da clínica</p>
       </div>
 
-      {/* Único tab bar unificado */}
+      {/* Único tab bar unificado — 6 abas */}
       <div className="fin-tabs">
         {TABS.map(t => (
-          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => goTab(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
 
+      {/* Sub-barra do menu "Detalhes ▾" */}
+      {tab === 'detalhes' && (
+        <div className="fin-tabs">
+          {DETALHES.map(d => (
+            <button key={d.id} className={det === d.id ? 'active' : ''} onClick={() => setDet(d.id)}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Conteúdo das abas originais — hideTabs suprime o header/tabs interno */}
       {OLD_TABS.includes(tab) && <FinancasModule key={tab} hideTabs={true} initialTab={tab} />}
+      {tab === 'detalhes' && OLD_DET.includes(det) && <FinancasModule key={'det-' + det} hideTabs={true} initialTab={det} />}
 
       {/* Conteúdo das abas novas v4 */}
-      {tab === 'fluxo_prev'   && <FluxoCaixaPrevistoReal fin={fin} />}
       {tab === 'a_receber'    && <AReceberV4 key="ar" />}
       {tab === 'contas_pagar' && <ContasPagarV4 />}
-      {tab === 'contas_banco' && <ContasCartoes fin={fin} />}
-      {tab === 'conciliacao'  && <ConciliacaoCartoes fin={fin} />}
-      {tab === 'dre'          && <DRECompetencia fin={fin} />}
+      {tab === 'detalhes' && det === 'contas_banco' && <ContasCartoes fin={fin} />}
+      {tab === 'detalhes' && det === 'conciliacao'  && <ConciliacaoCartoes fin={fin} />}
+      {tab === 'detalhes' && det === 'dre'          && <DRECompetencia fin={fin} />}
     </div>
   );
 }

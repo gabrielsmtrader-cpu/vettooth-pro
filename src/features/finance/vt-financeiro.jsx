@@ -645,6 +645,9 @@ function vtKpiLocalFin(input) {
   return { fatMes: fatMesL, fatMesPago: fatMesPagoL, fatMesPendente: fatMesPendenteL, custoMes: custoMesL, ticket: ticketL, ticketN: ticketNL, taxaRetorno: taxaRetornoL, retornoNum: retornoNumL, retornoDen: retornoDenL, procMes: procMesL };
 }
 function VisaoGeralTab({ fin, save }) {
+  // Item 4: alertas da antiga aba "IA Financeira" e o painel ABC
+  // vivem agora na Visão Geral (componentes em vt-financeiro3.jsx).
+  const IAAlertasCards = window.IAAlertasCards, FinAbcPanel = window.FinAbcPanel;
   const now = new Date();
   const year = now.getFullYear();
   const ymNow = year + '-' + String(now.getMonth() + 1).padStart(2, '0');
@@ -812,6 +815,9 @@ function VisaoGeralTab({ fin, save }) {
           <b style={{ color: metaPct >= 100 ? 'var(--green)' : 'var(--teal-d)' }}>{metaPct.toFixed(0)}%{metaPct >= 100 ? ' · meta batida 🎉' : ''}</b>
         </div>
       </div>
+
+      {IAAlertasCards && <IAAlertasCards fin={fin} />}
+      {FinAbcPanel && <FinAbcPanel />}
     </div>
   );
 }
@@ -827,10 +833,34 @@ function FinEmBreve({ title, desc }) {
   );
 }
 
+/* Item 4 — aba "Lançamentos": Receitas + Despesas numa tela só, com
+   alternância interna de tipo. Reaproveita ReceitasTab/DespesasTab
+   sem reescrevê-las; em "Todos" as duas listas aparecem em sequência. */
+function LancamentosTab({ fin, save }) {
+  const [tipo, setTipo] = vtUseState('todos');
+  const ReceitasTab = window.ReceitasTab, DespesasTab = window.DespesasTab;
+  return (
+    <div>
+      <div className="fin-toolbar">
+        <div className="vt-segmented">
+          {[['todos', 'Todos'], ['receitas', 'Receitas'], ['despesas', 'Despesas']].map(([id, l]) => (
+            <button key={id} className={tipo === id ? 'active' : ''} onClick={() => setTipo(id)}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {(tipo === 'todos' || tipo === 'receitas') && ReceitasTab && <ReceitasTab fin={fin} save={save} />}
+      {(tipo === 'todos' || tipo === 'despesas') && DespesasTab && <DespesasTab fin={fin} save={save} />}
+    </div>
+  );
+}
+
 /* ---------------- Módulo ---------------- */
 function FinancasModule({ hideTabs, initialTab } = {}) {
   const [fin, save] = useFin();
-  const [tab, setTab] = vtUseState(initialTab || 'visao');
+  // Item 4: aba salva/desconhecida (ids antigos das 17 abas) cai para
+  // a Visão Geral em vez de renderizar tela vazia.
+  const FIN_VALID_TABS = ['visao', 'fluxo', 'lancamentos', 'receitas', 'despesas', 'orcamentos', 'precificacao', 'comissoes', 'assinaturas', 'pagamentos', 'projecoes', 'ia'];
+  const [tab, setTab] = vtUseState(FIN_VALID_TABS.includes(initialTab) ? initialTab : 'visao');
   const FluxoCaixaTab = window.FluxoCaixaTab, ReceitasTab = window.ReceitasTab, DespesasTab = window.DespesasTab, OrcamentosFinTab = window.OrcamentosFinTab, PrecificacaoTab = window.PrecificacaoTab;
   const AssinaturasTab = window.AssinaturasTab, ProjecoesTab = window.ProjecoesTab, IAFinanceiraTab = window.IAFinanceiraTab;
   const tabs = [
@@ -844,6 +874,7 @@ function FinancasModule({ hideTabs, initialTab } = {}) {
       {!hideTabs && <div className="fin-tabs">{tabs.map(([id, l]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>}
       {tab === 'visao' && <VisaoGeralTab fin={fin} save={save} />}
       {tab === 'fluxo' && <FluxoCaixaTab fin={fin} save={save} />}
+      {tab === 'lancamentos' && <LancamentosTab fin={fin} save={save} />}
       {tab === 'receitas' && <ReceitasTab fin={fin} save={save} />}
       {tab === 'despesas' && <DespesasTab fin={fin} save={save} />}
       {tab === 'orcamentos' && <OrcamentosFinTab />}
@@ -857,4 +888,4 @@ function FinancasModule({ hideTabs, initialTab } = {}) {
   );
 }
 
-Object.assign(window, { FinancasModule });
+Object.assign(window, { FinancasModule, PagamentosTab, LancamentosTab });

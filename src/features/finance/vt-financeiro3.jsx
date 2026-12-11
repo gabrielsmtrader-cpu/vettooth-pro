@@ -275,12 +275,15 @@ function ProjecoesTab({ fin, save }) {
 
 /* ============================================================
    B3 — IA Financeira
+   Item 4 (financeiro enxuto): o cálculo dos insights foi extraído
+   para fin3CalcInsights(fin) — MESMOS cálculos e textos de antes —
+   para ser reaproveitado pelos cartões da Visão Geral
+   (IAAlertasCards, abaixo) sem duplicar a lógica. A aba própria
+   deixou de existir; IAFinanceiraTab continua definida e usando a
+   mesma função.
    ============================================================ */
-function IAFinanceiraTab({ fin }) {
-  const [insights, setInsights] = vtUseState(null);
-  const [analisadoEm, setAnalisadoEm] = vtUseState('');
-
-  const analisar = () => {
+function fin3CalcInsights(fin) {
+  {
     const now = new Date();
     const store = (window.VtStore && window.VtStore.getData()) || {};
     const agenda = store.agendaAppts || [];
@@ -325,8 +328,17 @@ function IAFinanceiraTab({ fin }) {
       { icon: taxaCancel > 20 ? '🚨' : '✅', tone: taxaCancel > 20 ? 'down' : 'up', title: 'Taxa de cancelamento', value: taxaCancel.toFixed(0) + '%', desc: taxaCancel > 20 ? `Acima do recomendado (20%). Reforce confirmações com os tutores.` : `Dentro do esperado (${cancelMes} de ${apMes.length} agendamentos).` },
       { icon: '💡', tone: 'neutral', title: 'Ticket médio ideal', value: finBRL(idealTicket), desc: `Atual ${finBRL(ticket)}. Para alcançar a meta de ${finBRL(meta)} com o volume atual.` },
     ];
-    setInsights(cards);
-    setAnalisadoEm(now.toLocaleString('pt-BR'));
+    return cards;
+  }
+}
+
+function IAFinanceiraTab({ fin }) {
+  const [insights, setInsights] = vtUseState(null);
+  const [analisadoEm, setAnalisadoEm] = vtUseState('');
+
+  const analisar = () => {
+    setInsights(fin3CalcInsights(fin));
+    setAnalisadoEm(new Date().toLocaleString('pt-BR'));
     window.vtToast('Análise concluída.', 'ok');
   };
 
@@ -382,4 +394,132 @@ function IAFinanceiraTab({ fin }) {
   );
 }
 
-Object.assign(window, { AssinaturasTab, AssinaturaModal, ProjecoesTab, IAFinanceiraTab });
+/* ============================================================
+   Item 4 — Cartões de alertas/insights da IA Financeira na
+   Visão Geral (a aba "IA Financeira" deixou de existir).
+   Reaproveita fin3CalcInsights — mesmos cálculos e textos.
+   ============================================================ */
+function IAAlertasCards({ fin }) {
+  const cards = fin3CalcInsights(fin);
+  const toneColor = { up: ['var(--green)', 'var(--green-t)'], down: ['var(--red)', 'var(--red-t)'], neutral: ['var(--teal-d)', 'var(--teal-t)'] };
+  if (!cards.length) return null;
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <h3 className="vt-sec-title" style={{ marginBottom: 12 }}>Alertas do mês</h3>
+      <div className="fin-ia-grid">
+        {cards.map((c, i) => { const [cc, bg] = toneColor[c.tone] || toneColor.neutral; return (
+          <div key={i} className="vt-card fin-prem fin-ia-card">
+            <span className="fin-ia-ic" style={{ background: bg }}>{c.icon}</span>
+            <div className="fin-ia-body">
+              <div className="fin-ia-title">{c.title}</div>
+              <div className="fin-ia-value" style={{ color: cc }}>{c.value}</div>
+              <div className="fin-ia-desc">{c.desc}</div>
+            </div>
+          </div>
+        ); })}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   Item 4 — Painel "Procedimentos & Produtos — Curva ABC"
+   Fonte: at.itens[] dos atendimentos REALIZADOS (mesmo critério
+   de vtIsRealizado, vt-atendimentos.jsx: sem status de cancelado/
+   arquivado e fora de agendado/confirmado/aguardando/em_andamento),
+   itens montados por vtFlow.montarItens. Recorte: o mesmo dos
+   "Top 5 procedimentos/produtos" da Visão Geral, que agregam SEM
+   filtro de data (histórico completo dos realizados) — por isso o
+   painel também não filtra por mês.
+   Identidade do item: refId (id do catálogo) quando existe; senão
+   nome normalizado (trim/caixa/espaços) + tipo.
+   Custo = Σ item.custo (custo de INSUMOS do item, já total da linha
+   em montarItens). Margem = receita − custo, rotulada no painel
+   como "margem sobre insumos" (não inclui tempo/equipe).
+   Classes: A até 80% da receita acumulada, B até 95%, C restante —
+   a classe é decidida pelo % acumulado ANTES da linha (a linha que
+   cruza o limite fica na classe anterior).
+   ============================================================ */
+function fin3AbcNorm(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' '); }
+function fin3AtRealizado(a) {
+  if (!a) return false;
+  const s = a.status;
+  if (s === 'arquivado' || s === 'cancelado') return false;
+  if (['agendado', 'confirmado', 'aguardando', 'em_andamento'].includes(s)) return false;
+  return true;
+}
+function fin3AbcCalc(atendimentos) {
+  const map = {};
+  (atendimentos || []).forEach((a) => {
+    if (!fin3AtRealizado(a)) return;
+    (a.itens || []).forEach((it) => {
+      if (!it) return;
+      const nome = String(it.nome || it.tipo || '—').trim() || '—';
+      const key = it.refId ? ('ref:' + it.refId) : ('nome:' + fin3AbcNorm(nome) + '|' + fin3AbcNorm(it.tipo || ''));
+      const e = map[key] || (map[key] = { key, nome, tipo: it.tipo || '', qtd: 0, receita: 0, custo: 0 });
+      e.qtd += Number(it.qtd) || 1;
+      e.receita += Number(it.valor) || 0;
+      e.custo += Number(it.custo) || 0;
+    });
+  });
+  const rows = Object.values(map).sort((x, y) => y.receita - x.receita);
+  const total = rows.reduce((s, r) => s + r.receita, 0);
+  let acc = 0;
+  rows.forEach((r) => {
+    r.margem = r.receita - r.custo;
+    r.classe = acc < 80 ? 'A' : acc < 95 ? 'B' : 'C';
+    acc += total > 0 ? (r.receita / total) * 100 : 0;
+    r.pctAcum = acc;
+  });
+  return { rows, total };
+}
+
+function FinAbcPanel() {
+  const store = (window.VtStore && window.VtStore.getData()) || {};
+  const abc = fin3AbcCalc(store.atendimentos || []);
+  const rows = abc.rows;
+  return (
+    <div className="vt-card vt-sec fin-prem" style={{ marginBottom: 16 }}>
+      <h3 className="vt-sec-title">Procedimentos &amp; Produtos — Curva ABC</h3>
+      <p className="vt-muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>
+        A partir dos itens dos atendimentos realizados (histórico completo, mesmo recorte dos Top 5 acima).
+        Margem sobre insumos = receita − custo de insumos dos itens (não inclui tempo nem equipe).
+        Classe A: até 80% da receita acumulada · B: até 95% · C: restante.
+      </p>
+      {rows.length === 0 ? (
+        <p className="vt-empty" style={{ padding: '10px 0' }}>Sem itens de atendimentos realizados ainda.</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="pr-dtable">
+            <thead>
+              <tr>
+                <th>Procedimento / Produto</th>
+                <th style={{ textAlign: 'right' }}>Qtd</th>
+                <th style={{ textAlign: 'right' }}>Receita</th>
+                <th style={{ textAlign: 'right' }}>Custo de insumos</th>
+                <th style={{ textAlign: 'right' }}>Margem sobre insumos</th>
+                <th style={{ textAlign: 'right' }}>% acum.</th>
+                <th style={{ textAlign: 'center' }}>Classe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <td><b>{r.nome}</b>{r.tipo && <i style={{ display: 'block', fontSize: 11, color: 'var(--muted)', fontStyle: 'normal' }}>{r.tipo}</i>}</td>
+                  <td style={{ textAlign: 'right' }}>{r.qtd}</td>
+                  <td style={{ textAlign: 'right' }}>{finBRL(r.receita)}</td>
+                  <td style={{ textAlign: 'right' }}>{finBRL(r.custo)}</td>
+                  <td style={{ textAlign: 'right', color: r.margem >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>{finBRL(r.margem)}</td>
+                  <td style={{ textAlign: 'right' }}>{r.pctAcum.toFixed(1)}%</td>
+                  <td style={{ textAlign: 'center' }}><b>{r.classe}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+Object.assign(window, { AssinaturasTab, AssinaturaModal, ProjecoesTab, IAFinanceiraTab, IAAlertasCards, FinAbcPanel, fin3CalcInsights, fin3AbcCalc });

@@ -3122,6 +3122,11 @@ function ServiceCatalogTab() {
 
 function ConfigModule() {
   const [tab, setTab] = vtUseState(null);
+  // Item 4: Precificação, Pagamentos e Comissões (Split) saíram da
+  // barra do Financeiro e vivem aqui em Configurações. Os três são
+  // globais: PrecificacaoTab (vt-financeiro2.jsx), PagamentosTab
+  // (vt-financeiro.jsx) e SplitTab (vt-split.jsx).
+  const PrecificacaoTab = window.PrecificacaoTab, PagamentosTab = window.PagamentosTab, SplitTab = window.SplitTab;
 
   const groups = [
     { title: 'Clínica', items: [
@@ -3146,6 +3151,9 @@ function ConfigModule() {
       { id: 'agenda',        icon: 'bell',          label: 'Agenda',                desc: 'Horários, slots, feriados e disponibilidade' },
       { id: 'estoque',       icon: 'box',           label: 'Estoque',               desc: 'Categorias, unidades, fornecedores e alertas' },
       { id: 'financeiro',    icon: 'receipt',       label: 'Financeiro',            desc: 'Formas de pagamento, ISS e regras de cobrança' },
+      { id: 'precificacao',  icon: 'dollar',        label: 'Precificação',          desc: 'Preços de consultas, catálogo e calculadora de markup' },
+      { id: 'pagamentos',    icon: 'receipt',       label: 'Pagamentos',            desc: 'Formas de pagamento e taxas de maquininha' },
+      { id: 'comissoes',     icon: 'users',         label: 'Comissões',             desc: 'Split por profissional e repasses' },
     ]},
     { title: 'Sistema', items: [
       { id: 'sistema',       icon: 'gear',          label: 'Sistema',               desc: 'Idioma, moeda, cores e tipo de operação' },
@@ -3205,6 +3213,9 @@ function ConfigModule() {
         {tab === 'agenda'         && <AgendaConfigTab />}
         {tab === 'estoque'        && <EstoqueConfigTab />}
         {tab === 'financeiro'     && <FinanceiroConfigTab />}
+        {tab === 'precificacao'   && (PrecificacaoTab ? <PrecificacaoTab /> : <p className="vt-empty">Precificação indisponível.</p>)}
+        {tab === 'pagamentos'     && (PagamentosTab ? <PagamentosTab /> : <p className="vt-empty">Pagamentos indisponível.</p>)}
+        {tab === 'comissoes'      && (SplitTab ? <SplitTab /> : <p className="vt-empty">Comissões indisponível.</p>)}
       </div>
     );
   }

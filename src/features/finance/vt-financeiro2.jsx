@@ -27,6 +27,10 @@ function f2num(v) { return Number(String(v == null ? '' : v).replace(/[^\d,.-]/g
 
 /* ============ Fluxo de Caixa ============ */
 function FluxoCaixaTab({ fin }) {
+  // Item 4: "Fluxo Previsto" deixou de ser aba — vira a alternância
+  // Previsto/Realizado aqui dentro. Nenhum cálculo dos dois muda:
+  // "Previsto" renderiza o FluxoCaixaPrevistoReal (vt-financeiro4.jsx).
+  const [modo, setModo] = vtUseState('realizado');
   const [period, setPeriod] = vtUseState('mes');
   const [from, setFrom] = vtUseState(finDaysAgo(30));
   const [to, setTo] = vtUseState(finToday());
@@ -55,8 +59,27 @@ function FluxoCaixaTab({ fin }) {
     days.forEach((d) => { rows.push([fmtBR(d), map[d].in.toFixed(2).replace('.', ','), map[d].out.toFixed(2).replace('.', ','), (map[d].in - map[d].out).toFixed(2).replace('.', ','), accUpTo(d).toFixed(2).replace('.', ',')]); });
     finDownloadCSV('fluxo-caixa.csv', rows); window.vtToast('CSV exportado.', 'ok');
   };
+  const modoToggle = (
+    <div className="fin-toolbar">
+      <div className="vt-segmented">
+        {[['realizado', 'Realizado'], ['previsto', 'Previsto']].map(([id, l]) => (
+          <button key={id} className={modo === id ? 'active' : ''} onClick={() => setModo(id)}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
+  if (modo === 'previsto') {
+    const PrevistoReal = window.FluxoCaixaPrevistoReal;
+    return (
+      <div>
+        {modoToggle}
+        {PrevistoReal ? <PrevistoReal fin={fin} /> : <p className="vt-empty" style={{ padding: '14px 0' }}>Fluxo previsto indisponível.</p>}
+      </div>
+    );
+  }
   return (
     <div>
+      {modoToggle}
       <div className="fin-row4" style={{ marginBottom: 16 }}>
         <div className="fin-kpi"><div className="lbl">Entradas (período)</div><div className="val up">{finBRL(totalIn)}</div></div>
         <div className="fin-kpi"><div className="lbl">Saídas (período)</div><div className="val down">{finBRL(totalOut)}</div></div>

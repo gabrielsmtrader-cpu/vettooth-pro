@@ -723,7 +723,33 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     const vetObj = window.vtVets().find((v) => v.name === info.prof) || {};
     const procList = [];
     if (info.consulta.on) procList.push({ nome: 'Consulta', valor: info.consulta.valor, custo: 0, tempo: '' });
-    info.procedimentos.forEach((p) => procList.push({ nome: p.nome, valor: p.valor, custo: 0, tempo: '' }));
+    // Item 4 — custo real na baixa completa: o modal só informa
+    // nome+valor dos procedimentos (texto livre, sem id), então o
+    // custo é buscado no Catálogo de Serviços (window.vtServiceCatalog,
+    // store.serviceCatalog) casando por nome normalizado (trim/caixa/
+    // espaços), preferindo itens do tipo 'Procedimento'. É o campo
+    // `custo` do item de catálogo — o mesmo que o prontuário grava em
+    // at.procedimentos[].custo e que vtFlow.montarItens copia para
+    // at.itens[].custo. O svcId vai junto e vira refId do item
+    // (identidade p/ a curva ABC). Sem casamento no catálogo, o custo
+    // segue 0 (não inventa custo). A consulta continua com custo 0:
+    // o catálogo de serviços não tem custo cadastrado para ela
+    // (preço de consulta vive em vtConsults, sem campo de custo).
+    // insumos do catálogo NÃO são copiados de propósito: este caminho
+    // nunca baixou estoque, e passar a baixar seria mudança de
+    // comportamento fora do escopo — só o custo/identidade entram.
+    const normNomeSvc = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const catalogoSvc = (window.vtServiceCatalog ? window.vtServiceCatalog() : []) || [];
+    const svcDoNome = (nome) => {
+      const alvo = normNomeSvc(nome); if (!alvo) return null;
+      return catalogoSvc.find((c) => c && normNomeSvc(c.nome) === alvo && c.tipo === 'Procedimento')
+        || catalogoSvc.find((c) => c && normNomeSvc(c.nome) === alvo)
+        || null;
+    };
+    info.procedimentos.forEach((p) => {
+      const svc = svcDoNome(p.nome);
+      procList.push({ nome: p.nome, valor: p.valor, custo: svc ? (Number(svc.custo) || 0) : 0, tempo: '', svcId: svc ? (svc.id || null) : null });
+    });
     // O modal informa procedimentos/medicamentos; o núcleo (vt-flow.js)
     // monta os itens, baixa o estoque e cria o lançamento — respeitando
     // pago/forma (antes marcava sempre pendente mesmo com forma escolhida).
