@@ -83,6 +83,42 @@
     return round2(neg ? -n : n);
   }
 
+  /* ---------- quantidades e unidades de uso (Rodada Unidades, 2026-12-11) ----------
+     O saldo do estoque vive na UNIDADE DE USO (un, mL, par...); o custo
+     cadastrado do produto é o da EMBALAGEM de compra. conteudoOf =
+     quantas unidades de uso há em 1 embalagem (legado sem o campo = 1,
+     comportamento idêntico ao anterior). parseQty é o parseMoney sem
+     arredondar para centavos e sem símbolo: aceita "9,5" e "9.5" como
+     9.5 (o parse antigo via onlyD transformava "9,5" em 95). */
+  function parseQty(v) {
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0;
+    var s = String(v).trim().replace(/[^\d.,-]/g, '');
+    if (!s || s === '-' || s === '.' || s === ',') return 0;
+    var neg = s.charAt(0) === '-';
+    s = s.replace(/-/g, '');
+    if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (s.indexOf(',') >= 0) {
+      s = s.replace(',', '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+    var n = parseFloat(s);
+    if (!Number.isFinite(n)) return 0;
+    return Math.round((neg ? -n : n) * 1000) / 1000;
+  }
+  function conteudoOf(item) {
+    if (!item) return 1;
+    var c = parseQty(item.conteudo);
+    return c > 0 ? c : 1;
+  }
+  /* custo por unidade de uso = custo da embalagem ÷ conteúdo */
+  function unitCostOf(item) {
+    if (!item) return 0;
+    return parseMoney(item.cost) / conteudoOf(item);
+  }
+
   /* ---------- normalizarMethod único ----------
      Rótulo de tela ('Pix', 'Cartão de crédito', ...) ou ID ('pix',
      'credito_parc', ...) -> ID canônico: 'pix' | 'credito' |
@@ -367,7 +403,7 @@
       alvo.forEach(function (m, idx) {
         var src = lista[idx] || {};
         var item = (d2.inventory || []).find(function (x) { return x.id === src.itemId; });
-        var cUnit = item ? parseMoney(item.cost) : 0;
+        var cUnit = item ? unitCostOf(item) : 0;
         m.atId = opts.atId || null;
         m.itemId = src.itemId || m.itemId || null;
         m.custo = round2(cUnit * (Number(m.qty) || 0));
@@ -387,7 +423,7 @@
     var movesArr = store.inventoryMoves || [];
     var custo = 0; var baixados = []; var faltantes = []; var novos = [];
     lista.forEach(function (i) {
-      var qty = Number(i.qty) || 0;
+      var qty = parseQty(i.qty);
       if (qty <= 0) return;
       var idx = -1;
       for (var k = 0; k < inv.length; k++) { if (inv[k].id === i.itemId) { idx = k; break; } }
@@ -396,7 +432,7 @@
         return;
       }
       var item = inv[idx];
-      var cUnit = parseMoney(item.cost);
+      var cUnit = unitCostOf(item);
       var cItem = round2(cUnit * qty);
       custo = round2(custo + cItem);
       inv[idx] = Object.assign({}, item, { qty: Math.max(0, (Number(item.qty) || 0) - qty) });
@@ -510,7 +546,7 @@
     var insumos = [];
     items.forEach(function (it) {
       (it.insumos || []).forEach(function (ins) {
-        if (ins && ins.itemId) insumos.push({ itemId: ins.itemId, qty: (Number(ins.qty) || 1) * (Number(it.qtd) || 1) });
+        if (ins && ins.itemId) insumos.push({ itemId: ins.itemId, qty: (parseQty(ins.qty) || 1) * (Number(it.qtd) || 1) });
       });
     });
     var baixa = baixarEstoque(data, insumos, {

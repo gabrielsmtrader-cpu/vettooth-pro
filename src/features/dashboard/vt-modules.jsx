@@ -48,6 +48,19 @@ window.vtDeleteProcProtocol = function (id) {
   window.VtStore.setData({ procProtocols: (d.procProtocols || []).filter((x) => x.id !== id) });
 };
 
+/* ---- Unidades de uso (Rodada Unidades, 2026-12-11) ----
+   O saldo do estoque vive na unidade de uso; o custo cadastrado do
+   produto é o da embalagem de compra. vtUnitCost = custo por unidade
+   de uso (custo da embalagem ÷ conteúdo por embalagem; legado = 1).
+   vtQty = parse de quantidade decimal pt-BR ("9,5" = 9.5, nunca 95). */
+window.vtUnitCost = function (item) {
+  if (!item) return 0;
+  const c = window.PR && window.PR.parseMoney ? (window.PR.parseMoney(item.cost) || 0) : (Number(item.cost) || 0);
+  const cont = window.vtConteudo ? window.vtConteudo(item) : 1;
+  return c / cont;
+};
+const vtQty = (v) => (window.vtParseQty ? window.vtParseQty(v) : (Number(String(v == null ? '' : v).replace(',', '.')) || 0));
+
 /* vtBaixarInsumos: debita cada insumo do estoque e registra movimentação.
    Retorna { custo } (custo total calculado pelos itens debitados). */
 window.vtBaixarInsumos = function (insumos, motivo, vet) {
@@ -62,9 +75,9 @@ window.vtBaixarInsumos = function (insumos, motivo, vet) {
     const idx = inventory.findIndex((x) => x.id === ins.itemId);
     if (idx < 0) return;
     const item = inventory[idx];
-    const amt = Number(ins.qty) || 0;
+    const amt = vtQty(ins.qty);
     const newQty = Math.max(0, (Number(item.qty) || 0) - amt);
-    const costUnit = window.PR && window.PR.parseMoney ? window.PR.parseMoney(item.cost) || 0 : 0;
+    const costUnit = window.vtUnitCost ? window.vtUnitCost(item) : 0;
     custo += costUnit * amt;
     inventory[idx] = { ...item, qty: newQty };
     inventoryMoves.unshift({
@@ -105,8 +118,8 @@ window.vtServiceCusto = function (item) {
   const inv = d.inventory || [];
   return (item.insumos || []).reduce((s, ins) => {
     const invItem = inv.find((x) => x.id === ins.itemId);
-    const cu = invItem && window.PR ? (window.PR.parseMoney(invItem.cost) || 0) : (Number(ins.custoUnit) || 0);
-    return s + cu * (Number(ins.qty) || 1);
+    const cu = invItem ? (window.vtUnitCost ? window.vtUnitCost(invItem) : 0) : (Number(ins.custoUnit) || 0);
+    return s + cu * (vtQty(ins.qty) || 1);
   }, 0);
 };
 
@@ -2859,7 +2872,7 @@ function ProtocolosTab() {
   const reload = () => setProtocols(window.vtProcProtocols());
   const save = () => {
     if (!form.name.trim()) { window.vtToast('Informe o nome do protocolo.', 'err'); return; }
-    window.vtSaveProcProtocol(form);
+    window.vtSaveProcProtocol({ ...form, insumos: (form.insumos || []).map((ins) => ({ ...ins, qty: vtQty(ins.qty) || 1 })) });
     reload(); setForm(null);
     window.vtToast('Protocolo salvo.', 'ok');
   };
@@ -2913,7 +2926,7 @@ function ProtocolosTab() {
                 {form.insumos.map((ins) => (
                   <tr key={ins.itemId}>
                     <td><b>{ins.itemName}</b></td>
-                    <td><input className="num" value={ins.qty} onChange={(e) => updInsumo(ins.itemId, 'qty', e.target.value.replace(/[^\d.]/g, ''))} style={{ width: 80 }} /></td>
+                    <td><input className="num" value={ins.qty} onChange={(e) => updInsumo(ins.itemId, 'qty', window.vtMaskQty ? window.vtMaskQty(e.target.value) : e.target.value)} style={{ width: 80 }} /></td>
                     <td><input value={ins.unit} onChange={(e) => updInsumo(ins.itemId, 'unit', e.target.value)} style={{ width: 60 }} /></td>
                     <td><button className="pr-del-btn" onClick={() => delInsumo(ins.itemId)}>✕</button></td>
                   </tr>
@@ -2985,9 +2998,9 @@ function InsumoRow({ ins, idx, inv, onUpd, onDel, onPick, money }) {
           </div>
         )}
       </div>
-      <input className="num" value={ins.qty} onChange={(e) => onUpd(idx, 'qty', Number(e.target.value.replace(/\D/g, '')) || 1)} placeholder="Qtd" style={{ width: 58, padding: '5px 8px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+      <input className="num" value={ins.qty} onChange={(e) => onUpd(idx, 'qty', window.vtMaskQty ? window.vtMaskQty(e.target.value) : e.target.value)} placeholder="Qtd" style={{ width: 58, padding: '5px 8px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
       <span style={{ fontSize: 12, color: 'var(--muted)', minWidth: 28 }}>{ins.unit || 'un'}</span>
-      {ins.custoUnit > 0 && <span style={{ fontSize: 12, color: 'var(--muted)' }}>≈ {money((ins.custoUnit || 0) * (Number(ins.qty) || 1))}</span>}
+      {ins.custoUnit > 0 && <span style={{ fontSize: 12, color: 'var(--muted)' }}>≈ {money((ins.custoUnit || 0) * (vtQty(ins.qty) || 1))}</span>}
       <button className="pr-del-btn" onClick={() => onDel(idx)}>✕</button>
     </div>
   );
@@ -3007,8 +3020,8 @@ function ServiceCatalogTab() {
 
   const calcCusto = (insumos, inv2) => (insumos || []).reduce((s, ins) => {
     const it = (inv2 || inv).find((x) => x.id === ins.itemId);
-    const cu = it && window.PR ? (window.PR.parseMoney(it.cost) || 0) : (Number(ins.custoUnit) || 0);
-    return s + cu * (Number(ins.qty) || 1);
+    const cu = it ? (window.vtUnitCost ? window.vtUnitCost(it) : 0) : (Number(ins.custoUnit) || 0);
+    return s + cu * (vtQty(ins.qty) || 1);
   }, 0);
 
   const updF = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -3016,7 +3029,7 @@ function ServiceCatalogTab() {
   const updInsumo = (i, k, v) => setForm((p) => { const ins = p.insumos.map((x, j) => j === i ? { ...x, [k]: v } : x); return { ...p, insumos: ins }; });
   const delInsumo = (i) => setForm((p) => ({ ...p, insumos: p.insumos.filter((_, j) => j !== i) }));
   const pickInsumo = (i, invItem) => {
-    const cu = window.PR ? (window.PR.parseMoney(invItem.cost) || 0) : 0;
+    const cu = window.vtUnitCost ? window.vtUnitCost(invItem) : 0;
     setForm((p) => {
       const ins = p.insumos.map((x, j) => j === i ? { ...x, itemId: invItem.id, nome: invItem.name, unit: invItem.unit, custoUnit: cu } : x);
       const custo = calcCusto(ins, inv);
@@ -3028,7 +3041,7 @@ function ServiceCatalogTab() {
     if (!form.nome.trim()) { window.vtToast('Informe o nome do serviço.', 'err'); return; }
     const preco = parseFloat(String(form.preco).replace(',', '.')) || 0;
     const custo = parseFloat(String(form.custo).replace(',', '.')) || calcCusto(form.insumos);
-    const toSave = { ...form, nome: form.nome.trim(), preco, custo };
+    const toSave = { ...form, nome: form.nome.trim(), preco, custo, insumos: (form.insumos || []).map((ins) => ({ ...ins, qty: vtQty(ins.qty) || 1 })) };
     delete toSave._new;
     window.vtSaveServiceItem(toSave);
     reload(); setForm(null);

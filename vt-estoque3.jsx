@@ -9,6 +9,23 @@ const stqMoney = (n) => window.vtMoney(n);
 const stqToday = () => new Date().toISOString().slice(0, 10);
 const stqFmt = (iso) => { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 function stqUID() { return 'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+/* ---------- Unidades de uso (Rodada Unidades, 2026-12-11) ----------
+   Semântica adotada: o saldo gravado (item.qty) é SEMPRE na unidade de
+   uso (item.unit: un, mL, par...). O custo cadastrado (item.cost) é o
+   da EMBALAGEM de compra; item.conteudo = quantas unidades de uso há
+   em 1 embalagem (ex.: luva cx c/ 100 → conteudo 100, saldo 200 un ao
+   entrar 2 cx). Custo por unidade de uso = custo ÷ conteúdo. Item
+   legado sem conteudo: conteúdo 1 — nada muda. Entradas por embalagem:
+   formulário do produto (campo Qtd. vira "embalagens" quando
+   conteúdo > 1) e aba Compras convertem embalagens × conteúdo;
+   Movimentações/Inventário/Outras Saídas operam na unidade de uso. */
+const stqParseQty = (v) => (window.vtParseQty ? window.vtParseQty(v) : (Number(String(v == null ? '' : v).replace(',', '.')) || 0));
+const stqMaskQty = (v) => (window.vtMaskQty ? window.vtMaskQty(v) : v);
+const stqConteudo = (item) => (window.vtConteudo ? window.vtConteudo(item) : 1);
+const stqUnitCost = (item) => { const c = window.PR ? window.PR.parseMoney(item.cost) : 0; return c / stqConteudo(item); };
+const stqRound3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+const stqFmtQty = (n) => String(stqRound3(n)).replace('.', ',');
 function stqDaysAgo(iso) {
   if (!iso) return 9999;
   const d = new Date(iso + 'T00:00:00'); const now = new Date(); now.setHours(0,0,0,0);
@@ -88,12 +105,21 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
     tipo: 'Produto',
     categoria: 'Medicamento', name: '', barcode: '', grupo: '', marca: '',
     lot: '', exp: '', supplier: '', supplierName: '',
-    qty: 0, min: 0, max: 0, unit: 'fr', conteudo: '', unidConteudo: 'mL',
+    qty: 0, min: 0, max: 0, unit: 'fr', conteudo: '', unidConteudo: 'mL', embalagem: '',
     cost: '', markup: '', preco_venda: '', area: '',
     obs: '', createdAt: stqToday(),
   };
   const [f, setF] = vtUseState({ ...blank, ...data });
   const s = (k) => (v) => setF(p => ({ ...p, [k]: v }));
+  /* Qtd. do formulário: texto livre (decimal pt-BR). Com conteúdo > 1 o
+     campo é em EMBALAGENS e o saldo gravado é embalagens × conteúdo
+     (unidade de uso); sem conteúdo, é a própria unidade de uso. */
+  const cont = stqParseQty(f.conteudo) > 0 ? stqParseQty(f.conteudo) : 1;
+  const [qtyTxt, setQtyTxt] = vtUseState(() => {
+    const c0 = stqConteudo(data || {});
+    const q0 = Number((data || {}).qty) || 0;
+    return stqFmtQty(c0 > 1 ? q0 / c0 : q0);
+  });
 
   // Auto-calcular preço de venda quando custo ou markup mudar
   const recalcPreco = (cost, markup) => {
@@ -190,20 +216,43 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
           </label>
         </div>
 
+        <div className="vt-form-row" style={{ marginTop: 10 }}>
+          <label className="vtf" style={{ width: '28%' }}>
+            <span className="vtf-label">Embalagem de compra</span>
+            <span className="vtf-inputwrap">
+              <select className="vtf-input" value={f.embalagem || ''} onChange={e => s('embalagem')(e.target.value)}>
+                <option value="">— (já é unidade de uso)</option>
+                {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </span>
+          </label>
+          <VtField label={`Conteúdo por embalagem (em ${f.unit})`} value={String(f.conteudo == null ? '' : f.conteudo)} onChange={v => s('conteudo')(stqMaskQty(v))} width="30%" placeholder="Ex.: 100 un · 10 mL" />
+          <div style={{ width: '38%', fontSize: 12, color: 'var(--muted)', alignSelf: 'center' }}>
+            {cont > 1
+              ? <>Custo por {f.unit}: <b>{stqMoney(stqUnitCost({ cost: f.cost, conteudo: f.conteudo }))}</b> — saldo, kits e alertas usam a unidade de uso ({f.unit}).</>
+              : 'Vazio ou 1: o custo cadastrado já é por unidade de uso.'}
+          </div>
+        </div>
+
         <div className="vt-form-sec" style={{ marginTop: 10 }}>Estoque</div>
         <div className="vt-form-row">
           <VtField label="Lote" value={f.lot} onChange={s('lot')} width="28%" />
-          <VtField label="Qtd. em estoque" value={String(f.qty)} onChange={v => s('qty')(window.onlyD ? window.onlyD(v) : v)} width="22%" />
-          <VtField label="Estoque mínimo" value={String(f.min)} onChange={v => s('min')(window.onlyD ? window.onlyD(v) : v)} width="22%" />
-          <VtField label="Estoque máximo" value={String(f.max || '')} onChange={v => s('max')(window.onlyD ? window.onlyD(v) : v)} placeholder="0 = sem limite" width="24%" />
+          <VtField label={cont > 1 ? `Qtd. (em ${f.embalagem || 'embalagens'})` : 'Qtd. em estoque'} value={qtyTxt} onChange={v => setQtyTxt(stqMaskQty(v))} width="22%" />
+          <VtField label={`Estoque mínimo (${f.unit})`} value={String(f.min)} onChange={v => s('min')(stqMaskQty(v))} width="22%" />
+          <VtField label={`Estoque máximo (${f.unit})`} value={String(f.max || '')} onChange={v => s('max')(stqMaskQty(v))} placeholder="0 = sem limite" width="24%" />
         </div>
+        {cont > 1 && (
+          <p style={{ fontSize: 12.5, color: 'var(--teal-d)', marginTop: 2 }}>
+            Saldo que será gravado: <b>{stqFmtQty(stqParseQty(qtyTxt) * cont)} {f.unit}</b> ({qtyTxt || '0'} {f.embalagem || 'emb.'} × {stqFmtQty(cont)} {f.unit})
+          </p>
+        )}
 
         <div className="fin-modal-actions" style={{ marginTop: 16 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => {
             if (!f.name || !f.name.trim()) { window.vtToast && window.vtToast('Informe o nome do produto.', 'err'); return; }
             if ((f.tipo || 'Produto') === 'Despesa' && !data.id) { window.vtToast && window.vtToast('Despesa não entra no estoque — lance em Finanças › Contas a Pagar.', 'err'); return; }
-            onSave({ ...f, tipo: f.tipo || 'Produto', qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 });
+            onSave({ ...f, tipo: f.tipo || 'Produto', qty: stqRound3(stqParseQty(qtyTxt) * cont), min: stqParseQty(f.min), max: stqParseQty(f.max), conteudo: stqParseQty(f.conteudo) > 0 ? stqParseQty(f.conteudo) : '' });
           }}>Salvar produto</button>
         </div>
       </div>
@@ -227,7 +276,7 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
 
   const total = f.itens.reduce((s, it) => {
     const c = window.PR ? window.PR.parseMoney(it.custo) : Number(String(it.custo || '').replace(/[^\d,]/g,'').replace(',','.')) || 0;
-    return s + (c * (Number(it.qty) || 0));
+    return s + (c * stqParseQty(it.qty));
   }, 0);
 
   return (
@@ -260,8 +309,9 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
                 </select>
               </span>
             </label>
-            <VtField label="Qtd." value={it.qty} onChange={v => setItem(idx, 'qty', v)} width="18%" />
+            <VtField label={(() => { const p = inv.find(x => x.id === it.itemId); return p && stqConteudo(p) > 1 ? `Qtd. (${p.embalagem || 'emb.'})` : 'Qtd.'; })()} value={it.qty} onChange={v => setItem(idx, 'qty', stqMaskQty(v))} width="18%" />
             <VtField label="Custo unit." value={it.custo} onChange={v => setItem(idx, 'custo', window.maskMoney ? window.maskMoney(v) : v)} width="24%" placeholder="R$ 0,00" />
+            {(() => { const p = inv.find(x => x.id === it.itemId); const c = p ? stqConteudo(p) : 1; return c > 1 ? <span style={{ fontSize: 12, color: 'var(--teal-d)', marginBottom: 4 }}>= {stqFmtQty(stqParseQty(it.qty) * c)} {p.unit}</span> : null; })()}
             {f.itens.length > 1 && <button style={{ marginBottom: 2, color: 'var(--red)', fontSize: 18, padding: '0 4px' }} onClick={() => removeItem(idx)}>✕</button>}
           </div>
         ))}
@@ -274,7 +324,7 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
         <div className="fin-modal-actions">
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => {
-            const valid = f.itens.some(it => it.itemId && Number(it.qty) > 0);
+            const valid = f.itens.some(it => it.itemId && stqParseQty(it.qty) > 0);
             if (!valid) { window.vtToast && window.vtToast('Adicione pelo menos um item com quantidade.', 'err'); return; }
             onSave({ ...f, totalCalc: total });
           }}>Registrar compra</button>
@@ -293,7 +343,7 @@ function InventarioModal({ inv, onClose, onSave }) {
   const [contagens, setContagens] = vtUseState(() => inv.map(i => ({ id: i.id, name: i.name, sist: Number(i.qty) || 0, fisico: '' })));
 
   const setFisico = (id, v) => setContagens(c => c.map(x => x.id === id ? { ...x, fisico: v } : x));
-  const divergentes = contagens.filter(c => c.fisico !== '' && Number(c.fisico) !== c.sist);
+  const divergentes = contagens.filter(c => c.fisico !== '' && stqParseQty(c.fisico) !== c.sist);
 
   return (
     <div className="fin-modal-bg" onClick={onClose}>
@@ -318,14 +368,14 @@ function InventarioModal({ inv, onClose, onSave }) {
             <span>Produto</span><span>Sistema</span><span>Físico</span><span>Dif.</span>
           </div>
           {contagens.map(c => {
-            const dif = c.fisico !== '' ? Number(c.fisico) - c.sist : null;
+            const dif = c.fisico !== '' ? stqParseQty(c.fisico) - c.sist : null;
             return (
               <div key={c.id} className="vt-tr" style={{ display: 'grid', gridTemplateColumns: '1fr 90px 110px 80px', gap: 8, padding: '8px 12px', alignItems: 'center', borderBottom: '1px solid var(--line-2)', background: dif !== null && dif !== 0 ? (dif < 0 ? 'var(--red-t)' : 'var(--green-t)') : 'transparent' }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{c.name}</span>
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>{c.sist}</span>
                 <span>
                   <input style={{ width: 80, padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 7, fontFamily: 'inherit', fontSize: 13 }}
-                    placeholder="—" value={c.fisico} onChange={e => setFisico(c.id, e.target.value.replace(/[^\d]/g,''))} />
+                    placeholder="—" value={c.fisico} onChange={e => setFisico(c.id, stqMaskQty(e.target.value))} />
                 </span>
                 <span style={{ fontWeight: 700, color: dif === null ? 'var(--faint)' : dif > 0 ? 'var(--green)' : dif < 0 ? 'var(--red)' : 'var(--muted)', fontSize: 13 }}>
                   {dif === null ? '—' : dif > 0 ? `+${dif}` : String(dif)}
@@ -377,7 +427,7 @@ function OutraSaidaModal({ inv, onClose, onSave }) {
               </select>
             </span>
           </label>
-          <VtField label="Quantidade" value={f.qty} onChange={v => s('qty')(v.replace(/[^\d]/g,''))} width="22%" />
+          <VtField label="Quantidade" value={f.qty} onChange={v => s('qty')(stqMaskQty(v))} width="22%" />
           <VtField label="Data" value={f.data} onChange={s('data')} type="date" width="20%" />
         </div>
         <div className="vt-form-row">
@@ -391,7 +441,7 @@ function OutraSaidaModal({ inv, onClose, onSave }) {
           </label>
           <VtField label="Observação" value={f.obs} onChange={s('obs')} width="48%" placeholder="Opcional" />
         </div>
-        {item && <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Estoque atual: <b>{Number(item.qty)||0} {item.unit}</b> → após saída: <b style={{ color: Number(f.qty) > (Number(item.qty)||0) ? 'var(--red)' : 'var(--green)' }}>{Math.max(0,(Number(item.qty)||0) - (Number(f.qty)||0))} {item.unit}</b></p>}
+        {item && <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Estoque atual: <b>{stqFmtQty(item.qty)} {item.unit}</b> → após saída: <b style={{ color: stqParseQty(f.qty) > (Number(item.qty)||0) ? 'var(--red)' : 'var(--green)' }}>{stqFmtQty(Math.max(0,(Number(item.qty)||0) - stqParseQty(f.qty)))} {item.unit}</b></p>}
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => {
@@ -449,16 +499,16 @@ function MovModalV3({ item, tipo, onClose, onSave }) {
   const [resp, setResp] = vtUseState(window.vtCurrentVet ? window.vtCurrentVet() : ((team[0] || {}).name || ''));
   const [obs, setObs] = vtUseState('');
   const cur = Number(item.qty) || 0;
-  const amt = Number(String(amount).replace(',', '.')) || 0;
+  const amt = stqParseQty(amount);
   const novo = tipo === 'Entrada' ? cur + amt : tipo === 'Saída' ? Math.max(0, cur - amt) : amt;
   const tone = tipo === 'Entrada' ? 'var(--green)' : tipo === 'Saída' ? 'var(--red)' : 'var(--navy)';
   return (
     <div className="fin-modal-bg" onClick={onClose}>
       <div className="fin-modal" style={{ width: 440 }} onClick={e => e.stopPropagation()}>
         <h3 style={{ color: tone }}>{tipo} de estoque</h3>
-        <p style={{ marginBottom: 14, fontSize: 13 }}>{item.name} · estoque atual <b>{cur} {item.unit}</b></p>
+        <p style={{ marginBottom: 14, fontSize: 13 }}>{item.name} · estoque atual <b>{stqFmtQty(cur)} {item.unit}</b></p>
         <div className="vt-form-row">
-          <VtField label={tipo === 'Ajuste' ? 'Nova quantidade' : 'Quantidade'} value={amount} onChange={v => setAmount(window.onlyD ? window.onlyD(v) : v)} placeholder="0" width="46%" />
+          <VtField label={tipo === 'Ajuste' ? 'Nova quantidade' : 'Quantidade'} value={amount} onChange={v => setAmount(stqMaskQty(v))} placeholder="0" width="46%" />
           <label className="vtf" style={{ width: '50%' }}>
             <span className="vtf-label">Responsável</span>
             <span className="vtf-inputwrap">
@@ -470,7 +520,7 @@ function MovModalV3({ item, tipo, onClose, onSave }) {
           </label>
         </div>
         <label className="vtf"><span className="vtf-label">Observação (opcional)</span><span className="vtf-inputwrap"><input className="vtf-input" value={obs} onChange={e => setObs(e.target.value)} placeholder={tipo === 'Saída' ? 'Ex.: uso em cirurgia' : 'Ex.: compra NF 1234'} /></span></label>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>Estoque após {tipo.toLowerCase()}: <b style={{ color: tone }}>{novo} {item.unit}</b></p>
+        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>Estoque após {tipo.toLowerCase()}: <b style={{ color: tone }}>{stqFmtQty(novo)} {item.unit}</b></p>
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => onSave(item, tipo, amount, resp, obs)}>Confirmar</button>
@@ -532,8 +582,7 @@ function EstoqueModule3() {
   const counts = { Todos: inv.filter((i) => !stqIsDespesa(i)).length, Repor: 0, Excesso: 0, Parado: 0, Adequado: 0, Novo: 0 };
   inv.forEach(i => { const s = sit(i); if (counts[s] !== undefined) counts[s]++; });
   const totalValue = inv.filter((i) => !stqIsDespesa(i)).reduce((s, i) => {
-    const c = window.PR ? window.PR.parseMoney(i.cost) : 0;
-    return s + c * (Number(i.qty) || 0);
+    return s + stqUnitCost(i) * (Number(i.qty) || 0);
   }, 0);
 
   /* filtros */
@@ -551,7 +600,7 @@ function EstoqueModule3() {
   const saveProduto = (f) => {
     // Defesa em profundidade: novo item Despesa não entra no estoque.
     if ((f.tipo || 'Produto') === 'Despesa' && !f.id) { window.vtToast && window.vtToast('Despesa não entra no estoque — lance em Finanças › Contas a Pagar.', 'err'); return; }
-    const item = { ...f, tipo: f.tipo || 'Produto', qty: Number(f.qty) || 0, min: Number(f.min) || 0, max: Number(f.max) || 0 };
+    const item = { ...f, tipo: f.tipo || 'Produto', qty: stqParseQty(f.qty), min: stqParseQty(f.min), max: stqParseQty(f.max) };
     if (f.id) saveInv(inv.map(x => x.id === f.id ? item : x));
     else saveInv([{ ...item, id: stqUID(), createdAt: stqToday() }, ...inv]);
     setModal(null);
@@ -560,7 +609,7 @@ function EstoqueModule3() {
 
   /* movimentação */
   const applyMove = (item, tipo, amount, resp, obs) => {
-    const amt = Number(String(amount).replace(',', '.')) || 0;
+    const amt = stqParseQty(amount);
     if (amt <= 0) { window.vtToast && window.vtToast('Informe uma quantidade válida.', 'err'); return; }
     let q = Number(item.qty) || 0, delta = 0;
     if (tipo === 'Entrada') { delta = amt; q += amt; }
@@ -576,7 +625,7 @@ function EstoqueModule3() {
     };
     saveMoves([mv, ...moves]);
     setMoveModal(null);
-    window.vtToast && window.vtToast(`${tipo} registrada: ${item.name} (${delta > 0 ? '+' : ''}${delta} ${item.unit}).`, 'ok');
+    window.vtToast && window.vtToast(`${tipo} registrada: ${item.name} (${delta > 0 ? '+' : ''}${stqFmtQty(delta)} ${item.unit}).`, 'ok');
   };
 
   /* registrar compra */
@@ -587,17 +636,23 @@ function EstoqueModule3() {
     const novoInv = [...inv];
     const novosMoves = [];
     f.itens.forEach(it => {
-      if (!it.itemId || !Number(it.qty)) return;
+      if (!it.itemId || !stqParseQty(it.qty)) return;
       const idx = novoInv.findIndex(x => x.id === it.itemId);
       if (idx >= 0) {
-        const novaQty = (Number(novoInv[idx].qty) || 0) + Number(it.qty);
+        /* Compra é em EMBALAGENS: entra no saldo convertida p/ a
+           unidade de uso (embalagens × conteúdo). Sem conteúdo (>1),
+           entra como hoje. */
+        const cont = stqConteudo(novoInv[idx]);
+        const qUso = stqRound3(stqParseQty(it.qty) * cont);
+        const novaQty = (Number(novoInv[idx].qty) || 0) + qUso;
         novoInv[idx] = { ...novoInv[idx], qty: novaQty };
         novosMoves.push({
           id: stqUID(), ts: Date.now(), isoDate: stqToday(),
           date: new Date().toLocaleDateString('pt-BR'),
           itemId: it.itemId, itemName: novoInv[idx].name, unit: novoInv[idx].unit,
-          tipo: 'Entrada', qty: Number(it.qty), delta: Number(it.qty),
-          responsavel: 'Compra NF ' + (f.nf || c.id), obs: 'Compra registrada',
+          tipo: 'Entrada', qty: qUso, delta: qUso,
+          responsavel: 'Compra NF ' + (f.nf || c.id),
+          obs: 'Compra registrada' + (cont > 1 ? ` (${stqFmtQty(stqParseQty(it.qty))} ${novoInv[idx].embalagem || 'emb.'} × ${stqFmtQty(cont)})` : ''),
         });
       }
     });
@@ -613,7 +668,7 @@ function EstoqueModule3() {
     const ajustes = [];
     const novosMoves = [];
     contagens.forEach(c => {
-      const fisico = Number(c.fisico);
+      const fisico = stqParseQty(c.fisico);
       const idx = novoInv.findIndex(x => x.id === c.id);
       if (idx < 0) return;
       const delta = fisico - (Number(novoInv[idx].qty) || 0);
@@ -640,7 +695,7 @@ function EstoqueModule3() {
   const registrarOutraSaida = (f) => {
     const item = inv.find(i => i.id === f.itemId);
     if (!item) return;
-    const qty = Number(f.qty) || 0;
+    const qty = stqParseQty(f.qty);
     saveInv(inv.map(x => x.id === f.itemId ? { ...x, qty: Math.max(0, (Number(x.qty)||0) - qty) } : x));
     const mv = {
       id: stqUID(), ts: Date.now(), isoDate: f.data, date: stqFmt(f.data),
@@ -782,7 +837,7 @@ function EstoqueModule3() {
                     </span>
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>{[i.grupo, i.marca].filter(Boolean).join(' / ') || '—'}</span>
                     <span><span style={{ fontSize: 12, fontWeight: 700, color: ss.color, background: ss.bg, padding: '3px 8px', borderRadius: 20, whiteSpace: 'nowrap' }}>{s}</span></span>
-                    <span style={{ fontWeight: 700, color: Number(i.qty) <= Number(i.min || 0) ? 'var(--red)' : 'var(--ink)' }}>{Number(i.qty) || 0} {i.unit}</span>
+                    <span style={{ fontWeight: 700, color: Number(i.qty) <= Number(i.min || 0) ? 'var(--red)' : 'var(--ink)' }}>{stqFmtQty(i.qty)} {i.unit}{stqConteudo(i) > 1 && <span style={{ display: 'block', fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>= {stqFmtQty((Number(i.qty) || 0) / stqConteudo(i))} {i.embalagem || 'emb.'}</span>}</span>
                     <span style={{ fontSize: 13 }}>{custo > 0 ? stqMoney(custo) : '—'}</span>
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--green)' }}>{i.preco_venda || '—'}</span>
                     <span style={{ fontSize: 12, color: expColor }}>{i.exp || '—'}{dias !== null && dias < 60 ? ` (${dias < 0 ? 'Vencido' : dias + 'd'})` : ''}</span>
@@ -830,8 +885,8 @@ function EstoqueModule3() {
                   <div key={i.id} className="vt-tr" style={{ display: 'grid', gridTemplateColumns: '2fr 100px 80px 80px 80px', gap: 8, padding: '10px 16px', alignItems: 'center', borderBottom: '1px solid var(--line-2)' }}>
                     <span><b style={{ fontSize: 13.5 }}>{i.name}</b><span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)' }}>{i.categoria}</span></span>
                     <span><span style={{ fontSize: 12, fontWeight: 700, color: ss.color, background: ss.bg, padding: '3px 8px', borderRadius: 20 }}>{s}</span></span>
-                    <span style={{ fontWeight: 700 }}>{Number(i.qty) || 0} {i.unit}</span>
-                    <span style={{ color: 'var(--muted)' }}>{Number(i.min) || 0}</span>
+                    <span style={{ fontWeight: 700 }}>{stqFmtQty(i.qty)} {i.unit}</span>
+                    <span style={{ color: 'var(--muted)' }}>{stqFmtQty(i.min)}</span>
                     <span style={{ color: 'var(--muted)' }}>{Number(i.max) || '—'}</span>
                   </div>
                 );
@@ -945,7 +1000,7 @@ function EstoqueModule3() {
                   </span>
                 </span>
                 <span style={{ fontWeight: 700, color: (m.delta || 0) >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                  {(m.delta || 0) > 0 ? '+' : ''}{m.delta || 0} {m.unit}
+                  {(m.delta || 0) > 0 ? '+' : ''}{stqFmtQty(m.delta || 0)} {m.unit}
                 </span>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>{m.responsavel}</span>
               </div>

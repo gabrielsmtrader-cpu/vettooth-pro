@@ -64,6 +64,50 @@ function maskCRMV(v) {
   return ('CRMV-' + uf + (num ? ' ' + num : '')).replace(/CRMV-\s/, 'CRMV-');
 }
 
+/* ---------------- quantidades (Rodada Unidades, 2026-12-11) ----------------
+   Quantidade aceita DECIMAL com vírgula pt-BR. O defeito antigo: os
+   campos de quantidade usavam onlyD (só dígitos), então digitar "9,5"
+   virava "95" em silêncio (erro de 10×). maskQty preserva o separador
+   decimal durante a digitação; parseQty interpreta "9,5" e "9.5" como
+   9.5 — nunca como 95. */
+function maskQty(v) {
+  let s = String(v == null ? '' : v).replace(/[^\d.,]/g, '');
+  const i = s.search(/[.,]/);
+  if (i >= 0) {
+    const head = s.slice(0, i + 1);
+    const tail = s.slice(i + 1).replace(/[^\d]/g, '').slice(0, 3);
+    s = head + tail;
+  }
+  return s;
+}
+function parseQty(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0;
+  let s = String(v).trim().replace(/[^\d.,-]/g, '');
+  if (!s || s === '-' || s === '.' || s === ',') return 0;
+  const neg = s.charAt(0) === '-';
+  s = s.replace(/-/g, '');
+  if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) {
+    s = s.replace(/\./g, '').replace(',', '.'); // '1.234,56': ponto = milhar
+  } else if (s.indexOf(',') >= 0) {
+    s = s.replace(',', '.'); // '9,5': vírgula = decimal
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, ''); // '1.234': grupos de 3 = milhar (idem parseMoney)
+  }
+  const n = parseFloat(s);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round((neg ? -n : n) * 1000) / 1000;
+}
+/* Conteúdo por embalagem de um produto de estoque: quantas unidades de
+   uso há em 1 embalagem de compra (ex.: caixa de luvas = 100 un;
+   frasco de Detomidina = 10 mL). Item legado sem o campo = 1 (o custo
+   cadastrado já é por unidade de uso e o saldo já está nela). */
+function conteudoOf(item) {
+  if (!item) return 1;
+  const c = parseQty(item.conteudo);
+  return c > 0 ? c : 1;
+}
+
 /* ---------------- validação ---------------- */
 function validCPF(v) {
   const c = onlyD(v);
@@ -199,6 +243,7 @@ function VtWhatsField({ label, value, onChange, width }) {
 Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
   validCPF, validCNPJ, validEmail, onlyD, VtField, VtEmailField, VtWhatsField,
+  vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
 });
 
 /* ---------------- toast global ---------------- */
