@@ -53,6 +53,57 @@ const vtIsCancel = (s) => s === 'arquivado' || s === 'cancelado';
 const vtIsAgendado = (s) => ['agendado', 'confirmado', 'aguardando', 'em_andamento'].includes(s);
 const vtIsRealizado = (a) => !vtIsCancel(a.status) && !vtIsAgendado(a.status);
 
+/* ==== ITEM2-BEGIN: classificação Hoje/Pendentes/Histórico + proteção de exclusão (funções puras) ====
+   Regra "realizado sem baixa": o atendimento é vtIsRealizado E existe ao
+   menos um lançamento de receita (fin.tx, kind 'receita', atId = at.id)
+   com status 'pendente'. Atendimento realizado SEM nenhum lançamento NÃO
+   entra em Pendentes (não há cobrança em aberto registrada — ex.: valor
+   zero, cortesia ou finalização antiga sem financeiro); realizado com
+   todos os lançamentos 'pago'/'recebido' também não entra.
+   Proteção de exclusão: com qualquer lançamento PAGO ('pago'/'recebido')
+   vinculado, a exclusão é BLOQUEADA; com lançamentos apenas pendentes,
+   a exclusão é permitida e remove os pendentes junto. */
+function vtItem2TimeMin(t) { const m = (t || '').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1] * 60 + +m[2]) : 0; }
+function vtTxReceitaDoAt(txs, atId) { return (txs || []).filter((t) => t && t.atId === atId && t.kind === 'receita'); }
+function vtTxPagasDoAt(txs, atId) { return vtTxReceitaDoAt(txs, atId).filter((t) => t.status === 'pago' || t.status === 'recebido'); }
+function vtTxPendentesDoAt(txs, atId) { return vtTxReceitaDoAt(txs, atId).filter((t) => t.status === 'pendente'); }
+function vtRealizadoSemBaixa(a, txs) { return vtIsRealizado(a) && vtTxPendentesDoAt(txs, a.id).length > 0; }
+function vtProtecaoExclusao(txs, atId) {
+  const pagas = vtTxPagasDoAt(txs, atId);
+  const pendentes = vtTxPendentesDoAt(txs, atId);
+  return { bloqueado: pagas.length > 0, pagas, pendentes };
+}
+function vtClassificaAtendimentos(atendList, agendaExtraList, txs, hojeBR, mesAtualLabel) {
+  const ats = atendList || [], extra = agendaExtraList || [];
+  const hojeTs = parseBR(hojeBR);
+  const porDataHora = (a, b) => (parseBR(a.date) - parseBR(b.date)) || (vtItem2TimeMin(a.time) - vtItem2TimeMin(b.time));
+  // Hoje: date == hoje. Futuros entram na MESMA aba, depois dos de hoje
+  // (ordenados por data/hora), para nenhum agendamento ficar invisível —
+  // a aba "Hoje" substitui a antiga "Agendados" como aba operacional.
+  const hoje = [...ats.filter((a) => vtIsAgendado(a.status) && hojeTs > 0 && parseBR(a.date) >= hojeTs),
+                ...extra.filter((a) => hojeTs > 0 && parseBR(a.date) >= hojeTs)].sort(porDataHora);
+  const atrasados = [...ats.filter((a) => vtIsAgendado(a.status) && parseBR(a.date) > 0 && hojeTs > 0 && parseBR(a.date) < hojeTs),
+                     ...extra.filter((a) => parseBR(a.date) > 0 && hojeTs > 0 && parseBR(a.date) < hojeTs)].sort(porDataHora);
+  const semBaixa = ats.filter((a) => vtRealizadoSemBaixa(a, txs)).sort((a, b) => parseBR(b.date) - parseBR(a.date));
+  const realizadosMes = ats.filter((a) => vtIsRealizado(a) && vtMesFromBR(a.date) === mesAtualLabel && !a.arquivadoEm)
+    .sort((a, b) => parseBR(b.date) - parseBR(a.date));
+  // Histórico AUTOMÁTICO: realizado de mês anterior entra pelo próprio mês
+  // (vtMesFromBR), sem depender de arquivadoEm/"Fechar Mês"; realizado do
+  // mês atual só entra se arquivado explicitamente (arquivadoEm).
+  const historico = {};
+  ats.forEach((a) => {
+    let key = null;
+    const mesA = vtMesFromBR(a.date);
+    if (vtIsRealizado(a) && mesA && mesA !== mesAtualLabel) key = mesA;
+    else if (a.arquivadoEm) key = a.arquivadoEm;
+    else if (vtIsRealizado(a) && mesA !== mesAtualLabel) key = 'Sem data';
+    if (key) (historico[key] = historico[key] || []).push(a);
+  });
+  Object.keys(historico).forEach((k) => historico[k].sort((a, b) => parseBR(b.date) - parseBR(a.date)));
+  return { hoje, atrasados, semBaixa, pendentesTotal: atrasados.length + semBaixa.length, realizadosMes, historico };
+}
+/* ==== ITEM2-END ==== */
+
 /* ============================================================
    BLOCO 4 — Finalizar Atendimento (fechamento clínico da consulta)
    ============================================================ */
@@ -345,7 +396,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const [darBaixa, setDarBaixa] = vtUseState(null);
   const [cancelar, setCancelar] = vtUseState(null);
   const [fecharMesOpen, setFecharMesOpen] = vtUseState(false);
-  const [tab, setTab] = vtUseState('agendados');
+  const [tab, setTab] = vtUseState('hoje');
   const [histSearch, setHistSearch] = vtUseState('');
   const [expMes, setExpMes] = vtUseState(null);
   const [pq, setPq] = vtUseState('');
@@ -470,10 +521,40 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
 
   const removeAt = async (id) => {
     if (!window.vtIsAdmin || !window.vtIsAdmin()) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
-    if (!(await window.vtConfirm('Excluir este atendimento? Esta ação não pode ser desfeita.', { title: 'Excluir atendimento', confirmLabel: 'Excluir' }))) return;
+    const at = atend.find((a) => a.id === id);
+    if (!at) return;
+    // ITEM2 — proteção financeira (vale para TODOS os cartões que chamam removeAt):
+    // lançamento PAGO vinculado bloqueia; lançamentos PENDENTES são avisados
+    // na confirmação e removidos junto com o atendimento.
+    const d = (store && store.getData()) || {};
+    const txs = ((d.fin || {}).tx) || [];
+    const prot = vtProtecaoExclusao(txs, id);
+    if (prot.bloqueado) {
+      window.vtToast('Exclusão bloqueada: este atendimento tem lançamento já pago no Financeiro. Cancele ou arquive o atendimento em vez de excluir.', 'err');
+      return;
+    }
+    const msg = prot.pendentes.length
+      ? `Excluir este atendimento? Ele tem ${prot.pendentes.length} lançamento(s) pendente(s) no Financeiro, que serão removidos junto. Esta ação não pode ser desfeita.`
+      : 'Excluir este atendimento? Esta ação não pode ser desfeita.';
+    if (!(await window.vtConfirm(msg, { title: 'Excluir atendimento', confirmLabel: 'Excluir' }))) return;
     const nextAt = atend.filter((a) => a.id !== id);
+    // ITEM2 — exclusão cruzada: remove também o evento espelhado da Agenda
+    // (agendaAppts com _mirroredAtId === id, ou o evento de at._agId) e o
+    // evento do Google Calendar, espelhando o que AgendaModule.del faz
+    // (VtGCal.deleteEvent quando há gcalId e o GCal está conectado).
+    const agId = at._agId || (agenda.find((ev) => ev._mirroredAtId === id) || {}).id || null;
+    const agEv = agId ? agenda.find((ev) => ev.id === agId) : null;
+    const nextAg = agId ? agenda.filter((ev) => ev.id !== agId) : agenda;
+    const patch = { atendimentos: nextAt };
+    if (agId) { setAgenda(nextAg); patch.agendaAppts = nextAg; }
+    if (prot.pendentes.length) {
+      patch.fin = { ...(d.fin || {}), tx: txs.filter((t) => !(t.atId === id && t.kind === 'receita' && t.status === 'pendente')) };
+    }
     setAtend(nextAt);
-    if (store) store.setData({ atendimentos: nextAt });
+    if (store) store.setData(patch);
+    if (agEv && agEv.gcalId && window.VtGCal && window.VtGCal.isConnected && window.VtGCal.isConnected()) {
+      window.VtGCal.deleteEvent(agEv.gcalId).then(() => window.vtToast('Evento removido do Google Calendar.', 'ok')).catch(() => {});
+    }
     window.vtToast('Atendimento excluído.', 'ok');
   };
 
@@ -749,7 +830,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const cancelarAt = async (a) => {
     if (!(await window.vtConfirm('Cancelar este atendimento?', { title: 'Cancelar atendimento', confirmLabel: 'Confirmar cancelamento' }))) return;
     const nextAt = atend.map((x) => x.id === a.id ? { ...x, status: 'arquivado' } : x);
-    setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
+    setAtend(nextAt);
+    // ITEM2 — consistência com cancelarComMotivo: o evento espelhado da
+    // Agenda (at._agId) também é marcado como Cancelado.
+    let nextAg = agenda;
+    if (a._agId) { nextAg = agenda.map((x) => x.id === a._agId ? { ...x, status: 'Cancelado' } : x); setAgenda(nextAg); }
+    if (store) store.setData(a._agId ? { atendimentos: nextAt, agendaAppts: nextAg } : { atendimentos: nextAt });
     window.vtToast('Atendimento cancelado.', 'ok');
   };
   const retornoAt = (a) => { window.vtToast('Abra a Agenda para marcar o retorno de ' + a.patientName + '.', 'ok'); };
@@ -773,15 +859,77 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       };
     })
     .filter((c) => !atendKeys.has((c.patientName || '').toLowerCase().trim() + '|' + c.date + '|' + c.time));
-  const agendados = [...atend.filter((a) => vtIsAgendado(a.status)), ...agendaExtra]
-    .filter(fSearch).filter(fFilters)
-    .sort((a, b) => (parseBR(a.date) - parseBR(b.date)) || (parseTimeMin(a.time) - parseTimeMin(b.time)));
-  const realizadosMes = realizadosDoMes.filter(fSearch).filter(fFilters).sort((a, b) => parseBR(b.date) - parseBR(a.date));
-  const arquivados = atend.filter((a) => a.arquivadoEm);
-  const mesesMap = {}; arquivados.forEach((a) => { (mesesMap[a.arquivadoEm] = mesesMap[a.arquivadoEm] || []).push(a); });
+  // ITEM2 — classificação Hoje / Pendentes / Realizados / Histórico
+  // (funções puras vtClassificaAtendimentos, no topo do arquivo). A baixa
+  // financeira é lida fresca do store (fin.tx), como em cobrarAt.
+  const hojeBR = window.PR ? window.PR.todayBR() : '';
+  const finTxs = (((store && store.getData()) || {}).fin || {}).tx || [];
+  const cls = vtClassificaAtendimentos(atend, agendaExtra, finTxs, hojeBR, mesAtualLabel);
+  const hojeList = cls.hoje.filter(fSearch).filter(fFilters);
+  const pendAtrasados = cls.atrasados.filter(fSearch).filter(fFilters);
+  const pendSemBaixa = cls.semBaixa.filter(fSearch).filter(fFilters);
+  const pendentesCount = pendAtrasados.length + pendSemBaixa.length;
+  const realizadosMes = cls.realizadosMes.filter(fSearch).filter(fFilters);
+  const mesesMap = cls.historico;
   const mesesList = Object.keys(mesesMap).sort((x, y) => parseBR(mesesMap[y][0].date) - parseBR(mesesMap[x][0].date));
+  const diasAtraso = (a) => Math.max(1, Math.round((parseBR(hojeBR) - parseBR(a.date)) / 86400000));
   const histMatch = (a) => { const t = histSearch.trim(); return !t || (a.date || '').includes(t); };
   const whatsFor = (a) => { const p = findPatient(a.patientId) || {}; const d = (store && store.getData()) || {}; const ow = ((d.owners) || []).find((o) => o.name === p.owner) || {}; return p.whats || ow.whats || (ow.phone && ow.phone !== '—' ? ow.phone : '') || p.phone || ''; };
+
+  // ITEM2 — cartões compartilhados pelas abas Hoje/Pendentes (agendados) e
+  // Realizados/Pendentes (realizados), com as mesmas classes já existentes.
+  const renderAgCard = (a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || ''; return (
+    <div key={a.id} className="vt-at-card">
+      <div className="vt-at-card-top vt-at-clk" onClick={() => a.patientId ? openExisting(a._fromAgenda ? mirrorAgenda(a) : a) : window.vtToast('Paciente não cadastrado — cadastre-o para abrir o prontuário.', 'err')} title="Ver prontuário">
+        <PetAvatar p={p} />
+        <span className="vt-at-c-name"><b>{a.patientName}</b><i>{[p.species, owner].filter(Boolean).join(' · ') || '—'}</i></span>
+        {a._fromAgenda ? <span className="vt-at-origin" title="Criado na Agenda">📅 Agenda</span> : <span className="vt-at-origin sistema" title="Criado no Sistema">🏥 Sistema</span>}
+        {statusCard(a.status)}
+      </div>
+      <div className="vt-at-card-meta">
+        <div><span>Data</span><b>{a.date || '—'}</b></div>
+        <div><span>Hora</span><b>{a.time || '—'}</b></div>
+        <div><span>Procedimento</span><b>{a.type || '—'}</b></div>
+        <div><span>Profissional</span><b style={{ color: a.vetColor }}>{(a.vet || '—').replace('M.V. ', '')}</b></div>
+      </div>
+      <div className="vt-at-card-actions">
+        {a.status === 'em_andamento' ? (
+          <>
+            <button className="vt-at-cbtn finish" onClick={() => setFinalizar(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="check" size={14} /> Finalizar</button>
+            <button className="vt-at-cbtn primary" onClick={() => setDarBaixa(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="stethoscope" size={13} /> Baixa completa</button>
+          </>
+        ) : (
+          <>
+            {a.status !== 'confirmado' && <button className="vt-at-cbtn confirm" onClick={() => confirmarAt(a)}><VtIcon name="check" size={13} /> Confirmar</button>}
+            <button className="vt-at-cbtn" style={{ background: 'var(--primary)', color: '#fff', borderColor: 'var(--primary)' }} onClick={() => iniciarAt(a._fromAgenda ? mirrorAgenda(a) : a)}>▶ Iniciar</button>
+            <button className="vt-at-cbtn finish" onClick={() => setDarBaixa(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="check" size={14} /> Dar baixa</button>
+          </>
+        )}
+        <button className="vt-at-cbtn" onClick={() => setEditAt(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="pen" size={13} /> Editar</button>
+        <button className="vt-at-cbtn danger" onClick={() => setCancelar(a._fromAgenda ? mirrorAgenda(a) : a)}>✗ Cancelar</button>
+        <button className="vt-at-cbtn danger" onClick={() => a._fromAgenda ? removeAgendaAppt(a._agId) : removeAt(a.id)}>🗑 Excluir</button>
+      </div>
+    </div>
+  ); };
+  const renderRealCard = (a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || ''; return (
+    <div key={a.id} className="vt-at-card">
+      <div className="vt-at-card-top vt-at-clk" onClick={() => openExisting(a)} title="Ver prontuário">
+        <PetAvatar p={p} />
+        <span className="vt-at-c-name"><b>{a.patientName}</b><i>{[p.species, owner].filter(Boolean).join(' · ') || '—'}</i></span>
+        {statusCard(a.status)}
+      </div>
+      <div className="vt-at-card-meta">
+        <div><span>Data</span><b>{a.date || '—'}</b></div>
+        <div><span>Hora</span><b>{a.time || '—'}</b></div>
+        <div><span>Procedimento</span><b>{a.type || '—'}</b></div>
+        <div><span>Valor total</span><b style={{ color: 'var(--green)' }}>{a.value || '—'}</b></div>
+      </div>
+      <div className="vt-at-card-actions">
+        <button className="vt-at-cbtn primary" onClick={() => openExisting(a)}><VtIcon name="stethoscope" size={14} /> Ver prontuário</button>
+        <button className="vt-at-cbtn danger" onClick={() => removeAt(a.id)}>🗑 Excluir</button>
+      </div>
+    </div>
+  ); };
 
   return (
     <div>
@@ -798,7 +946,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           {heroQ && <button className="vt-at-central-x" onClick={() => setHeroQ('')}>×</button>}
         </div>
         <div className="vt-at-central-meta">
-          <span className="vt-at-central-stat"><b>{agendados.length}</b> na fila</span>
+          <span className="vt-at-central-stat"><b>{hojeList.length}</b> na fila</span>
           <span className="vt-at-central-dot" />
           <span className="vt-at-central-stat"><b>{realizadosMes.length}</b> finalizados ({mesAtualLabel})</span>
         </div>
@@ -816,7 +964,8 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         )}
       </div>
       <div className="pf-tabs" style={{ marginBottom: 18 }}>
-        <button className={`pf-tab${tab === 'agendados' ? ' on' : ''}`} onClick={() => setTab('agendados')}>📅 Agendados <span className="vt-count-badge">{agendados.length}</span></button>
+        <button className={`pf-tab${tab === 'hoje' ? ' on' : ''}`} onClick={() => setTab('hoje')}>📅 Hoje <span className="vt-count-badge">{hojeList.length}</span></button>
+        <button className={`pf-tab${tab === 'pendentes' ? ' on' : ''}`} onClick={() => setTab('pendentes')}>Pendentes <span className="vt-count-badge">{pendentesCount}</span></button>
         <button className={`pf-tab${tab === 'realizados' ? ' on' : ''}`} onClick={() => setTab('realizados')}>✅ Realizados ({mesAtualLabel})</button>
         <button className={`pf-tab${tab === 'historico' ? ' on' : ''}`} onClick={() => setTab('historico')}>📁 Histórico {mesesList.length ? <span className="vt-count-badge">{mesesList.length}</span> : null}</button>
       </div>
@@ -834,81 +983,61 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         </div>
       )}
 
-      {/* ABA 1 — Agendados */}
-      {tab === 'agendados' && (
-        agendados.length === 0
-          ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento agendado.</div></div>
+      {/* ABA 1 — Hoje */}
+      {tab === 'hoje' && (
+        hojeList.length === 0
+          ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento para hoje.</div></div>
           : <div className="vt-at-cards">
-              {agendados.map((a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || ''; return (
-                <div key={a.id} className="vt-at-card">
-                  <div className="vt-at-card-top vt-at-clk" onClick={() => a.patientId ? openExisting(a._fromAgenda ? mirrorAgenda(a) : a) : window.vtToast('Paciente não cadastrado — cadastre-o para abrir o prontuário.', 'err')} title="Ver prontuário">
-                    <PetAvatar p={p} />
-                    <span className="vt-at-c-name"><b>{a.patientName}</b><i>{[p.species, owner].filter(Boolean).join(' · ') || '—'}</i></span>
-                    {a._fromAgenda ? <span className="vt-at-origin" title="Criado na Agenda">📅 Agenda</span> : <span className="vt-at-origin sistema" title="Criado no Sistema">🏥 Sistema</span>}
-                    {statusCard(a.status)}
-                  </div>
-                  <div className="vt-at-card-meta">
-                    <div><span>Data</span><b>{a.date || '—'}</b></div>
-                    <div><span>Hora</span><b>{a.time || '—'}</b></div>
-                    <div><span>Procedimento</span><b>{a.type || '—'}</b></div>
-                    <div><span>Profissional</span><b style={{ color: a.vetColor }}>{(a.vet || '—').replace('M.V. ', '')}</b></div>
-                  </div>
-                  <div className="vt-at-card-actions">
-                    {a.status === 'em_andamento' ? (
-                      <>
-                        <button className="vt-at-cbtn finish" onClick={() => setFinalizar(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="check" size={14} /> Finalizar</button>
-                        <button className="vt-at-cbtn primary" onClick={() => setDarBaixa(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="stethoscope" size={13} /> Baixa completa</button>
-                      </>
-                    ) : (
-                      <>
-                        {a.status !== 'confirmado' && <button className="vt-at-cbtn confirm" onClick={() => confirmarAt(a)}><VtIcon name="check" size={13} /> Confirmar</button>}
-                        <button className="vt-at-cbtn" style={{ background: 'var(--primary)', color: '#fff', borderColor: 'var(--primary)' }} onClick={() => iniciarAt(a._fromAgenda ? mirrorAgenda(a) : a)}>▶ Iniciar</button>
-                        <button className="vt-at-cbtn finish" onClick={() => setDarBaixa(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="check" size={14} /> Dar baixa</button>
-                      </>
-                    )}
-                    <button className="vt-at-cbtn" onClick={() => setEditAt(a._fromAgenda ? mirrorAgenda(a) : a)}><VtIcon name="pen" size={13} /> Editar</button>
-                    <button className="vt-at-cbtn danger" onClick={() => setCancelar(a._fromAgenda ? mirrorAgenda(a) : a)}>✗ Cancelar</button>
-                    <button className="vt-at-cbtn danger" onClick={() => a._fromAgenda ? removeAgendaAppt(a._agId) : removeAt(a.id)}>🗑 Excluir</button>
-                  </div>
-                </div>
-              ); })}
+              {hojeList.map((a) => renderAgCard(a))}
             </div>
       )}
 
-      {/* ABA 2 — Realizados (mês atual) */}
+      {/* ABA 2 — Pendentes: atrasados não atendidos + realizados sem baixa */}
+      {tab === 'pendentes' && (
+        pendentesCount === 0
+          ? <div className="vt-card"><div className="vt-empty-row">Nenhuma pendência. Tudo em dia.</div></div>
+          : <div>
+              {pendAtrasados.length > 0 && (
+                <div>
+                  <p style={{ margin: '4px 0 10px', fontWeight: 700 }}>Atrasados — não atendidos</p>
+                  {[...new Set(pendAtrasados.map((a) => a.date))].map((dt) => (
+                    <div key={dt}>
+                      <p style={{ margin: '10px 0 8px', color: 'var(--red)' }}><b>{fmtDate(dt)}</b> — há {diasAtraso({ date: dt })} dia{diasAtraso({ date: dt }) > 1 ? 's' : ''} de atraso</p>
+                      <div className="vt-at-cards">
+                        {pendAtrasados.filter((a) => a.date === dt).map((a) => renderAgCard(a))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {pendSemBaixa.length > 0 && (
+                <div>
+                  <p style={{ margin: '16px 0 10px', fontWeight: 700 }}>Realizados sem baixa financeira</p>
+                  <div className="vt-at-cards">
+                    {pendSemBaixa.map((a) => renderRealCard(a))}
+                  </div>
+                </div>
+              )}
+            </div>
+      )}
+
+      {/* ABA 3 — Realizados (mês atual) */}
       {tab === 'realizados' && (
         realizadosMes.length === 0
           ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento realizado em {mesAtualLabel}.</div></div>
           : <div className="vt-at-cards">
-              {realizadosMes.map((a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || ''; return (
-                <div key={a.id} className="vt-at-card">
-                  <div className="vt-at-card-top vt-at-clk" onClick={() => openExisting(a)} title="Ver prontuário">
-                    <PetAvatar p={p} />
-                    <span className="vt-at-c-name"><b>{a.patientName}</b><i>{[p.species, owner].filter(Boolean).join(' · ') || '—'}</i></span>
-                    {statusCard(a.status)}
-                  </div>
-                  <div className="vt-at-card-meta">
-                    <div><span>Data</span><b>{a.date || '—'}</b></div>
-                    <div><span>Hora</span><b>{a.time || '—'}</b></div>
-                    <div><span>Procedimento</span><b>{a.type || '—'}</b></div>
-                    <div><span>Valor total</span><b style={{ color: 'var(--green)' }}>{a.value || '—'}</b></div>
-                  </div>
-                  <div className="vt-at-card-actions">
-                    <button className="vt-at-cbtn primary" onClick={() => openExisting(a)}><VtIcon name="stethoscope" size={14} /> Ver prontuário</button>
-                  </div>
-                </div>
-              ); })}
+              {realizadosMes.map((a) => renderRealCard(a))}
             </div>
       )}
 
-      {/* ABA 3 — Histórico */}
+      {/* ABA 4 — Histórico (meses anteriores automáticos + arquivados) */}
       {tab === 'historico' && (
         <div>
           <div className="vt-toolbar-row">
             <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por data (dia/mês/ano)…" value={histSearch} onChange={(e) => setHistSearch(e.target.value)} /></div>
           </div>
           {mesesList.length === 0
-            ? <div className="vt-card"><div className="vt-empty-row">Nenhum mês arquivado ainda. Use “Fechar Mês” na aba Realizados para arquivar os atendimentos do mês.</div></div>
+            ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento em meses anteriores ainda. Atendimentos realizados de meses anteriores aparecem aqui automaticamente.</div></div>
             : mesesList.map((mes) => {
                 const items = mesesMap[mes].filter(histMatch).sort((a, b) => parseBR(b.date) - parseBR(a.date));
                 const open = expMes === mes || (histSearch.trim() && items.length);
@@ -923,12 +1052,15 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
                         {items.length === 0
                           ? <p className="pr-empty" style={{ padding: '6px 2px' }}>Nenhum atendimento nesta data.</p>
                           : items.map((a) => (
-                            <button key={a.id} className="vt-hist-row" onClick={() => openExisting(a)}>
-                              <span className="vt-hist-date">{fmtDate(a.date)}{a.time ? ' · ' + a.time : ''}</span>
-                              <span className="vt-hist-pat"><b>{a.patientName}</b><i>{a.type}</i></span>
-                              <span className="vt-hist-val">{a.value || '—'}</span>
-                              <VtIcon name="chevron" size={15} />
-                            </button>
+                            <div key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+                              <button className="vt-hist-row" style={{ flex: 1 }} onClick={() => openExisting(a)}>
+                                <span className="vt-hist-date">{fmtDate(a.date)}{a.time ? ' · ' + a.time : ''}</span>
+                                <span className="vt-hist-pat"><b>{a.patientName}</b><i>{a.type}</i></span>
+                                <span className="vt-hist-val">{a.value || '—'}</span>
+                                <VtIcon name="chevron" size={15} />
+                              </button>
+                              <button className="vt-at-cbtn danger" onClick={() => removeAt(a.id)}>🗑 Excluir</button>
+                            </div>
                           ))}
                       </div>
                     )}

@@ -1324,6 +1324,30 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
     const appt = appts.find((a) => a.id === id);
     persist(appts.filter((a) => a.id !== id)); setModal(null); setSel(null);
     window.vtToast('Agendamento removido.', 'ok');
+    // ITEM2 — exclusão cruzada: remove também o atendimento espelhado
+    // (mirrorAgenda: agendaAppts._mirroredAtId, ou atendimento com
+    // _agId === id), junto dos lançamentos PENDENTES dele. Se o
+    // atendimento tiver lançamento PAGO no Financeiro, ele é MANTIDO
+    // (mesma proteção do removeAt em Atendimentos) e o usuário é avisado.
+    if (appt && window.VtStore) {
+      const d = window.VtStore.getData() || {};
+      const ats = d.atendimentos || [];
+      const espelhados = ats.filter((a) => (appt._mirroredAtId && a.id === appt._mirroredAtId) || a._agId === id);
+      if (espelhados.length) {
+        const txs = ((d.fin || {}).tx) || [];
+        const idsRem = new Set(), idsPend = new Set();
+        espelhados.forEach((a) => {
+          const temPago = txs.some((t) => t.atId === a.id && t.kind === 'receita' && (t.status === 'pago' || t.status === 'recebido'));
+          if (temPago) window.vtToast('O atendimento de ' + (a.patientName || '') + ' foi mantido: tem lançamento já pago no Financeiro.', 'err');
+          else { idsRem.add(a.id); txs.forEach((t) => { if (t.atId === a.id && t.kind === 'receita' && t.status === 'pendente') idsPend.add(t.id); }); }
+        });
+        if (idsRem.size) {
+          const patch = { atendimentos: ats.filter((a) => !idsRem.has(a.id)) };
+          if (idsPend.size) patch.fin = { ...(d.fin || {}), tx: txs.filter((t) => !idsPend.has(t.id)) };
+          window.VtStore.setData(patch);
+        }
+      }
+    }
     // remove também do Google Calendar quando conectado
     if (gcalOn && window.VtGCal && appt && appt.gcalId) {
       window.VtGCal.deleteEvent(appt.gcalId).then(() => { window.vtToast('Evento removido do Google Calendar.', 'ok'); fetchGcal(); }).catch(() => {});
@@ -1463,7 +1487,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
 
       {/* ---- coluna direita: detalhes ---- */}
       <div className="ag-detail">
-        <AgendaDetail ev={sel} onEdit={() => setModal(sel)} onStatus={setStatus} onClose={() => setSel(null)} onIniciarAtendimento={onIniciarAtendimento} />
+        <AgendaDetail ev={sel} onEdit={() => setModal(sel)} onStatus={setStatus} onClose={() => setSel(null)} onIniciarAtendimento={onIniciarAtendimento} onDelete={del} />
       </div>
 
       {modal && <AgendaEventModal ev={modal} onClose={() => setModal(null)} onSave={save} onDelete={del} />}
@@ -1540,7 +1564,7 @@ function MiniCal({ cursor, onPick, appts }) {
 }
 
 /* painel de detalhes do agendamento */
-function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento }) {
+function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onDelete }) {
   if (!ev) return (
     <div className="vt-card ag-detail-card">
       <h3 className="ag-detail-title">Detalhes do Agendamento</h3>
@@ -1570,6 +1594,8 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento }) {
         <button className="vt-btn-primary" onClick={() => onStatus(ev.id, 'Confirmado')}><VtIcon name="check" size={16} /> Confirmar</button>
         <button className="vt-btn-ghost" onClick={() => { onStatus(ev.id, 'Realizado'); window.vtToast('Agendamento marcado como realizado.', 'ok'); }} style={{ color: 'var(--green)', borderColor: 'color-mix(in srgb, var(--green) 35%, transparent)' }}><VtIcon name="check" size={16} /> Concluído</button>
         <button className="vt-btn-ghost" onClick={onEdit}><VtIcon name="calendar" size={15} /> Reagendar</button>
+        <button className="vt-btn-ghost" style={{ color: 'var(--red)', borderColor: 'color-mix(in srgb, var(--red) 35%, transparent)' }} onClick={async () => { if (await window.vtConfirm('Cancelar este agendamento?', { title: 'Cancelar agendamento', confirmLabel: 'Confirmar cancelamento' })) { onStatus(ev.id, 'Cancelado'); window.vtToast('Agendamento cancelado.', 'ok'); } }}>✗ Cancelar</button>
+        {onDelete && <button className="vt-btn-ghost" style={{ color: 'var(--red)', borderColor: 'color-mix(in srgb, var(--red) 35%, transparent)' }} onClick={async () => { const msg = ev.gcalId ? 'Excluir este agendamento? Ele também será removido do Google Calendar. Esta ação não pode ser desfeita.' : 'Excluir este agendamento? Esta ação não pode ser desfeita.'; if (await window.vtConfirm(msg, { title: 'Excluir agendamento', confirmLabel: 'Excluir' })) onDelete(ev.id); }}>🗑 Excluir</button>}
         {onIniciarAtendimento && <button className="vt-btn-primary" style={{ background: 'var(--blue)', borderColor: 'var(--blue)' }} onClick={() => onIniciarAtendimento(ev)}><VtIcon name="stethoscope" size={15} /> Iniciar Atendimento</button>}
         {(() => {
           const tutorNum = pat.whats || ow.whats || (ow.phone && ow.phone !== '—' ? ow.phone : '') || pat.phone || '';
