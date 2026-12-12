@@ -52,6 +52,10 @@ function vtMesFromBR(br) { const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})
 const vtIsCancel = (s) => s === 'arquivado' || s === 'cancelado';
 const vtIsAgendado = (s) => ['agendado', 'confirmado', 'aguardando', 'em_andamento'].includes(s);
 const vtIsRealizado = (a) => !vtIsCancel(a.status) && !vtIsAgendado(a.status);
+/* TELA DO DIA — "não finalizado" é a família "agendado" (agendado, confirmado,
+   aguardando, em_andamento): é quem aparece na lista principal da tela de
+   Atendimentos e recebe a marcação vermelha. */
+const vtEhNaoFinalizado = (a) => !!a && vtIsAgendado(a.status);
 
 /* ==== ITEM2-BEGIN: classificação Hoje/Pendentes/Histórico + proteção de exclusão (funções puras) ====
    Regra "realizado sem baixa": o atendimento é vtIsRealizado E existe ao
@@ -77,11 +81,11 @@ function vtClassificaAtendimentos(atendList, agendaExtraList, txs, hojeBR, mesAt
   const ats = atendList || [], extra = agendaExtraList || [];
   const hojeTs = parseBR(hojeBR);
   const porDataHora = (a, b) => (parseBR(a.date) - parseBR(b.date)) || (vtItem2TimeMin(a.time) - vtItem2TimeMin(b.time));
-  // Hoje: date == hoje. Futuros entram na MESMA aba, depois dos de hoje
-  // (ordenados por data/hora), para nenhum agendamento ficar invisível —
-  // a aba "Hoje" substitui a antiga "Agendados" como aba operacional.
-  const hoje = [...ats.filter((a) => vtIsAgendado(a.status) && hojeTs > 0 && parseBR(a.date) >= hojeTs),
-                ...extra.filter((a) => hojeTs > 0 && parseBR(a.date) >= hojeTs)].sort(porDataHora);
+  // Hoje: SOMENTE date == hoje (Tela do Dia — spec do Gabriel, 2026-12-11).
+  // Futuros NÃO entram mais aqui: ficam na Agenda. O desvio da rodada p8
+  // (futuros no fim da aba Hoje) está REVOGADO.
+  const hoje = [...ats.filter((a) => vtIsAgendado(a.status) && hojeTs > 0 && parseBR(a.date) === hojeTs),
+                ...extra.filter((a) => hojeTs > 0 && parseBR(a.date) === hojeTs)].sort(porDataHora);
   const atrasados = [...ats.filter((a) => vtIsAgendado(a.status) && parseBR(a.date) > 0 && hojeTs > 0 && parseBR(a.date) < hojeTs),
                      ...extra.filter((a) => parseBR(a.date) > 0 && hojeTs > 0 && parseBR(a.date) < hojeTs)].sort(porDataHora);
   const semBaixa = ats.filter((a) => vtRealizadoSemBaixa(a, txs)).sort((a, b) => parseBR(b.date) - parseBR(a.date));
@@ -100,7 +104,12 @@ function vtClassificaAtendimentos(atendList, agendaExtraList, txs, hojeBR, mesAt
     if (key) (historico[key] = historico[key] || []).push(a);
   });
   Object.keys(historico).forEach((k) => historico[k].sort((a, b) => parseBR(b.date) - parseBR(a.date)));
-  return { hoje, atrasados, semBaixa, pendentesTotal: atrasados.length + semBaixa.length, realizadosMes, historico };
+  // Tela do Dia: a lista principal = atrasados não finalizados (do mais
+  // antigo ao mais recente) seguidos dos agendados de hoje, por hora. Só
+  // NÃO finalizados entram: finalizado sai da lista ao ser finalizado e
+  // continua acessível em Realizados/Histórico e na ficha do paciente.
+  const dia = [...atrasados, ...hoje];
+  return { hoje, atrasados, dia, semBaixa, pendentesTotal: atrasados.length + semBaixa.length, realizadosMes, historico };
 }
 /* ==== ITEM2-END ==== */
 
@@ -949,7 +958,11 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const hojeList = cls.hoje.filter(fSearch).filter(fFilters);
   const pendAtrasados = cls.atrasados.filter(fSearch).filter(fFilters);
   const pendSemBaixa = cls.semBaixa.filter(fSearch).filter(fFilters);
-  const pendentesCount = pendAtrasados.length + pendSemBaixa.length;
+  // TELA DO DIA — a lista principal (aba "Hoje") é o cls.dia já filtrado:
+  // atrasados não finalizados primeiro, depois os agendados de hoje.
+  const diaList = [...pendAtrasados, ...hojeList];
+  // Aba Pendentes agora é só financeira (realizados sem baixa).
+  const pendentesCount = pendSemBaixa.length;
   const realizadosMes = cls.realizadosMes.filter(fSearch).filter(fFilters);
   const mesesMap = cls.historico;
   const mesesList = Object.keys(mesesMap).sort((x, y) => parseBR(mesesMap[y][0].date) - parseBR(mesesMap[x][0].date));
@@ -957,15 +970,21 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const histMatch = (a) => { const t = histSearch.trim(); return !t || (a.date || '').includes(t); };
   const whatsFor = (a) => { const p = findPatient(a.patientId) || {}; const d = (store && store.getData()) || {}; const ow = ((d.owners) || []).find((o) => o.name === p.owner) || {}; return p.whats || ow.whats || (ow.phone && ow.phone !== '—' ? ow.phone : '') || p.phone || ''; };
 
-  // ITEM2 — cartões compartilhados pelas abas Hoje/Pendentes (agendados) e
+  // ITEM2 — cartões da Tela do Dia (agendados, sempre NÃO finalizados) e de
   // Realizados/Pendentes (realizados), com as mesmas classes já existentes.
-  const renderAgCard = (a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || ''; return (
-    <div key={a.id} className="vt-at-card">
+  const renderAgCard = (a) => { const p = findPatient(a.patientId) || { name: a.patientName }; const owner = p.owner || '';
+  // TELA DO DIA — todo cartão desta lista é de atendimento NÃO finalizado:
+  // marcação vermelha (borda + etiqueta). Dias anteriores ganham o atraso.
+  const naoFin = vtEhNaoFinalizado(a);
+  const diasAtr = naoFin && parseBR(a.date) > 0 && parseBR(hojeBR) > 0 && parseBR(a.date) < parseBR(hojeBR) ? diasAtraso(a) : 0;
+  return (
+    <div key={a.id} className={`vt-at-card${naoFin ? ' vt-at-nao-finalizado' : ''}`}>
       <div className="vt-at-card-top vt-at-clk" onClick={() => a.patientId ? openExisting(a._fromAgenda ? mirrorAgenda(a) : a) : window.vtToast('Paciente não cadastrado — cadastre-o para abrir o prontuário.', 'err')} title="Ver prontuário">
         <PetAvatar p={p} />
         <span className="vt-at-c-name"><b>{a.patientName}</b><i>{[p.species, owner].filter(Boolean).join(' · ') || '—'}</i></span>
         {a._fromAgenda ? <span className="vt-at-origin" title="Criado na Agenda">📅 Agenda</span> : <span className="vt-at-origin sistema" title="Criado no Sistema">🏥 Sistema</span>}
         {statusCard(a.status)}
+        {naoFin && <span className="vt-at-naofin">Não finalizado{diasAtr ? ` · há ${diasAtr} dia${diasAtr > 1 ? 's' : ''}` : ''}</span>}
       </div>
       <div className="vt-at-card-meta">
         <div><span>Data</span><b>{a.date || '—'}</b></div>
@@ -1027,7 +1046,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           {heroQ && <button className="vt-at-central-x" onClick={() => setHeroQ('')}>×</button>}
         </div>
         <div className="vt-at-central-meta">
-          <span className="vt-at-central-stat"><b>{hojeList.length}</b> na fila</span>
+          <span className="vt-at-central-stat"><b>{diaList.length}</b> na fila</span>
           <span className="vt-at-central-dot" />
           <span className="vt-at-central-stat"><b>{realizadosMes.length}</b> finalizados ({mesAtualLabel})</span>
         </div>
@@ -1057,7 +1076,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         )}
       </div>
       <div className="pf-tabs" style={{ marginBottom: 18 }}>
-        <button className={`pf-tab${tab === 'hoje' ? ' on' : ''}`} onClick={() => setTab('hoje')}>📅 Hoje <span className="vt-count-badge">{hojeList.length}</span></button>
+        <button className={`pf-tab${tab === 'hoje' ? ' on' : ''}`} onClick={() => setTab('hoje')}>📅 Hoje <span className="vt-count-badge">{diaList.length}</span></button>
         <button className={`pf-tab${tab === 'pendentes' ? ' on' : ''}`} onClick={() => setTab('pendentes')}>Pendentes <span className="vt-count-badge">{pendentesCount}</span></button>
         <button className={`pf-tab${tab === 'realizados' ? ' on' : ''}`} onClick={() => setTab('realizados')}>✅ Realizados ({mesAtualLabel})</button>
         <button className={`pf-tab${tab === 'historico' ? ' on' : ''}`} onClick={() => setTab('historico')}>📁 Histórico {mesesList.length ? <span className="vt-count-badge">{mesesList.length}</span> : null}</button>
@@ -1076,23 +1095,15 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         </div>
       )}
 
-      {/* ABA 1 — Hoje */}
+      {/* ABA 1 — Tela do Dia: atrasados NÃO finalizados (vermelho) + agendados de hoje.
+          Futuros e finalizados NÃO aparecem aqui (spec do Gabriel, 2026-12-11). */}
       {tab === 'hoje' && (
-        hojeList.length === 0
+        diaList.length === 0
           ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento para hoje.</div></div>
-          : <div className="vt-at-cards">
-              {hojeList.map((a) => renderAgCard(a))}
-            </div>
-      )}
-
-      {/* ABA 2 — Pendentes: atrasados não atendidos + realizados sem baixa */}
-      {tab === 'pendentes' && (
-        pendentesCount === 0
-          ? <div className="vt-card"><div className="vt-empty-row">Nenhuma pendência. Tudo em dia.</div></div>
           : <div>
               {pendAtrasados.length > 0 && (
                 <div>
-                  <p style={{ margin: '4px 0 10px', fontWeight: 700 }}>Atrasados — não atendidos</p>
+                  <p style={{ margin: '4px 0 10px', fontWeight: 700, color: 'var(--red)' }}>Não finalizados — dias anteriores</p>
                   {[...new Set(pendAtrasados.map((a) => a.date))].map((dt) => (
                     <div key={dt}>
                       <p style={{ margin: '10px 0 8px', color: 'var(--red)' }}><b>{fmtDate(dt)}</b> — há {diasAtraso({ date: dt })} dia{diasAtraso({ date: dt }) > 1 ? 's' : ''} de atraso</p>
@@ -1103,14 +1114,27 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
                   ))}
                 </div>
               )}
-              {pendSemBaixa.length > 0 && (
+              {hojeList.length > 0 && (
                 <div>
-                  <p style={{ margin: '16px 0 10px', fontWeight: 700 }}>Realizados sem baixa financeira</p>
+                  {pendAtrasados.length > 0 && <p style={{ margin: '16px 0 10px', fontWeight: 700 }}>Hoje — {hojeBR}</p>}
                   <div className="vt-at-cards">
-                    {pendSemBaixa.map((a) => renderRealCard(a))}
+                    {hojeList.map((a) => renderAgCard(a))}
                   </div>
                 </div>
               )}
+            </div>
+      )}
+
+      {/* ABA 2 — Pendentes: só pendências financeiras (realizados sem baixa).
+          Os atrasados não finalizados moram na Tela do Dia (aba Hoje). */}
+      {tab === 'pendentes' && (
+        pendentesCount === 0
+          ? <div className="vt-card"><div className="vt-empty-row">Nenhuma pendência financeira. Tudo em dia.</div></div>
+          : <div>
+              <p style={{ margin: '4px 0 10px', fontWeight: 700 }}>Realizados sem baixa financeira</p>
+              <div className="vt-at-cards">
+                {pendSemBaixa.map((a) => renderRealCard(a))}
+              </div>
             </div>
       )}
 
