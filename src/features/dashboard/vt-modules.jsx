@@ -4521,12 +4521,17 @@ function ConsultaCamposEditor() {
 }
 function ModelosTab() {
   const DEFAULTS = {
-    'Receituário padrão': 'RECEITUÁRIO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\nPrescrição:\n1. \n\n_______________________\nM.V. {{veterinario}} — CRMV',
-    'Pedido de exame': 'PEDIDO DE EXAME\n\nPaciente: {{paciente}}\nExames solicitados:\n- Hemograma\n- Bioquímica\n\n_______________________\nM.V. {{veterinario}}',
-    'Orçamento': 'ORÇAMENTO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\nItens do orçamento:\n{{itens_orcamento}}\n\nValidade: 15 dias a contar da data de emissão.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: {{data}}\n\n_______________________\nM.V. {{veterinario}}',
-    'Laudo odontológico': 'LAUDO ODONTOLÓGICO\n\nPaciente: {{paciente}}\nAchados: {{achados}}\nConduta: \n\n_______________________\nM.V. {{veterinario}}',
-    'Termo de consentimento': 'TERMO DE CONSENTIMENTO\n\nEu, {{tutor}}, autorizo o procedimento em {{paciente}}.\n\nData: ___/___/______\nAssinatura: _______________________',
-    'Pós-operatório': 'ORIENTAÇÕES PÓS-OPERATÓRIAS\n\nPaciente: {{paciente}}\n1. Repouso por X dias\n2. Medicação conforme receita\n3. Retorno em: ___',
+    // Rodada Documentos: os modelos são só o CORPO do documento —
+    // título, identificação do paciente e assinatura são montados
+    // pelo DocPage uma única vez. As sementes antigas eram documentos
+    // completos em texto e duplicavam todos esses blocos na prévia e
+    // na impressão (inclusive a assinatura "M.V. M.V. ... — CRMV").
+    'Receituário padrão': 'Prescrição:\n{{medicamentos}}\n\nOrientações ao tutor:\n{{orientacoes}}',
+    'Pedido de exame': 'Hipótese diagnóstica / suspeita clínica: {{suspeita}}\n\nExames solicitados:\n{{exames}}',
+    'Orçamento': 'Itens do orçamento:\n{{itens_orcamento}}\n\nValidade: 15 dias a contar da data de emissão.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: {{data}}',
+    'Laudo odontológico': 'Achados: {{achados}}\nConduta: ',
+    'Termo de consentimento': 'Eu, {{tutor}}, autorizo o procedimento em {{paciente}}.\n\nData: ___/___/______\nAssinatura: _______________________',
+    'Pós-operatório': '1. Repouso por X dias\n2. Medicação conforme receita\n3. Retorno em: ___',
   };
   const [docs, setDocs] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
@@ -4547,7 +4552,7 @@ function ModelosTab() {
     const name = (newName || '').trim();
     if (!name) { window.vtToast('Informe o nome do novo modelo.', 'err'); return; }
     if (docs[name]) { window.vtToast('Já existe um modelo com esse nome.', 'err'); return; }
-    const next = { ...docs, [name]: 'TÍTULO\n\nPaciente: {{paciente}}\nTutor: {{tutor}}\n\n_______________________\nM.V. {{veterinario}}' };
+    const next = { ...docs, [name]: 'Escreva aqui o conteúdo do documento.\n\nVariáveis: {{paciente}} · {{tutor}} · {{veterinario}} · {{data}}' };
     setDocs(next);
     if (window.VtStore) window.VtStore.setData({ docTemplates: next });
     setNewName('');
@@ -4564,7 +4569,7 @@ function ModelosTab() {
   return (
     <div className="vt-card vt-sec">
       <h3 className="vt-sec-title">Modelos de documentos</h3>
-      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema). No modelo de Orçamento, {'{{itens_orcamento}}'} lista os itens com valores (sem custos internos) e {'{{total_orcamento}}'} traz o total.</p>
+      <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema). No modelo de Orçamento, {'{{itens_orcamento}}'} lista os itens com valores (sem custos internos) e {'{{total_orcamento}}'} traz o total. Escreva só o corpo do documento: título, identificação do paciente e assinatura são inseridos automaticamente, uma única vez.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
         <input className="vtf-input" style={{ flex: 1 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome do novo modelo (ex.: Atestado de viagem)" />
         <button className="vt-btn-primary" onClick={create}><VtIcon name="plus" size={15} /> Novo modelo</button>

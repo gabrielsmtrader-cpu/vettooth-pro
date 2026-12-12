@@ -153,6 +153,94 @@ function vtApplyDocVars(text, ctx) {
     .replace(/\{\{\s*total_orcamento\s*\}\}/gi, (window.vtMoney ? window.vtMoney(window.vtDocOrcamentoTotal(at)) : ('R$ ' + window.vtDocOrcamentoTotal(at).toFixed(2).replace('.', ','))));
 }
 
+/* ---- Normalização anti-duplicidade (Rodada Documentos) ----
+   O DocPage é dono do "chrome" do documento (cabeçalho da clínica,
+   cartão de identificação do paciente, título e bloco de assinaturas).
+   Os textos de corpo, porém, nascem de fontes que embutem esse mesmo
+   chrome: os modelos-semente antigos de Configurações (documentos
+   completos em texto), o rxToText, o examText() e os fallbacks do
+   docBody. Esta função remove do CORPO apenas os blocos de chrome —
+   título inicial, identificação/profissional/clínica na zona do
+   cabeçalho, bloco de assinatura no fim e placeholders vazios —
+   preservando todo o conteúdo clínico e os brancos legais (CPF/Tel/
+   Endereço das receitas controladas, dados ICP-Brasil, "Documento
+   nato-digital", linhas de validade). Aplicada na saída do docBody e
+   na renderização em texto do DocPage: cobre modelos antigos salvos
+   na loja e documentos já emitidos (at.documentos[]) sem reescrever
+   nada do que está salvo. */
+function vtDocStripChrome(texto, tipo, clinic) {
+  if (texto == null) return texto;
+  const clinName = clinic && clinic.name ? String(clinic.name).trim() : '';
+  const clinAddr = clinic && clinic.address ? String(clinic.address).trim() : '';
+  const nt = vtDocNorm(tipo || '');
+  const isRule = (l) => /^[\s─\-_=~]{4,}$/.test(l);
+  const lines = String(texto).split('\n');
+  const drop = new Set();
+  /* — bloco de assinatura no fim: a última linha "M.V. ..." só é
+     assinatura se tudo depois dela for rodapé (nome da clínica, Data:,
+     nato-digital, dados ICP) — menções a "M.V." no meio de frases dos
+     textos legais nunca começam a linha, então não são tocadas. — */
+  const footOk = (tk) => !tk
+    || /^(Data:|Documento nato-digital|Certificado|AC:|Válido|Série|Vias\b)/.test(tk)
+    || (clinName && tk === clinName) || (clinAddr && tk === clinAddr);
+  for (let j = lines.length - 1; j >= Math.max(0, lines.length - 14); j--) {
+    const t = lines[j].trim();
+    if (!/^M\.V\.\s+\S/.test(t)) continue;
+    // (a) tudo depois é rodapé conhecido (data, nato-digital, ICP…); ou
+    // (b) há uma linha de assinatura (régua/sublinhados) logo antes —
+    //     é o bloco "_____\nM.V. nome" dos geradores e das sementes,
+    //     mesmo quando depois dele vem texto livre de rodapé.
+    let ok = true;
+    for (let k = j + 1; k < lines.length; k++) {
+      if (!footOk(lines[k].trim()) && !isRule(lines[k])) { ok = false; break; }
+    }
+    if (!ok) {
+      ok = false;
+      for (let k = j - 1; k >= Math.max(0, j - 2); k--) {
+        if (isRule(lines[k])) { ok = true; drop.add(k); break; }
+        if (lines[k].trim()) break;
+      }
+    }
+    if (ok) {
+      drop.add(j);
+      if (j > 0 && isRule(lines[j - 1])) drop.add(j - 1);
+      if (j + 1 < lines.length && clinName && lines[j + 1].trim() === clinName) drop.add(j + 1);
+    }
+    break;
+  }
+  /* — zona do cabeçalho: título, réguas, linha do profissional, nome/
+     endereço da clínica e linhas de identificação — */
+  const idRe = /^(Paciente|Tutor|Tutor\(a\)|Sexo|Microchip|Espécie|Especie|Raça|Cor\/pelagem)\s*:/i;
+  const titleKw = /receitu|exame|orcament|laudo|termo|atestado|orienta|solicita|documento|prescri|internac|eutanas|obito|saude|sanidade|vacin|repouso|encaminh|responsab|telemedicina|pos-operatorio/;
+  let titles = 0;
+  let inHeader = true;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (drop.has(i)) continue;
+    const l = lines[i];
+    const t = l.trim();
+    if (inHeader) {
+      if (!t) continue;
+      if (isRule(l)) continue;
+      const nl = vtDocNorm(t);
+      const titleMatch = !!(nl && nt && (nl === nt || nl.indexOf(nt) === 0 || nt.indexOf(nl) === 0 || nl.indexOf(nt.split(' ')[0]) === 0));
+      const capsTitle = titles < 2 && t.length <= 95 && !/:/.test(t) && /[A-ZÀ-Þ]/.test(t) && t === t.toUpperCase() && titleKw.test(nl);
+      if (titleMatch || capsTitle) { titles++; continue; }
+      if (/^(Validade|Válido|Vias)\b/i.test(t)) { out.push(l); continue; }
+      if (/^M\.V\.\s/i.test(t)) continue;
+      if (clinName && t === clinName) continue;
+      if (clinAddr && t === clinAddr) continue;
+      if (idRe.test(t)) continue;
+      inHeader = false;
+    }
+    /* placeholders vazios (número solitário "1.", marcador solitário)
+       nunca são conteúdo — é o "Prescrição:\n1." vazio da semente. */
+    if (/^\s*\d+[.)]\s*$/.test(l) || /^\s*[-•*]\s*$/.test(l)) continue;
+    out.push(l);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').replace(/\n+$/, '');
+}
+
 window.DOC_TEMPLATES = {
   'Atestado de saúde': (c) => `ATESTADO DE SAÚDE\n\nAtesto, para os devidos fins, que o animal ${c.patient.name} (espécie ${c.patient.species}, raça ${c.patient.breed}, sexo ${c.patient.sex}), de propriedade de ${c.tutor}, foi submetido a exame clínico nesta data e encontra-se em bom estado geral de saúde, apto para as atividades a que se destina.\n\nObservações: ___________________________________________\n\n${c.clinic.address || ''}\nData: ${c.date}`,
   'Atestado de sanidade': (c) => `ATESTADO DE SANIDADE\n\nAtesto que o animal ${c.patient.name} (${c.patient.species} · ${c.patient.breed}), de propriedade de ${c.tutor}, encontra-se clinicamente sadio, sem sinais de doença infectocontagiosa no momento do exame.\n\nData: ${c.date}`,
@@ -206,19 +294,43 @@ function docBody(tipo, ctx) {
   //    editado nunca é descartado (rodada 2, item 8).
   const found = window.vtDocTemplateFor ? window.vtDocTemplateFor(tipo) : null;
   if (found) {
-    let out = vtApplyDocVars(found.texto, ctx);
+    // Rodada Documentos: o texto do modelo é normalizado ANTES dos
+    // anexos — título/identificação/assinatura embutidos no modelo
+    // saem aqui (o DocPage é dono desses blocos) e as seções anexadas
+    // abaixo entram sobre o texto já limpo, sem duplicar títulos.
+    let out = vtDocStripChrome(vtApplyDocVars(found.texto, ctx), tipo, ctx.clinic);
     const at = ctx.at || null;
     if (/receitu/i.test(tipo || '') && !/\{\{\s*medicamentos\s*\}\}/i.test(found.texto)) {
       const meds = window.vtDocMedsText(at);
-      if (meds) out += '\n\nPrescrição:\n' + meds;
+      if (meds) {
+        // Modelo que já termina com o título da seção (a semente antiga
+        // terminava em "Prescrição:") recebe só os medicamentos —
+        // nunca um segundo "Prescrição:".
+        if (/prescri[cç][aã]o:\s*$/i.test(out.replace(/\s+$/, ''))) out = out.replace(/\s+$/, '') + '\n' + meds;
+        else out += '\n\nPrescrição:\n' + meds;
+      }
       const orient = at && (at.rxObs || at.prescricaoInstrucoes);
       if (orient && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao tutor:\n' + orient;
     }
     if (/exame|solicita/i.test(tipo || '') && !/\{\{\s*exames\s*\}\}/i.test(found.texto)) {
       const exs = window.vtDocExamesText(at);
       const susp = at && (at.exameSuspeita || (at.diag && at.diag.principal));
-      if (susp && !/\{\{\s*(suspeita|diagnostico)\s*\}\}/i.test(found.texto)) out += '\n\nHipótese diagnóstica / suspeita clínica: ' + susp;
-      if (exs) out += '\n\nExames solicitados:\n' + exs;
+      const suspVar = /\{\{\s*(suspeita|diagnostico)\s*\}\}/i.test(found.texto);
+      if (exs) {
+        // Rodada Documentos: a semente antiga do pedido de exame trazia
+        // uma lista-EXEMPLO em marcadores sob o título da seção
+        // ("- Hemograma\n- Bioquímica") no fim do modelo. Ela sai
+        // quando os exames reais entram — senão o documento mostraria
+        // exames que ninguém pediu, além dos de verdade.
+        out = out.replace(/(exames solicitados:[ \t]*\n)(?:[ \t]*[-•]\s+.*(?:\n|$))+$/i, '$1');
+        const tailHead = /exames solicitados:\s*$/i.test(out.replace(/\s+$/, ''));
+        const partes = [];
+        if (susp && !suspVar) partes.push('Hipótese diagnóstica / suspeita clínica: ' + susp);
+        partes.push(tailHead ? exs : 'Exames solicitados:\n' + exs);
+        out = out.replace(/\s+$/, '') + (tailHead ? '\n' : '\n\n') + partes.join('\n\n');
+      } else if (susp && !suspVar) {
+        out += '\n\nHipótese diagnóstica / suspeita clínica: ' + susp;
+      }
     }
     // Rodada P0 (item 1): orçamento com modelo editado — os itens entram
     // pela variável {{itens_orcamento}} (vtApplyDocVars); sem a variável
@@ -233,7 +345,7 @@ function docBody(tipo, ctx) {
   }
   // 2) template fixo do código (só quando não há modelo editado)
   const fn = window.DOC_TEMPLATES[tipo];
-  if (fn) return fn(ctx);
+  if (fn) return vtDocStripChrome(fn(ctx), tipo, ctx.clinic);
   // 2b) receituário/pedido de exame não têm template fixo em texto: o
   //     fallback fixo deles é o leiaute estruturado (DocPage sem
   //     forceText). O body em texto, nesses casos, é o espelho do
@@ -243,21 +355,21 @@ function docBody(tipo, ctx) {
   if (/receitu/i.test(tipo || '')) {
     const meds = window.vtDocMedsText(at0);
     const orient0 = at0 && (at0.rxObs || at0.prescricaoInstrucoes);
-    return `${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${orient0 ? '\n\nOrientações ao tutor:\n' + orient0 : ''}\n\nData: ${ctx.date}`;
+    return vtDocStripChrome(`${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${orient0 ? '\n\nOrientações ao tutor:\n' + orient0 : ''}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
   if (/exame|solicita/i.test(tipo || '')) {
     const exs = window.vtDocExamesText(at0);
     const susp = at0 && (at0.exameSuspeita || (at0.diag && at0.diag.principal));
-    return `${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`;
+    return vtDocStripChrome(`${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
   // Rodada P0 (item 1): orçamento sem modelo editado — o corpo nasce da
   // planilha do atendimento (at.orcamento), só com itens e valores
   // visíveis ao cliente (sem custo/lucro internos).
   if (/or[cç]ament/i.test(tipo || '')) {
     const itens = window.vtDocOrcamentoText(at0);
-    return `${(tipo || 'ORÇAMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nItens do orçamento:\n${itens || '(nenhum item no orçamento)'}\n\nValidade: 15 dias a contar desta data.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: ${ctx.date}`;
+    return vtDocStripChrome(`${(tipo || 'ORÇAMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nItens do orçamento:\n${itens || '(nenhum item no orçamento)'}\n\nValidade: 15 dias a contar desta data.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
-  return `${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`;
+  return vtDocStripChrome(`${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
 }
 
 /* ---- cabeçalho da clínica (reutilizado no DocEditor e na impressão) ---- */
@@ -424,7 +536,11 @@ function DocExamesBody({ at, patient, accent }) {
 
 /* ---- renderizador de corpo de documento (atestado / termo) ---- */
 function DocTextBody({ body, tipo, accent }) {
-  const title = (tipo || '').replace(/^receituário\s*/i, '').toUpperCase();
+  // Rodada Documentos: o título da página é o TIPO COMPLETO. A versão
+  // anterior removia o prefixo "Receituário" do tipo — "Receituário
+  // Simples" imprimia só "SIMPLES" no topo, enquanto o corpo do modelo
+  // trazia "RECEITUÁRIO": era o "título em dobro" do relato.
+  const title = (tipo || 'DOCUMENTO').toUpperCase();
   return (
     <div>
       <div style={{ textAlign: 'center', marginBottom: 20, paddingBottom: 14, borderBottom: '2px solid ' + accent + '30' }}>
@@ -464,6 +580,12 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
     } catch (e) { modelForEmpty = null; effectiveBody = body; }
   }
   const useText = forceText === true || !!modelForEmpty;
+  // Rodada Documentos: corpo em texto passa pela normalização
+  // anti-duplicidade na RENDERIZAÇÃO — cobre o initialBody do
+  // rxToText/examText() e os corpos de documentos já emitidos
+  // (at.documentos[]), que reabrem e reimprimem sem os blocos
+  // duplicados, sem alterar o texto salvo.
+  const renderBody = useText ? vtDocStripChrome(effectiveBody, tipo, c) : effectiveBody;
   const structuredRx = isRx && !useText;
   const structuredEx = isExame && !useText;
   // Termos precisam de vet + tutor. Atestados, receituários e exames: só vet.
@@ -476,7 +598,7 @@ function DocPage({ tipo, patient, at, body, accent, layout, c, vet, signed, onTo
       <DocPatientInfo patient={patient} at={at} accent={accent} />
       {structuredRx && <DocRxBody    at={at} patient={patient} accent={accent} />}
       {structuredEx && <DocExamesBody at={at} patient={patient} accent={accent} />}
-      {!structuredRx && !structuredEx && <DocTextBody body={effectiveBody} tipo={tipo} accent={accent} />}
+      {!structuredRx && !structuredEx && <DocTextBody body={renderBody} tipo={tipo} accent={accent} />}
       <DocSignatures vet={vet} tutor={patient.owner} signed={signed} onToggleSigned={showTutor ? onToggleSigned : null} showTutor={showTutor} />
       {showObs && c.docObs ? <div className="doc-obs-foot" style={{ borderColor: accent, marginTop: 20 }}>{c.docObs}</div> : null}
     </div>
@@ -564,4 +686,87 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }
   );
 }
 
-Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars, vtDocTemplateFor: window.vtDocTemplateFor, vtDocMedsText: window.vtDocMedsText, vtDocExamesText: window.vtDocExamesText, vtDocOrcamentoText: window.vtDocOrcamentoText, vtDocOrcamentoTotal: window.vtDocOrcamentoTotal });
+/* ---- PDF do prontuário do paciente (Rodada Documentos, Parte 2) ----
+   O botão "Gerar PDF" do cabeçalho do atendimento gerava apenas um
+   toast ("PDF do atendimento gerado.") — nenhum arquivo. Aqui o
+   documento é COMPOSTO a partir dos dados do prontuário: cabeçalho da
+   clínica (vtClinic), borda dupla e título no padrão visual dos
+   documentos oficiais, identificação do paciente UMA vez, alertas e o
+   histórico clínico completo (eventos do buildHistory). Nenhuma
+   captura de tela: a renderização usa o mesmo pipeline do PDF da
+   ficha do paciente (window.vtGerarPDF), com fallback p/ impressão. */
+function vtDocEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function vtProntuarioDocHTML(patient, history) {
+  const p = patient || {};
+  const c = window.vtClinic ? window.vtClinic() : {};
+  const navy = '#16395f';
+  const teal = '#14a8a0';
+  const idade = p.idade || (window.ageFrom ? window.ageFrom(p.birth) : '') || '—';
+  let ownerAddr = '';
+  let ownerCpf = p.cpf || '';
+  let ownerPhone = p.phone || '';
+  try {
+    const d = window.VtStore && window.VtStore.getData();
+    const o = ((d && d.owners) || []).find((x) => x.name === p.owner) || {};
+    ownerAddr = [o.address || o.logradouro, o.city, o.state].filter(Boolean).join(', ');
+    ownerCpf = ownerCpf || o.doc || o.cpf || '';
+    ownerPhone = ownerPhone || o.phone || o.whats || '';
+  } catch (e) {}
+  const ad = c.addr || {};
+  const clinicAddr = [ad.street, ad.num, ad.district, ad.city, ad.state].filter(Boolean).join(', ') || c.address || '';
+  const contactParts = [c.phone ? 'Tel: ' + c.phone : '', c.email || '', c.instagram || '', c.site || ''].filter(Boolean);
+  const contacts = contactParts.join(' · ');
+  const field = (l, v) => (v ? `<span style="margin-right:18px"><b>${l}:</b> ${vtDocEsc(v)}</span>` : '');
+  const alerts = [];
+  if (p.allergies && p.allergies.length) alerts.push('Alergia: ' + p.allergies.join(', '));
+  if (p.diseases && p.diseases.length) alerts.push('Doença crônica: ' + p.diseases.join(', '));
+  if (p.meds && p.meds.length) alerts.push('Uso contínuo: ' + p.meds.join(', '));
+  if (p.risk && p.risk !== 'Baixo') alerts.push('Risco anestésico ' + p.risk + (p.asa ? ' · ' + p.asa : ''));
+  const evs = history || [];
+  const evHtml = evs.length ? evs.map((h) => `
+      <div style="border-bottom:1px solid #e5e7eb;padding:8px 0">
+        <div style="font-size:12.5px"><b>${vtDocEsc(h.date || '—')}</b> · <span style="color:${teal};font-weight:700">${vtDocEsc(h.cat || 'Registro')}</span> · <b>${vtDocEsc(h.title || '')}</b>${h.vet ? ` <span style="color:#666">— ${vtDocEsc(h.vet)}</span>` : ''}</div>
+        ${h.desc && h.desc !== h.title ? `<div style="font-size:12.5px;margin-top:2px">${vtDocEsc(h.desc)}</div>` : ''}
+        ${h.notes ? `<div style="font-size:12px;color:#444;margin-top:2px">${vtDocEsc(h.notes)}</div>` : ''}
+      </div>`).join('') : '<p style="font-size:12.5px;color:#777">Nenhum registro clínico até o momento.</p>';
+  const now = new Date().toLocaleString('pt-BR');
+  return `
+  <div style="font-family:Arial,sans-serif;color:#1a1a2e;max-width:760px;margin:0 auto;padding:28px;border:3px double ${navy};outline:1px solid ${navy}33;outline-offset:-9px">
+    <div style="display:flex;align-items:center;gap:16px;border-bottom:2px solid ${teal};padding-bottom:14px">
+      ${c.logo ? `<img src="${c.logo}" alt="logo" style="width:64px;height:64px;object-fit:contain" />` : ''}
+      <div style="flex:1">
+        <div style="font-size:19px;font-weight:800;color:${navy}">${vtDocEsc(c.name || 'Clínica Veterinária')}</div>
+        ${c.crmv ? `<div style="font-size:12px;color:#555">CRMV ${vtDocEsc(c.crmv)}/${vtDocEsc(c.crmvUF || 'SP')}</div>` : ''}
+        ${clinicAddr ? `<div style="font-size:12px;color:#555">${vtDocEsc(clinicAddr)}</div>` : ''}
+      </div>
+      <div style="text-align:right;font-size:11.5px;color:#666">${contactParts.map(vtDocEsc).join('<br>')}</div>
+    </div>
+    <h1 style="text-align:center;font-size:17px;letter-spacing:1px;color:${navy};text-decoration:underline;margin:20px 0 14px">PRONTUÁRIO DO PACIENTE</h1>
+    <div style="background:#f4f9f9;border-left:3px solid ${teal};padding:10px 14px;font-size:12.5px;line-height:1.9">
+      ${field('Nome', p.name)}${field('Espécie', p.species)}${field('Raça', p.breed)}${field('Sexo', p.sex)}<br>
+      ${field('Idade', idade)}${field('Peso', p.weight)}${field('Nascimento', p.birth)}${field('Microchip', p.chip)}<br>
+      ${field('Tutor(a)', p.owner)}${field('CPF', ownerCpf)}${field('Fone', ownerPhone)}${field('Endereço', ownerAddr)}
+    </div>
+    ${alerts.length ? `<div style="margin-top:12px;background:#fef2f2;border-left:4px solid #dc2626;padding:8px 12px;font-size:12.5px"><b>Alertas:</b> ${vtDocEsc(alerts.join(' · '))}</div>` : ''}
+    <h2 style="font-size:13px;text-transform:uppercase;color:${teal};margin:22px 0 6px;letter-spacing:0.5px">Histórico clínico</h2>
+    ${evHtml}
+    <div style="margin-top:28px;padding-top:12px;border-top:1px solid #ddd;font-size:11px;color:#888;text-align:center">${vtDocEsc(c.name || '')}${contacts ? ' · ' + vtDocEsc(contacts) : ''}<br>Documento gerado em ${now}</div>
+  </div>`;
+}
+async function vtGerarProntuarioPDF(patient, history) {
+  const html = vtProntuarioDocHTML(patient, history);
+  if (typeof window.vtGerarPDF === 'function') {
+    await window.vtGerarPDF(html, 'Prontuario_' + String((patient && patient.name) || 'paciente').replace(/\s+/g, '_'), {});
+    return true;
+  }
+  const w = window.open('', '_blank');
+  if (!w) { if (window.vtToast) window.vtToast('Permita pop-ups para gerar o PDF.', 'err'); return false; }
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prontuário</title></head><body style="margin:0">' + html + '</body></html>');
+  w.document.close();
+  setTimeout(() => { w.print(); }, 600);
+  return true;
+}
+
+Object.assign(window, { DocEditor, DocPage, docCtx, docBody, vtApplyDocVars, vtDocTemplateFor: window.vtDocTemplateFor, vtDocMedsText: window.vtDocMedsText, vtDocExamesText: window.vtDocExamesText, vtDocOrcamentoText: window.vtDocOrcamentoText, vtDocOrcamentoTotal: window.vtDocOrcamentoTotal, vtDocStripChrome, vtProntuarioDocHTML, vtGerarProntuarioPDF });

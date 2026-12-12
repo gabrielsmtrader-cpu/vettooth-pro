@@ -267,12 +267,14 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
   if (p.aggressive) alerts.push(['red', 'Paciente agressivo']);
   if (p.status === 'Óbito') alerts.push(['muted', 'Óbito registrado']);
 
-  // PACOTE — chips de identificação rápida (espécie · raça · sexo) + pill de peso
+  // PACOTE — chips de identificação rápida (espécie · raça · sexo)
   const idChips = [p.species, p.breed, p.sex + (p.neutered ? ' · castrado' : '')].filter(Boolean);
   const pesoAtual = at.weight || p.weight || '';
-  // Rodada Refinos (item 1): clicar no peso (pílula ou célula "Peso
-  // atual") abre o editor inline; salvar grava no atendimento e na
-  // ficha do paciente, com histórico datado e autor (onEditPeso).
+  // Rodada Refinos (item 1) + Rodada Documentos (Parte 3): o peso tem
+  // UM ponto só de exibição/edição — a célula "Peso atual" da grade,
+  // onde o editor inline abre. A pílula ao lado do nome saiu. Salvar
+  // grava no atendimento e na ficha do paciente, com histórico datado
+  // e autor (onEditPeso), como na p16.
   const abrirPeso = () => { if (onEditPeso) setPesoEdit(pesoAtual || ''); };
   const salvarPeso = () => {
     const v = String(pesoEdit || '').trim();
@@ -301,9 +303,11 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
   const statusCls = at.status === 'finalizado' ? 'finalizado' : at.status === 'arquivado' ? 'arquivado' : 'andamento';
   const statusLbl = at.status === 'finalizado' ? 'Finalizado' : at.status === 'arquivado' ? 'Arquivado' : 'Em andamento';
 
+  // Rodada Documentos (Parte 3): saíram os botões "Salvar" (redundante
+  // com o autosave com debounce — a ação chamava o mesmo onCommit que
+  // o efeito de autosave já executa em ≤650 ms) e "Imprimir" (do PDF
+  // se imprime). Ficam "Gerar PDF" (documento do prontuário) e WhatsApp.
   const QUICK = [
-    ['salvar', 'Salvar', 'plus', 'primary'],
-    ['imprimir', 'Imprimir', 'print', ''],
     ['pdf', 'Gerar PDF', 'receipt', ''], ['whats', 'WhatsApp', '', 'wa'],
   ];
   return (
@@ -312,21 +316,21 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
       <div className="pr-head-top">
         <PetAvatar p={p} lg />
         <div className="pr-id">
-          <div className="pr-name">{p.name} <StatusPill status={p.status} /> {pesoEdit !== null ? (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, verticalAlign: 'middle' }}>
-              <input autoFocus value={pesoEdit} onChange={(e) => setPesoEdit(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') salvarPeso(); if (e.key === 'Escape') setPesoEdit(null); }}
-                placeholder="0,0 kg" style={{ width: 88, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--teal)', borderRadius: 7, padding: '3px 8px' }} />
-              <button onClick={salvarPeso} title="Salvar peso na ficha do paciente" style={{ border: 'none', background: 'var(--teal)', color: '#fff', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontWeight: 700, fontSize: 13 }}>✓</button>
-              <button onClick={() => setPesoEdit(null)} title="Cancelar" style={{ border: '1px solid var(--line)', background: '#fff', color: 'var(--ink-2)', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontSize: 13 }}>✕</button>
-            </span>
-          ) : (
-            <span className="pr-wpill" onClick={abrirPeso} title="Clique para atualizar o peso" style={onEditPeso ? { cursor: 'pointer' } : null}>{pesoAtual ? <>{pesoAtual} ✎</> : '+ peso'}</span>
-          )} <span className="pr-prot">Prontuário {p.id}</span></div>
+          <div className="pr-name">{p.name} <StatusPill status={p.status} /> <span className="pr-prot">Prontuário {p.id}</span></div>
           <div className="pr-idchips">{idChips.map((c, i) => <span key={i} className="pr-idchip">{c}</span>)}</div>
           <div className="pr-metarow" style={metaExpanded ? {} : { maxHeight: '2.4em', overflow: 'hidden', maskImage: 'linear-gradient(to right, black 70%, transparent 100%)' }}>
             {meta.map(([l, v], i) => l === 'Peso atual'
-              ? <span key={i} className="pr-meta"><i>{l}</i><b onClick={abrirPeso} title="Clique para atualizar o peso" style={onEditPeso ? { cursor: 'pointer', textDecoration: 'underline dotted' } : null}>{v || '—'}</b></span>
+              ? <span key={i} className="pr-meta"><i>{l}</i>{pesoEdit !== null ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <input autoFocus value={pesoEdit} onChange={(e) => setPesoEdit(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') salvarPeso(); if (e.key === 'Escape') setPesoEdit(null); }}
+                      placeholder="0,0 kg" style={{ width: 76, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--teal)', borderRadius: 7, padding: '3px 8px' }} />
+                    <button onClick={salvarPeso} title="Salvar peso na ficha do paciente" style={{ border: 'none', background: 'var(--teal)', color: '#fff', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontWeight: 700, fontSize: 13 }}>✓</button>
+                    <button onClick={() => setPesoEdit(null)} title="Cancelar" style={{ border: '1px solid var(--line)', background: '#fff', color: 'var(--ink-2)', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontSize: 13 }}>✕</button>
+                  </span>
+                ) : (
+                  <b onClick={abrirPeso} title="Clique para atualizar o peso" style={onEditPeso ? { cursor: 'pointer', textDecoration: 'underline dotted' } : null}>{v || '—'}</b>
+                )}</span>
               : <span key={i} className="pr-meta"><i>{l}</i><b>{v || '—'}</b></span>)}
           </div>
           <button onClick={() => setMetaExpanded((o) => !o)} style={{ fontSize: 11, color: 'var(--teal-d)', background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0 0', fontWeight: 600, textDecoration: 'underline' }}>
@@ -933,9 +937,14 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   const history = pMemo(() => buildHistory(patient, weights), [patient.id, weights, at.id]);
 
   const action = (id) => {
-    if (id === 'salvar') { onCommit(at); window.vtToast('Atendimento salvo.', 'ok'); }
-    else if (id === 'imprimir') window.print();
-    else if (id === 'pdf') window.vtToast('PDF do atendimento gerado.', 'ok');
+    // Rodada Documentos (Partes 2 e 3): 'pdf' gera o DOCUMENTO do
+    // prontuário do paciente (vt-docs.jsx) — antes era só um toast,
+    // sem arquivo nenhum. Os ramos 'salvar' (redundante com o
+    // autosave) e 'imprimir' saíram junto com os botões do cabeçalho.
+    if (id === 'pdf') {
+      if (window.vtGerarProntuarioPDF) window.vtGerarProntuarioPDF(patient, history);
+      else window.vtToast('Gerador de PDF do prontuário indisponível.', 'err');
+    }
     else if (id === 'whats') setWaModal(true);
     else if (id === 'finalizar') { go('final'); }
     else if (id === 'faturar') {
