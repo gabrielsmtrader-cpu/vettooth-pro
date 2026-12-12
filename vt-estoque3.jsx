@@ -169,8 +169,15 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
     setF(p => ({ ...p, markup: clean, preco_venda: recalcPreco(p.cost, clean) }));
   };
 
-  const CATS = ['Insumo', 'Medicamento', 'Vacina', 'Material Cirúrgico', 'Produto Odontológico', 'Ração / Dieta'];
-  const UNITS = ['fr', 'cx', 'amp', 'un', 'kg', 'g', 'L', 'mL', 'dose', 'rolo', 'par', 'pc'];
+  /* Rodada Varredura (p25): categorias/unidades vêm da FONTE ÚNICA
+     compartilhada com Configurações › Estoque (window.vtEstoqueListas,
+     em vt-modules.jsx) — antes eram listas fixas locais, divergentes das
+     da configuração item a item. Os arrays abaixo são só o fallback para
+     o caso (teórico) de o helper não estar carregado. Valor já gravado
+     fora da lista (legado) entra como opção extra p/ não ser perdido. */
+  const stqListas = (window.vtEstoqueListas ? window.vtEstoqueListas() : null) || { categorias: ['Insumo', 'Medicamento', 'Vacina', 'Material Cirúrgico', 'Produto Odontológico', 'Ração / Dieta'], unidades: ['fr', 'cx', 'amp', 'un', 'kg', 'g', 'L', 'mL', 'dose', 'rolo', 'par', 'pc'] };
+  const CATS = stqListas.categorias.includes(f.categoria) || !f.categoria ? stqListas.categorias : [...stqListas.categorias, f.categoria];
+  const UNITS = stqListas.unidades.includes(f.unit) || !f.unit ? stqListas.unidades : [...stqListas.unidades, f.unit];
   const AREAS = ['', 'Odontologia', 'Cirurgia', 'Diagnóstico', 'Internação', 'Vacinação', 'Geral'];
 
   return (

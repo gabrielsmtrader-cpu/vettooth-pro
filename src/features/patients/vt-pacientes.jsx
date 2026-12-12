@@ -1325,6 +1325,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
     num: (initial.address || {}).num || '', complement: (initial.address || {}).complement || '', city: (initial.address || {}).city || '', state: (initial.address || {}).state || '',
   } : { status: 'Ativo', species: 'Cão', sex: 'Macho' });
   const [errs, setErrs] = vtUseState({});
+  const [novaRaca, setNovaRaca] = vtUseState(false); // p25: diálogo inline de nova raça (sem prompt() nativo)
+  const [novaRacaTxt, setNovaRacaTxt] = vtUseState('');
   const [cepMsg, setCepMsg] = vtUseState('');
   const [propCepMsg, setPropCepMsg] = vtUseState('');
   const fileRef = vtUseRef(null);
@@ -1453,12 +1455,20 @@ function NewPatientForm({ onBack, onSave, initial }) {
               </label>
               <label className="vtf" style={{ width: '24%' }}>
                 <span className="vtf-label">Raça</span>
-                <span className="vtf-inputwrap"><select className="vtf-input" value={f.breed || ''} onChange={(e) => { const val = e.target.value; if (val === '__nova') { const n = prompt('Nova raça:'); if (n && n.trim()) { window.vtAddRaca(f.species, n.trim()); const pt = window.vtPorteFor(f.species, n.trim()); setF((p) => ({ ...p, breed: n.trim(), color: '', size: pt || p.size })); } return; } const pt = window.vtPorteFor(f.species, val); setF((p) => ({ ...p, breed: val, color: '', size: pt || p.size })); }}>
+                <span className="vtf-inputwrap"><select className="vtf-input" value={f.breed || ''} onChange={(e) => { const val = e.target.value; if (val === '__nova') { setNovaRacaTxt(''); setNovaRaca(true); return; } const pt = window.vtPorteFor(f.species, val); setF((p) => ({ ...p, breed: val, color: '', size: pt || p.size })); }}>
                   <option value="">Selecione…</option>
                   {window.vtRacas(f.species).map((r) => <option key={r}>{r}</option>)}
                   <option value="__nova">+ Cadastrar raça…</option></select></span>
               </label>
             </div>
+            {novaRaca && (
+              <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
+                <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova raça ({f.species})</span>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('vt-nova-raca-ok') && document.getElementById('vt-nova-raca-ok').click(); } }} /></span></label>
+                <button type="button" id="vt-nova-raca-ok" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const canon = window.vtAddRaca(f.species, novaRacaTxt); if (!canon) { window.vtToast('Informe o nome da raça.', 'err'); return; } const pt = window.vtPorteFor(f.species, canon); setF((p) => ({ ...p, breed: canon, color: '', size: pt || p.size })); setNovaRaca(false); window.vtToast(`Raça "${canon}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
+                <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaRaca(false)}>Cancelar</button>
+              </div>
+            )}
             <div className="vt-form-row" style={{ margin: 0 }}>
               <label className="vtf" style={{ width: '24%' }}>
                 <span className="vtf-label">Sexo</span>

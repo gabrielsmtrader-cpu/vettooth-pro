@@ -84,7 +84,22 @@ window.vtCores = function (esp, raca) {
   return Array.from(new Set([...list, ...custom]));
 };
 window.vtAddEspecie = function (nome) { const c = vtCatStore(); c.especies = Array.from(new Set([...(c.especies || []), nome])); vtCatSave(c); };
-window.vtAddRaca = function (esp, nome) { const c = vtCatStore(); c.racas = c.racas || {}; c.racas[esp] = Array.from(new Set([...(c.racas[esp] || []), nome])); vtCatSave(c); };
+/* Rodada Varredura (p25): cadastro de raça com normalização e anti-duplicidade.
+   vtRacaNorm compara sem acento/caixa/espaços duplicados ("fox  paulistinha",
+   "Fox Paulistinha" e "FOX PAULISTINHA" são a MESMA raça). Se a raça já
+   existe (base ou custom), vtAddRaca NÃO grava de novo: retorna o nome
+   canônico já cadastrado, p/ o formulário selecionar o registro existente.
+   Raça nova: grava limpa (trim + espaços colapsados) em catCustom.racas[esp]
+   — a fonte que vtRacas() lê — e retorna o nome gravado. */
+window.vtRacaNorm = function (nome) { return String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+window.vtAddRaca = function (esp, nome) {
+  const limpo = String(nome || '').trim().replace(/\s+/g, ' ');
+  if (!limpo) return '';
+  const existente = window.vtRacas(esp).find((r) => window.vtRacaNorm(r) === window.vtRacaNorm(limpo));
+  if (existente) return existente;
+  const c = vtCatStore(); c.racas = c.racas || {}; c.racas[esp] = [...(c.racas[esp] || []), limpo]; vtCatSave(c);
+  return limpo;
+};
 window.vtAddCor = function (key, nome) { const c = vtCatStore(); c.cores = c.cores || {}; c.cores[key] = Array.from(new Set([...(c.cores[key] || []), nome])); vtCatSave(c); };
 
 /* idade flexível: "10" anos, "25 meses" → 2a 3m, ou data → idade */

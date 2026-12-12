@@ -762,6 +762,8 @@ function PropModal({ f, s, onClose, onSave }) {
    — mesmos campos do cadastro completo de paciente (vt-pacientes) */
 function QuickAnimalModal({ ownerName, onClose, onSaved }) {
   const [f, setF] = vtUseState({ species: 'Cão', sex: 'Macho', status: 'Ativo' });
+  const [novaRaca, setNovaRaca] = vtUseState(false); // p25: cadastro inline de raça (a lista era fixa neste modal)
+  const [novaRacaTxt, setNovaRacaTxt] = vtUseState('');
   const isHorse = f.species === 'Cavalo';
   const [err, setErr] = vtUseState('');
   const photoRef = vtUseRef(null);
@@ -830,9 +832,17 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
                 <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' }))}>
                   {window.vtEspecies().map((e) => <option key={e}>{e}</option>)}</select></span></label>
               <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Raça</span>
-                <span className="vtf-inputwrap"><select className="vtf-input" value={f.breed || ''} onChange={(e) => s('breed')(e.target.value)}>
-                  <option value="">Selecione…</option>{window.vtRacas(f.species).map((r) => <option key={r}>{r}</option>)}</select></span></label>
+                <span className="vtf-inputwrap"><select className="vtf-input" value={f.breed || ''} onChange={(e) => { if (e.target.value === '__nova') { setNovaRacaTxt(''); setNovaRaca(true); return; } s('breed')(e.target.value); }}>
+                  <option value="">Selecione…</option>{window.vtRacas(f.species).map((r) => <option key={r}>{r}</option>)}<option value="__nova">+ Cadastrar raça…</option></select></span></label>
             </div>
+            {novaRaca && (
+              <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
+                <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova raça ({f.species})</span>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" /></span></label>
+                <button type="button" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const canon = window.vtAddRaca(f.species, novaRacaTxt); if (!canon) { window.vtToast('Informe o nome da raça.', 'err'); return; } setF((p) => ({ ...p, breed: canon, color: '' })); setNovaRaca(false); window.vtToast(`Raça "${canon}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
+                <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaRaca(false)}>Cancelar</button>
+              </div>
+            )}
             <div className="vt-form-row" style={{ margin: 0 }}>
               <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Sexo</span>
                 <span className="vtf-inputwrap"><select className="vtf-input" value={f.sex} onChange={(e) => s('sex')(e.target.value)}><option>Macho</option><option>Fêmea</option></select></span></label>
@@ -1356,6 +1366,18 @@ function agRouteDayList(appts, gcalEvents, gcalOn, iso) {
   const gc = gcalOn ? (gcalEvents || []).filter((g) => g.date === iso && !gcIds.has(g.gcalId)) : [];
   return [...local, ...gc].sort((a, b) => a.start - b.start);
 }
+/* Rodada Varredura (p25) — sugestões do seletor de paciente da Agenda.
+   Função pura/testável: filtra pacientes por nome OU tutor (sem caixa),
+   no máximo 8; termo vazio devolve os 8 primeiros. Substitui o <datalist>
+   nativo do modal, que não exibia sugestões de forma confiável (a lista
+   de <option> é recriada a cada tecla pelo React e o suporte ao datalist
+   é fraco/ausente em navegadores móveis e webviews). */
+window.vtAgendaPacSugestoes = function (pacientes, termo) {
+  const t = String(termo || '').trim().toLowerCase();
+  const list = (pacientes || []).filter((p) => p && p.name);
+  if (!t) return list.slice(0, 8);
+  return list.filter((p) => String(p.name).toLowerCase().includes(t) || String(p.owner || '').toLowerCase().includes(t)).slice(0, 8);
+};
 /* monta a rota do dia (visitas externas) no Google Maps, partindo e retornando à clínica */
 function agRotaDoDia(dayAppts) {
   const stops = [];
@@ -1471,7 +1493,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const agLunchEndH   = agCfg.useLunch ? parseInt((agCfg.lunchEnd   || '13:00').split(':')[0], 10) : -1;
   const isWorkday = (iso) => { const d = new Date(iso + 'T12:00:00'); const keys = ['dom','seg','ter','qua','qui','sex','sab']; return agDays[keys[d.getDay()]] !== false && !isHoliday(iso); };
 
-  const blank = (date, start) => ({ patient: '', kind: CT[0].label, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', alerta: '1 dia', status: 'Pendente', obs: '' });
+  const blank = (date, start) => ({ patient: '', kind: CT[0].label, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', parceiraId: '', value: '', alerta: '1 dia', status: 'Pendente', obs: '' });
 
   const vets = window.vtVets();
   const anyEsp = Object.values(fEsp).some(Boolean), anyVet = Object.values(fVet).some(Boolean), anySt = Object.values(fSt).some(Boolean);
@@ -1720,6 +1742,7 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
       {row('paw', 'Paciente', `${ev.patient}${pat.species ? ` (${pat.species}${pat.breed && pat.breed !== '—' ? ', ' + pat.breed : ''})` : ''}`)}
       {row('stethoscope', 'Motivo', ev.kind)}
       {row('pin', 'Local', `${ev.local || 'Clínica própria'}${ev.endereco ? '  ·  ' + ev.endereco : ''}`)}
+      {(ev.value != null && ev.value !== '') ? row('dollar', 'Valor', typeof ev.value === 'number' ? window.vtMoney(ev.value) : ev.value) : null}
       {row('calendar', 'Horário', `${dateStr}${d ? ' · ' : ''}${fmtH(ev.start)} às ${fmtH(ev.start + (ev.dur || 1))}`)}
       {row('user', 'Veterinário', (ev.vet || '').replace('M.V. ', 'M.V. '))}
       {ev.obs ? row('receipt', 'Observações', ev.obs) : null}
@@ -1849,10 +1872,31 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
   const parceiras = window.vtParceiras ? window.vtParceiras() : [];
   const TYPE_COLOR = { teal: '#14a8a0', navy: '#16395f', red: '#e0533c', amber: '#e2912a', green: '#1fa971', purple: '#8b5cf6' };
   const colorForType = (label) => { const i = CT.findIndex((t) => t.label === label); return ['teal', 'navy', 'amber', 'purple', 'red', 'green'][i % 6] || 'teal'; };
-  const [f, setF] = vtUseState({ ...ev, color: ev.color || colorForType(ev.kind), local: ev.local || 'Clínica própria', endereco: ev.endereco || ((ev.local && ev.local !== 'Clínica própria') ? (agAddrOf(ev) || '') : ''), alerta: ev.alerta || '1 dia', date: ev.date || agISO(new Date()) });
+  const [f, setF] = vtUseState({ ...ev, color: ev.color || colorForType(ev.kind), local: ev.local || 'Clínica própria', endereco: ev.endereco || ((ev.local && ev.local !== 'Clínica própria') ? (agParceiraAddr(ev.local) || agAddrOf(ev) || '') : ''), alerta: ev.alerta || '1 dia', date: ev.date || agISO(new Date()), parceiraId: ev.parceiraId || ((ev.local && ev.local.indexOf('Parceira: ') === 0) ? ((parceiras.find((x) => ('Parceira: ' + x.nome) === ev.local) || {}).id || '') : ''), value: (ev.value != null && ev.value !== '') ? (typeof ev.value === 'number' ? ((window.vtParcMoneyTxt && window.vtParcMoneyTxt(ev.value)) || String(ev.value)) : ev.value) : (ev.valor != null ? ev.valor : '') });
+  const [pacOpen, setPacOpen] = vtUseState(false); // p25: sugestões do paciente (lista customizada, sem datalist)
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
-  // ao escolher um local externo, pré-preenche o endereço a partir do cadastro do paciente/propriedade
-  const setLocal = (val) => setF((p) => ({ ...p, local: val, endereco: (val !== 'Clínica própria' && !p.endereco) ? (agAddrOf(p) || '') : (val === 'Clínica própria' ? p.endereco : p.endereco) }));
+  const sugestoes = window.vtAgendaPacSugestoes ? window.vtAgendaPacSugestoes(pacientes, f.patient) : [];
+  // Rodada Varredura (p25): local PARCEIRA grava a referência (local
+  // "Parceira: <nome>" + parceiraId) e o endereço DA CLÍNICA no
+  // agendamento — é esse endereco que a Rota do Dia (agRouteAddr) usa.
+  // Antes o pré-preenchimento buscava o endereço do PACIENTE (agAddrOf)
+  // também p/ parceira. Locais própria/domiciliar/rural: comportamento
+  // anterior preservado (própria limpa a referência; externo sem endereço
+  // pré-preenche do cadastro do paciente).
+  const setLocal = (val) => setF((p) => {
+    if (val.indexOf('Parceira: ') === 0) {
+      const parc = parceiras.find((x) => ('Parceira: ' + x.nome) === val) || null;
+      return { ...p, local: val, parceiraId: parc ? parc.id : '', endereco: agParceiraAddr(val) || p.endereco || '' };
+    }
+    return { ...p, local: val, parceiraId: '', endereco: (val !== 'Clínica própria' && !p.endereco) ? (agAddrOf(p) || '') : p.endereco };
+  });
+  // p25 (defeito 6): exclusão a partir DESTE modal (caminho do Reagendar)
+  // também passa pelo vtConfirm — mesmo padrão/mensagem do AgendaDetail.
+  // Cancelar a confirmação NÃO exclui.
+  const excluir = async () => {
+    const msg = f.gcalId ? 'Excluir este agendamento? Ele também será removido do Google Calendar. Esta ação não pode ser desfeita.' : 'Excluir este agendamento? Esta ação não pode ser desfeita.';
+    if (await window.vtConfirm(msg, { title: 'Excluir agendamento', confirmLabel: 'Excluir' })) onDelete(f.id);
+  };
   const setKind = (label) => setF((p) => ({ ...p, kind: label, color: colorForType(label) }));
   const exists = !!(ev.id);
   const HHALF = []; for (let h = 0; h < 24; h++) { HHALF.push(h); HHALF.push(h + 0.5); }
@@ -1862,15 +1906,24 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         <h3>{exists ? 'Editar agendamento' : 'Novo agendamento'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Paciente</span><span className="vtf-inputwrap">
-            <input list="ag-pac-list" className="vtf-input" value={f.patient} onChange={(e) => s('patient')(e.target.value)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
-            <datalist id="ag-pac-list">
-              {pacientes.map((p) => <option key={p.id} value={p.name}>{p.name} · {p.species} · {p.owner}</option>)}
-            </datalist>
+            <input className="vtf-input" value={f.patient} onChange={(e) => { s('patient')(e.target.value); setPacOpen(true); }} onFocus={() => setPacOpen(true)} onBlur={() => setTimeout(() => setPacOpen(false), 150)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
+            {pacOpen && sugestoes.length > 0 && (
+              <span className="vtf-suggest">
+                {sugestoes.map((p) => (
+                  <button key={p.id} type="button" className="vtf-suggest-item" onMouseDown={(e) => { e.preventDefault(); s('patient')(p.name); setPacOpen(false); }}>
+                    <b>{p.name}</b><i>{[p.species, p.owner].filter(Boolean).join(' · ')}</i>
+                  </button>
+                ))}
+              </span>
+            )}
           </span></label>
         </div>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Tipo</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.kind} onChange={(e) => setKind(e.target.value)}>{CT.map((t) => <option key={t.id}>{t.label}</option>)}</select></span></label>
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Veterinário</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.vet} onChange={(e) => s('vet')(e.target.value)}>{window.vtVets().map((v) => <option key={v.id}>{'M.V. ' + v.name}</option>)}</select></span></label>
+        </div>
+        <div className="vt-form-row">
+          <VtField label="Valor do agendamento" value={f.value || ''} onChange={(v) => s('value')(window.maskMoney ? window.maskMoney(v) : v)} placeholder="R$ 0,00" width="48%" />
         </div>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Local do atendimento</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.local} onChange={(e) => setLocal(e.target.value)}>
@@ -1900,7 +1953,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         </div>
         <label className="vtf"><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 52 }} value={f.obs || ''} onChange={(e) => s('obs')(e.target.value)} placeholder="Ex.: Paciente necessita de jejum de 12h." /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 16 }}>
-          {exists && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={() => onDelete(f.id)}>Excluir</button>}
+          {exists && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={excluir}>Excluir</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o tutor.`, 'ok'); }}>Salvar</button>
         </div>
@@ -1996,8 +2049,9 @@ function EstoqueModule() {
   const [tab, setTab] = vtUseState('produtos');
   const [filtro, setFiltro] = vtUseState('Todos');
   const ekCfg = window.vtEstoqueCfg ? window.vtEstoqueCfg() : window.VT_ESTOQUE_CFG_DEFAULT || {};
-  const cats = ['Todos', ...(ekCfg.categorias || ['Insumo', 'Medicamento', 'Vacina'])];
-  const ekUnits = ekCfg.unidades || ['fr', 'cx', 'amp', 'un', 'kg', 'L'];
+  const ekListas = window.vtEstoqueListas ? window.vtEstoqueListas() : { categorias: ekCfg.categorias || ['Insumo', 'Medicamento', 'Vacina'], unidades: ekCfg.unidades || ['fr', 'cx', 'amp', 'un', 'kg', 'L'] };
+  const cats = ['Todos', ...ekListas.categorias];
+  const ekUnits = ekListas.unidades;
   const ekMinDefault = ekCfg.alertThreshold || 0;
   const ekFornecedores = ekCfg.fornecedores || [];
   const persist = (next) => { setInv(next); if (window.VtStore) window.VtStore.setData({ inventory: next }); };
@@ -2158,7 +2212,7 @@ function InsumoModal({ data, onClose, onSave, subCost }) {
       <div className="fin-modal" style={{ width: 520, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar item' : 'Cadastrar item'}</h3>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '42%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.categoria} onChange={(e) => s('categoria')(e.target.value)}>{((window.vtEstoqueCfg ? window.vtEstoqueCfg().categorias : null) || ['Insumo', 'Medicamento', 'Vacina']).map((c) => <option key={c}>{c}</option>)}</select></span></label>
+          <label className="vtf" style={{ width: '42%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.categoria} onChange={(e) => s('categoria')(e.target.value)}>{(window.vtEstoqueListas ? window.vtEstoqueListas().categorias : ((window.vtEstoqueCfg ? window.vtEstoqueCfg().categorias : null) || ['Insumo', 'Medicamento', 'Vacina'])).map((c) => <option key={c}>{c}</option>)}</select></span></label>
           <VtField label="Nome do item" value={f.name} onChange={s('name')} width="54%" />
         </div>
         <div className="vt-form-row">
@@ -2169,7 +2223,7 @@ function InsumoModal({ data, onClose, onSave, subCost }) {
         <div className="vt-form-sec" style={{ marginTop: 8 }}>Conteúdo & custo</div>
         <div className="vt-form-row">
           <VtField label="Custo por unidade (frasco/caixa)" value={f.cost} onChange={(v) => s('cost')(window.maskMoney(v))} width="48%" />
-          <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Unidade</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.unit} onChange={(e) => s('unit')(e.target.value)}>{((window.vtEstoqueCfg ? window.vtEstoqueCfg().unidades : null) || ['fr', 'cx', 'amp', 'un', 'kg', 'L']).map((u) => <option key={u}>{u}</option>)}</select></span></label>
+          <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Unidade</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.unit} onChange={(e) => s('unit')(e.target.value)}>{(window.vtEstoqueListas ? window.vtEstoqueListas().unidades : ((window.vtEstoqueCfg ? window.vtEstoqueCfg().unidades : null) || ['fr', 'cx', 'amp', 'un', 'kg', 'L'])).map((u) => <option key={u}>{u}</option>)}</select></span></label>
           <VtField label="Conteúdo/un." value={f.conteudo} onChange={s('conteudo')} placeholder="20" width="14%" />
           <label className="vtf" style={{ width: '14%' }}><span className="vtf-label">Em</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.unidConteudo} onChange={(e) => s('unidConteudo')(e.target.value)}>{['mL', 'mg', 'comp', 'dose', 'g', 'un'].map((u) => <option key={u}>{u}</option>)}</select></span></label>
         </div>
@@ -2530,13 +2584,20 @@ function RelatoriosModule() {
     if (open === 'procedimentos') {
       const procMap = {};
       atsFiltrados.forEach(a => {
-        const k = a.procedure || a.type || 'Sem procedimento';
+        // Rodada Varredura (p25): a.value pode vir NÚMERO (preço do tipo de
+        // consulta é numérico — vtConsults normaliza p/ número — e o modal de
+        // Atendimentos grava esse número em value). O parse antigo fazia
+        // (a.value||'').replace(...) e lançava TypeError, quebrando o
+        // relatório ao abrir. Parse seguro via vtParseMoney (aceita número
+        // e string pt-BR) e coerção de procedure/vet p/ string.
+        const kRaw = a.procedure || a.type || 'Sem procedimento';
+        const k = typeof kRaw === 'string' ? kRaw : (Array.isArray(kRaw) ? kRaw.filter(Boolean).join(', ') : String(kRaw));
         if (!procMap[k]) procMap[k] = { n: 0, total: 0, vet: {} };
         procMap[k].n++;
-        const v = Number((a.value||'').replace(/[^\d,]/g,'').replace(',','.')) || 0;
+        const v = window.vtParseMoney ? window.vtParseMoney(a.value) : (Number(String(a.value == null ? '' : a.value).replace(/[^\d,]/g, '').replace(',', '.')) || 0);
         procMap[k].total += v;
-        const vet = (a.vet||'').replace('M.V.','').trim() || 'Não informado';
-        procMap[k].vet[vet] = (procMap[k].vet[vet]||0)+1;
+        const vet = String(a.vet == null ? '' : a.vet).replace('M.V.', '').trim() || 'Não informado';
+        procMap[k].vet[vet] = (procMap[k].vet[vet] || 0) + 1;
       });
       const ranking = Object.entries(procMap).sort((a,b)=>b[1].n-a[1].n);
       const maxN = ranking[0] ? ranking[0][1].n : 1;
@@ -2826,6 +2887,29 @@ window.VT_ESTOQUE_CFG_DEFAULT = {
 };
 window.vtEstoqueCfg = function () { const d = window.VtStore && window.VtStore.getData(); return Object.assign({}, window.VT_ESTOQUE_CFG_DEFAULT, (d && d.estoqueCfg) || {}); };
 window.vtSaveEstoqueCfg = function (c) { if (window.VtStore) window.VtStore.setData({ estoqueCfg: c }); window.dispatchEvent(new CustomEvent('vtCfgChanged')); };
+
+/* Rodada Varredura (p25) — FONTE ÚNICA de categorias/unidades do Estoque.
+   Antes: Configurações › Estoque usava vtEstoqueCfg (defaults abaixo) e o
+   formulário de produto (vt-estoque3.jsx) tinha listas FIXAS próprias
+   (CATS/UNITS) — divergentes item a item (ex.: cfg 'Medicamentos' × form
+   'Medicamento'; cfg 'ml' × form 'mL'/'dose'/'pc'). Agora TODOS leem
+   vtEstoqueListas(): a lista da configuração (editável) UNIÃO os rótulos
+   legados já gravados em produtos, sem duplicar (comparação exata) e com
+   a ordem da configuração primeiro. Valor já gravado nunca some da lista. */
+window.VT_ESTOQUE_CATS_LEGADO = ['Insumo', 'Medicamento', 'Vacina', 'Material Cirúrgico', 'Produto Odontológico', 'Ração / Dieta'];
+window.VT_ESTOQUE_UNITS_LEGADO = ['fr', 'cx', 'amp', 'un', 'kg', 'g', 'L', 'mL', 'dose', 'rolo', 'par', 'pc'];
+window.vtEstoqueListas = function () {
+  const cfg = window.vtEstoqueCfg ? window.vtEstoqueCfg() : (window.VT_ESTOQUE_CFG_DEFAULT || {});
+  const uniao = (base, legado) => {
+    const out = [];
+    [...(base || []), ...(legado || [])].forEach((v) => { const s = String(v == null ? '' : v).trim(); if (s && !out.includes(s)) out.push(s); });
+    return out;
+  };
+  return {
+    categorias: uniao(cfg.categorias, window.VT_ESTOQUE_CATS_LEGADO),
+    unidades: uniao(cfg.unidades, window.VT_ESTOQUE_UNITS_LEGADO),
+  };
+};
 
 // ── FINANCEIRO CFG ───────────────────────────────────────────────────────────
 window.VT_FINANCEIRO_CFG_DEFAULT = {
@@ -5436,7 +5520,11 @@ function AgendaConfigTab() {
 
 // ── ESTOQUE CONFIG TAB ───────────────────────────────────────────────────────
 function EstoqueConfigTab() {
-  const [cfg, setCfg] = vtUseState(() => { const c = window.vtEstoqueCfg(); return { ...window.VT_ESTOQUE_CFG_DEFAULT, ...c }; });
+  // p25: a aba exibe/edita a MESMA fonte do formulário de produto
+  // (vtEstoqueListas = configuração ∪ rótulos legados). Ao salvar qualquer
+  // patch, as listas completas são gravadas na configuração — a fonte
+  // continua única e remover um rótulo legado aqui o remove de verdade.
+  const [cfg, setCfg] = vtUseState(() => { const c = window.vtEstoqueCfg(); const l = window.vtEstoqueListas(); return { ...window.VT_ESTOQUE_CFG_DEFAULT, ...c, categorias: l.categorias, unidades: l.unidades }; });
   const [newCat, setNewCat] = vtUseState('');
   const [newUnit, setNewUnit] = vtUseState('');
   const [fornForm, setFornForm] = vtUseState(null);
