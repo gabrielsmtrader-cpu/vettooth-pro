@@ -731,6 +731,7 @@ function vtProntuarioDocHTML(patient, history) {
         ${h.desc && h.desc !== h.title ? `<div style="font-size:12.5px;margin-top:2px">${vtDocEsc(h.desc)}</div>` : ''}
         ${h.notes ? `<div style="font-size:12px;color:#444;margin-top:2px">${vtDocEsc(h.notes)}</div>` : ''}
         ${h.relatorio ? `<div style="font-size:12px;color:#333;margin-top:4px;white-space:pre-wrap">${vtDocEsc(h.relatorio)}</div>` : ''}
+        ${h.odontoChartImg ? `<div style="margin-top:6px"><div style="font-size:11px;font-weight:700;color:#666;margin-bottom:3px">Odontograma da avaliação (consulta)</div><img src="${h.odontoChartImg}" alt="Odontograma anotado na consulta" style="max-width:100%;border:1px solid #ddd;border-radius:6px" /></div>` : ''}
       </div>`).join('') : '<p style="font-size:12.5px;color:#777">Nenhum registro clínico até o momento.</p>';
   const now = new Date().toLocaleString('pt-BR');
   return `

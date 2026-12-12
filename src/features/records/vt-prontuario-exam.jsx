@@ -432,6 +432,161 @@ function QBtn({ active, color, onClick, children }) {
   );
 }
 
+/* ── Rodada Consulta Odonto (p33): ODONTOGRAMA ESTÁTICO ANOTÁVEL ──
+   Na Consulta Odontológica, a seção de exame exibe a imagem ESTÁTICA
+   do gráfico da boca da espécie (arte oficial em assets/) para o
+   veterinário DESENHAR sobre ela durante a AVALIAÇÃO — qual dente
+   falta, o que cada dente tem. É o registro da avaliação na consulta;
+   o gráfico INTERATIVO (procedimento/cirurgia) é outro módulo e não
+   é tocado aqui. A imagem anotada (arte + traços, achatada) é gravada
+   em at.fichaOdonto.chartImg como JPEG com o cuidado de tamanho da
+   p18 (lado maior ≤ 1600 px, qualidade 0,85, teto de 4 MB) e volta
+   ao reabrir a consulta; Histórico clínico, card Consultas anteriores
+   e PDF do prontuário exibem a imagem pelo campo odontoChartImg do
+   evento (buildHistory) — fora do texto do relatório, que é texto. */
+const ODONTO_CHART_ART = {
+  caes:   { label: 'Cão',    imgs: ['assets/odontograma-canino.svg'] },
+  gatos:  { label: 'Gato',   imgs: ['assets/odontograma-felino.svg'] },
+  equino: { label: 'Cavalo', imgs: ['assets/odontograma-equino-frontal.svg', 'assets/odontograma-equino-esquerda.svg', 'assets/odontograma-equino-direita.svg'] },
+};
+/* Espécie do paciente → arte do chart. Reusa o mapa oficial do módulo
+   do odontograma (window.OD_SPECIES e seus regex por espécie) quando
+   carregado; sem ele, os mesmos regex inline. Sem arte para a
+   espécie, retorna null e o bloco simplesmente não aparece. */
+function odontoChartForSpecies(species) {
+  if (!species) return null;
+  if (window.OD_SPECIES) {
+    const k = Object.keys(window.OD_SPECIES).find((key) => { try { return window.OD_SPECIES[key].match.test(species); } catch (e) { return false; } });
+    if (k && ODONTO_CHART_ART[k]) return { key: k, label: ODONTO_CHART_ART[k].label, imgs: ODONTO_CHART_ART[k].imgs };
+  }
+  const s = String(species).toLowerCase();
+  if (/cavalo|equ|égua|egua|potr|muar|asin/.test(s)) return { key: 'equino', label: 'Cavalo', imgs: ODONTO_CHART_ART.equino.imgs };
+  if (/gato|felin/.test(s)) return { key: 'gatos', label: 'Gato', imgs: ODONTO_CHART_ART.gatos.imgs };
+  if (/c[ãa]o|cachorr|canin/.test(s)) return { key: 'caes', label: 'Cão', imgs: ODONTO_CHART_ART.caes.imgs };
+  return null;
+}
+/* Exporta o canvas como JPEG dentro do teto da p18 (4 MB): tenta
+   q=0,85; se passar, q=0,70; se ainda passar, reduz a escala.
+   Retorna null quando nem assim cabe (quem chamou avisa e não grava). */
+function odontoChartExport(cv) {
+  const LIM = 5600000; /* ~4 MB em bytes ≈ 5,6 M de caracteres base64 */
+  let url = cv.toDataURL('image/jpeg', 0.85);
+  if (url.length <= LIM) return url;
+  url = cv.toDataURL('image/jpeg', 0.7);
+  if (url.length <= LIM) return url;
+  const tmp = document.createElement('canvas');
+  const sc = Math.min(1, 1200 / Math.max(cv.width, cv.height));
+  tmp.width = Math.max(1, Math.round(cv.width * sc));
+  tmp.height = Math.max(1, Math.round(cv.height * sc));
+  const tctx = tmp.getContext('2d');
+  tctx.fillStyle = '#ffffff'; tctx.fillRect(0, 0, tmp.width, tmp.height);
+  tctx.drawImage(cv, 0, 0, tmp.width, tmp.height);
+  url = tmp.toDataURL('image/jpeg', 0.7);
+  return url.length <= LIM ? url : null;
+}
+
+function OdontoChartAnot({ species, value, onSave, color }) {
+  const cvRef = React.useRef(null);
+  const drawRef = React.useRef(null);   /* ponto atual do traço em curso */
+  const undoRef = React.useRef([]);     /* pilha de snapshots p/ Desfazer */
+  const baseRef = React.useRef(null);   /* dataURL da arte LIMPA da sessão */
+  const [ready, setReady] = eUse(false);
+  const [erro, setErro] = eUse('');
+  const [temTraco, setTemTraco] = eUse(false);
+  const art = odontoChartForSpecies(species);
+  const odC = color || '#2563eb';
+
+  const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+
+  /* Pinta a base no canvas: a imagem já salva (arte + traços achatados)
+     ou a arte limpa da espécie (painéis empilhados, largura ≤ 1600). */
+  const paintBase = async (useSaved) => {
+    const cv = cvRef.current; if (!cv || !art) return;
+    try {
+      let imgs;
+      if (useSaved && value) { imgs = [await loadImg(value)]; }
+      else { imgs = []; for (const src of art.imgs) imgs.push(await loadImg(src)); }
+      const nat = (im) => ({ w: im.naturalWidth || 1000, h: im.naturalHeight || 700 });
+      let W = Math.min(1600, Math.max(...imgs.map((im) => nat(im).w)));
+      const hAt = (w) => imgs.reduce((acc, im) => acc + Math.round(w * (nat(im).h / nat(im).w)), 0);
+      if (hAt(W) > 3200) W = Math.max(320, Math.floor(W * 3200 / hAt(W)));
+      cv.width = W; cv.height = hAt(W);
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      let y = 0;
+      imgs.forEach((im) => { const h = Math.round(W * (nat(im).h / nat(im).w)); ctx.drawImage(im, 0, y, W, h); y += h; });
+      if (!useSaved) baseRef.current = odontoChartExport(cv);
+      undoRef.current = [cv.toDataURL('image/jpeg', 0.85)];
+      setTemTraco(!!(useSaved && value));
+      setReady(true);
+    } catch (e) { setErro('Não foi possível carregar o gráfico da espécie.'); }
+  };
+  React.useEffect(() => { setReady(false); setErro(''); baseRef.current = null; paintBase(true); }, [species]);
+
+  if (!art) return null;
+  if (erro) return <p style={{ margin: 0, fontSize: 12.5, color: 'var(--muted)' }}>{erro}</p>;
+
+  const ptPos = (e) => { const cv = cvRef.current; const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * (cv.width / r.width), y: (e.clientY - r.top) * (cv.height / r.height) }; };
+  const strokeTo = (p) => {
+    const cv = cvRef.current; const ctx = cv.getContext('2d'); const last = drawRef.current || p;
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = Math.max(3, Math.round(cv.width / 200)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    drawRef.current = p;
+  };
+  const endStroke = () => {
+    if (!drawRef.current) return;
+    drawRef.current = null;
+    const cv = cvRef.current;
+    const st = undoRef.current; st.push(cv.toDataURL('image/jpeg', 0.85)); if (st.length > 16) st.splice(1, 1);
+    const url = odontoChartExport(cv);
+    if (!url) { window.vtToast('A anotação ficou grande demais para salvar (limite de 4 MB).', 'err'); return; }
+    setTemTraco(true);
+    onSave(url);
+  };
+  const undo = () => {
+    const st = undoRef.current; if (st.length <= 1) return;
+    st.pop();
+    const top = st[st.length - 1];
+    const im = new Image();
+    im.onload = () => {
+      const cv = cvRef.current; if (!cv) return;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(im, 0, 0, cv.width, cv.height);
+      if (st.length === 1 && baseRef.current && top === baseRef.current) { setTemTraco(false); onSave(''); }
+      else { const url = odontoChartExport(cv); if (url) onSave(url); }
+    };
+    im.src = top;
+  };
+  const limpar = async () => {
+    if (!(await window.vtConfirm('Apagar as anotações desenhadas neste gráfico? A imagem volta ao gráfico limpo da espécie.', { title: 'Limpar anotações', confirmLabel: 'Apagar' }))) return;
+    await paintBase(false);
+    setTemTraco(false);
+    onSave('');
+    window.vtToast('Anotações apagadas.', 'ok');
+  };
+  const btnSt = { padding: '6px 12px', borderRadius: 8, border: '1.5px solid var(--line)', background: 'var(--bg)', color: 'var(--ink)', fontSize: 12, fontWeight: 700, cursor: 'pointer' };
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--ink)', flex: 1, minWidth: 220 }}>
+          Odontograma da avaliação <span style={{ fontWeight: 400, color: 'var(--muted)' }}>({art.label}) — desenhe sobre o gráfico: risque o dente ausente e marque o que cada dente tem. Fica salvo nesta consulta.</span>
+        </p>
+        <button type="button" onClick={undo} disabled={!ready || undoRef.current.length <= 1} style={{ ...btnSt, opacity: (!ready || undoRef.current.length <= 1) ? 0.45 : 1 }}>↩ Desfazer</button>
+        <button type="button" onClick={limpar} disabled={!ready || !temTraco} style={{ ...btnSt, opacity: (!ready || !temTraco) ? 0.45 : 1 }}>Limpar anotações</button>
+      </div>
+      <div style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+        <canvas ref={cvRef}
+          onPointerDown={(e) => { if (!ready) return; e.preventDefault(); try { cvRef.current.setPointerCapture(e.pointerId); } catch (err) {} drawRef.current = ptPos(e); strokeTo(drawRef.current); }}
+          onPointerMove={(e) => { if (drawRef.current) strokeTo(ptPos(e)); }}
+          onPointerUp={endStroke} onPointerCancel={endStroke}
+          style={{ width: '100%', height: 'auto', display: 'block', touchAction: 'none', cursor: 'crosshair', opacity: ready ? 1 : 0.35 }} />
+      </div>
+      {!ready && !erro && <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted)' }}>Carregando o gráfico…</p>}
+    </div>
+  );
+}
+
 /* ── Tela de seleção de especialidade em cards ── */
 function SpecialtyPicker({ models, onSelect }) {
   const [hover, setHover] = eUse(null);
@@ -483,17 +638,32 @@ function SpecialtyPicker({ models, onSelect }) {
 function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSistemas, setDiag, patient, onPickOdonto }) {
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const models  = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
-  const [view, setView] = eUse('pick');
+  /* Rodada Consulta Travada (p33): a view é local e renasce a cada
+     montagem (trocar de módulo desmonta o PrConsulta) — por isso a
+     trava do modelo é lida do REGISTRO: atendimento com o modelo já
+     definido (at.consultModelLocked) abre direto no formulário, sem
+     passar pelo seletor de especialidade. Sem a trava, a escolha
+     continua livre (view inicial 'pick'), como sempre foi. */
+  const [view, setView] = eUse(at.consultModelLocked ? 'form' : 'pick');
   const [novoExame, setNovoExame] = eUse('');
   const activeId = at.consultModel || 'geral';
   const activeM  = models.find((m) => m.id === activeId) || models[0];
   const activeC  = CONSULT_COLORS[activeId] || 'var(--teal)';
+  /* Nome do tipo resolvido (padrão p32 — vtTipoConsulta) exibido no
+     selo de modelo fixo quando o atendimento está travado. */
+  const tipoResolvido = window.vtTipoConsulta ? window.vtTipoConsulta(at, window.vtConsults ? window.vtConsults() : []) : activeM.label;
   /* Seções visíveis do modelo — Rodada A; default tudo ligado = comportamento atual. */
   const inc = window.vtConsultInclude ? window.vtConsultInclude(activeId) : { roteiro: true, exame: true, sistemas: true };
   const PR_VETS  = window.vtVets();
   const selVet   = PR_VETS.find((v) => at.vet.includes(v.name)) || PR_VETS[0];
 
   const useModel = (m) => {
+    /* Rodada Consulta Travada (p33): com o modelo já definido neste
+       atendimento, a troca é recusada — outra consulta (outro tipo) é
+       um NOVO atendimento (outro serviço/profissional). A seleção
+       abaixo é o ponto exato da trava: grava consultModelLocked junto
+       do modelo escolhido, no mesmo patch. */
+    if (at.consultModelLocked) { window.vtToast('O modelo desta consulta já está definido neste atendimento. Para outra consulta, abra um novo atendimento.', 'err'); return; }
     /* B3: casa por MODELO (c.model === m.id), não por label — nenhum label de tipo do seed é igual ao label do modelo, então por label o preço nunca era aplicado. */
     const tipos = window.vtConsults ? window.vtConsults() : [];
     let ct = tipos.find((c) => c.model === m.id) || null;
@@ -518,7 +688,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
        (que, vindo de vtConsults ou dos padrões de fábrica, é o legado). */
     const precoResolvido = ct ? (window.vtConsultPriceFor ? window.vtConsultPriceFor(ct, patient ? patient.species : null) : ct.price) : null;
     const precoConsulta = precoResolvido ? precoResolvido : null;
-    const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) };
+    const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, consultModelLocked: true, ...(precoConsulta ? { value: precoConsulta } : {}) };
     /* AB2 (B3): se a aba Finalizar já persistiu itens editados
        (at.itens + _itensEditados, sem fechamento), montarItens/
        buildChargeItems passam a ler os itens CONGELADOS e a linha da
@@ -568,9 +738,15 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>Modelo Livre</h2>
             <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>Consulta personalizada sem estrutura pré-definida</p>
           </div>
-          <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${livreC}40`, background: `${livreC}10`, color: livreC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
-            <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
-          </button>
+          {at.consultModelLocked ? (
+            <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${livreC}40`, background: `${livreC}10`, color: livreC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+              🔒 {tipoResolvido} · fixo neste atendimento
+            </span>
+          ) : (
+            <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${livreC}40`, background: `${livreC}10`, color: livreC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
+              <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
+            </button>
+          )}
           <span style={{ fontSize: 11.5, color: 'var(--muted)', fontWeight: 600 }}>{fmtDate(at.date)} · {at.time}</span>
         </div>
         <div style={{ padding: '4px 24px 40px' }}>
@@ -681,7 +857,10 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     const FE = F.exame || {};
     const setFE = (k, v) => setF('exame', { ...FE, [k]: v });
     const hasFichaAnamnese = !!(at.queixa || F.histDental || F.histAnestesico || F.comorbidades || F.medicacoesSN || at.medicacoesUso || F.alimFrequencia || (F.alimTipos || []).length || F.ossosPetiscos || F.escovacao || F.aceitaManipular);
-    const hasFichaExame = Object.keys(FE).some((k) => FE[k] === true || (FE[k] && String(FE[k]).trim() !== ''));
+    /* p33: a anotação do odontograma estático (F.chartImg) também é
+       dado da seção — com ela salva, a seção de exame reaparece mesmo
+       se estiver desligada na configuração (regra do vtSectionOn). */
+    const hasFichaExame = Object.keys(FE).some((k) => FE[k] === true || (FE[k] && String(FE[k]).trim() !== '')) || !!F.chartImg;
     const hasFichaDiag = !!(F.parecer || F.tratamentoRecomendado || F.medicacaoPreOp);
     const showF = (k, has) => vtSectionOn(inc[k], has);
     const toggleFichaExame = (item) => patch(vtFichaToggleExame(at, item));
@@ -731,9 +910,15 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>Odontologia</h2>
             <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>Avaliação periodontal, odontograma e protocolo dental</p>
           </div>
-          <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${odC}40`, background: `${odC}10`, color: odC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
-            <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
-          </button>
+          {at.consultModelLocked ? (
+            <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${odC}40`, background: `${odC}10`, color: odC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+              🔒 {tipoResolvido} · fixo neste atendimento
+            </span>
+          ) : (
+            <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${odC}40`, background: `${odC}10`, color: odC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
+              <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
+            </button>
+          )}
           <span style={{ fontSize: 11.5, color: 'var(--muted)', fontWeight: 600 }}>{fmtDate(at.date)} · {at.time}</span>
         </div>
 
@@ -877,6 +1062,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <label className="pr-field"><span>Outros</span>
               <input value={FE.outros || ''} onChange={(e) => setFE('outros', e.target.value)} placeholder="Outros achados do exame…" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
             </label>
+            {/* Rodada Consulta Odonto (p33): odontograma ESTÁTICO anotável
+                da espécie, no fim da seção de exame — registro da
+                avaliação (o gráfico interativo do procedimento é outro
+                módulo, intocado). Só no ramo odontológico. */}
+            <OdontoChartAnot species={patient ? patient.species : ''} value={F.chartImg || ''} onSave={(img) => setF('chartImg', img || '')} color={odC} />
           </div>
           </>)}
 
@@ -1002,9 +1192,15 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>{activeM.label}</h2>
           <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>{activeM.desc}</p>
         </div>
-        <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
-          <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
-        </button>
+        {at.consultModelLocked ? (
+          <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+            🔒 {tipoResolvido} · fixo neste atendimento
+          </span>
+        ) : (
+          <button onClick={() => setView('pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0 }}>
+            <VtIcon name="chevron" size={12} style={{ transform: 'rotate(180deg)' }} /> Trocar especialidade
+          </button>
+        )}
         <span style={{ fontSize: 11.5, color: 'var(--muted)', fontWeight: 600 }}>{at.date} · {at.time}</span>
       </div>
 

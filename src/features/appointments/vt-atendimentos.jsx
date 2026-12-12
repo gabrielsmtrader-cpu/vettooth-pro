@@ -495,6 +495,13 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       parceiraId: card.parceiraId || '', endereco: card.endereco || '',
       ...(card.dur ? { duracaoMin: Math.round((Number(card.dur) || 0) * 60) || 0 } : {}),
     };
+    /* Rodada Consulta Travada (p33): agendamento CONVERTIDO cujo tipo
+       resolve para um modelo ESPECÍFICO (≠ 'geral') nasce com o modelo
+       travado — o tipo foi escolhido no agendamento; outra consulta é
+       um novo atendimento. Tipo genérico (resolve 'geral') não trava:
+       a especialidade é escolhida — e travada — no PrConsulta. */
+    const _mdlConv = window.vtModelForType ? window.vtModelForType(card.type) : null;
+    if (_mdlConv && _mdlConv !== 'geral') base.consultModelLocked = true;
     // AB2 (B2): prBlank(p, base) — com a base, o consultModel é calculado
     // do tipo REAL do card (vtModelForType(base.type)). Antes era
     // prBlank(p) sem base: o modelo nascia 'geral' (tipo default) e o
@@ -583,6 +590,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         if (appt.endereco) base.endereco = appt.endereco;
         if (appt.dur) { const dm = Math.round((Number(appt.dur) || 0) * 60); if (dm > 0) base.duracaoMin = dm; }
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
+        /* Rodada Consulta Travada (p33): mesma regra do mirrorAgenda —
+           tipo do evento que resolve para modelo específico (≠ 'geral')
+           nasce travado; tipo genérico deixa a escolha para o
+           PrConsulta (que trava ao selecionar). */
+        const _mdlFoco = (base.type && window.vtModelForType) ? window.vtModelForType(base.type) : null;
+        if (_mdlFoco && _mdlFoco !== 'geral') base.consultModelLocked = true;
         const newAt = window.prBlank ? window.prBlank(p, base) : {};
         const ensured = window.prEnsure ? window.prEnsure(newAt, p) : newAt;
         // Rodada Fluxo de Consulta (2026-12-11): "Iniciar Atendimento"

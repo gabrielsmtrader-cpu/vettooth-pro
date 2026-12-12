@@ -152,6 +152,15 @@ function prBlank(patient, base) {
     alergias: '',
     comorbidades: [], medicacoesUso: '', vacinacao: '', vermifugacao: '',
     consultModel: modelId,
+    /* Rodada Consulta Travada (p33): base com consultModel EXPLÍCITO
+       (escolha já feita por quem criou o atendimento) nasce com o
+       modelo TRAVADO — a troca de modelo dentro do atendimento não
+       existe mais; outra consulta é um novo atendimento. Derivação
+       por label (mirrorAgenda/focus) NÃO trava aqui: quem converte
+       decide e grava a trava na base quando o tipo agendado resolve
+       para um modelo específico (ver vt-atendimentos.jsx). Sem base,
+       nasce destravado e a primeira escolha no PrConsulta trava. */
+    consultModelLocked: !!(base && base.consultModel),
     weight: patient.weight || '',
     isRetorno: false,
     anamnese: {}, exame: {}, exameObs: '', roteiro: {},
@@ -422,6 +431,7 @@ function PrResumo({ at, patient, history, weights, go }) {
               <details key={h.atId || i} style={{ borderTop: i ? '1px solid var(--line)' : 'none', padding: '8px 0' }}>
                 <summary style={{ cursor: 'pointer', fontSize: 13.5 }}><b>{h.tipoResolvido || h.title}</b> <span style={{ color: 'var(--muted)' }}>· {h.date}{h.vet ? ' · ' + h.vet : ''}</span></summary>
                 <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: 'var(--ink-2)', marginTop: 6 }}>{h.relatorio}</div>
+                {h.odontoChartImg && <img src={h.odontoChartImg} alt="Odontograma anotado na consulta" style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 8, background: '#fff', marginTop: 8 }} />}
               </details>
             ))}
           </div>
@@ -517,6 +527,12 @@ function PrHistorico({ history }) {
                       <summary className="vt-link" style={{ cursor: 'pointer', padding: 0 }}>Relatório da consulta</summary>
                       <div className="vt-at-notes" style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{e.relatorio}</div>
                     </details>
+                  )}
+                  {e.odontoChartImg && (
+                    <div style={{ marginTop: 8 }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--muted)', marginBottom: 4 }}>Odontograma da avaliação (consulta)</div>
+                      <img src={e.odontoChartImg} alt="Odontograma anotado na consulta" style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} />
+                    </div>
                   )}
                   {e.odontoRef && e.odontoRef.source === 'wizard' && (
                     <button className="vt-link" style={{ marginTop: 4, padding: 0 }} onClick={() => {
@@ -1336,6 +1352,12 @@ function buildHistory(patient, weights) {
     // prontuário — o Histórico clínico mostra o texto, o PDF inclui.
     atId: a.id, tipoResolvido: prTipoConsulta(a, d.consultTypes),
     relatorio: prAtFinalizado(a) ? prRelatorioConsulta(a, patient, d.consultTypes) : '',
+    // Rodada Consulta Odonto (p33): a imagem do odontograma ESTÁTICO
+    // anotado na consulta odontológica viaja FORA do texto do
+    // relatório (que é texto puro escapado nos dois consumidores) —
+    // campo próprio do evento, renderizado como <img> no Histórico
+    // clínico, no card Consultas anteriores e no PDF do prontuário.
+    odontoChartImg: (a.fichaOdonto && a.fichaOdonto.chartImg) || '',
   }));
   /* Rodada Ficha Limpa: os eventos de pesagem nascem da SÉRIE
      UNIFICADA de pesagens (window.vtPesoSerie — vitals + weights[] +
