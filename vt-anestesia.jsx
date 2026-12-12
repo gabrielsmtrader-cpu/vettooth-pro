@@ -118,9 +118,22 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
     persist({ ...data, vitais: arr });
   };
 
-  const addFarmaco = () => persist({ ...data, farmacos: [...data.farmacos, { nome: '', dose: '', via: '', horario: '', obs: '' }] });
+  const addFarmaco = () => persist({ ...data, farmacos: [...data.farmacos, { nome: '', dose: '', via: '', horario: '', obs: '', itemId: '', doseMl: '' }] });
   const setFarmaco = (i, k, v) => {
     const arr = data.farmacos.map((row, j) => j === i ? { ...row, [k]: v } : row);
+    persist({ ...data, farmacos: arr });
+  };
+  /* Rodada Custo Real — vínculo do fármaco com o ESTOQUE (padrão da
+     vacina, p20): selecionar o item grava itemId + nome; a dose em mL
+     (doseMl) é a quantidade consumida. No FECHAMENTO do atendimento,
+     o núcleo (vt-flow) baixa doseMl do estoque uma única vez e o
+     custo (dose × custo por unidade de uso) entra na decomposição do
+     procedimento como 'medicação'. Sem vínculo, o fármaco é só
+     registro clínico — nenhum custo é inventado. */
+  const medEstoque = (() => { const d = window.VtStore && window.VtStore.getData(); return ((d && d.inventory) || []).filter((x) => x.categoria === 'Medicamento' || x.categoria === 'Vacina'); })();
+  const pickFarmacoEstoque = (i, itemId) => {
+    const it = medEstoque.find((x) => x.id === itemId);
+    const arr = data.farmacos.map((row, j) => j === i ? { ...row, itemId: itemId || '', nome: it ? it.name : row.nome } : row);
     persist({ ...data, farmacos: arr });
   };
   const delFarmaco = (i) => persist({ ...data, farmacos: data.farmacos.filter((_, j) => j !== i) });
@@ -249,6 +262,7 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
             </span>
           )}
         </div>
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 10px' }}>Vincule o fármaco ao <b>estoque</b> e informe a dose em <b>mL</b> para a baixa e o custo entrarem automaticamente no fechamento do atendimento (sedação entra na decomposição de custos do procedimento).</p>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
@@ -261,7 +275,19 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
             <tbody>
               {data.farmacos.map((f, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid var(--line-2)' }}>
-                  <td style={{ padding: '6px 6px' }}><input value={f.nome} onChange={e => setFarmaco(i, 'nome', e.target.value)} readOnly={readOnly} placeholder="Ex.: Propofol" style={{ ...inputStyle, width: 140 }} /></td>
+                  <td style={{ padding: '6px 6px' }}>
+                    <input value={f.nome} onChange={e => setFarmaco(i, 'nome', e.target.value)} readOnly={readOnly} placeholder="Ex.: Propofol" style={{ ...inputStyle, width: 140 }} />
+                    {!readOnly && medEstoque.length > 0 && (
+                      <span style={{ display: 'flex', gap: 4, marginTop: 4, alignItems: 'center' }}>
+                        <select value={f.itemId || ''} onChange={e => pickFarmacoEstoque(i, e.target.value)} title="Vincular ao estoque — a baixa e o custo entram no fechamento" style={{ ...inputStyle, width: 140, fontSize: 11.5 }}>
+                          <option value="">Estoque: sem vínculo</option>
+                          {medEstoque.map(it => <option key={it.id} value={it.id}>{it.name}</option>)}
+                        </select>
+                        <input value={f.doseMl || ''} onChange={e => setFarmaco(i, 'doseMl', e.target.value)} placeholder="mL" title="Dose consumida em mL (unidade de uso do estoque)" style={{ ...inputStyle, width: 54 }} />
+                      </span>
+                    )}
+                    {f.itemId && <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block', marginTop: 2 }}>✓ estoque{(f.doseMl !== '' && f.doseMl != null && String(f.doseMl).trim()) ? ' · ' + f.doseMl + ' mL baixam no fechamento' : ' · informe a dose em mL'}</span>}
+                  </td>
                   <td style={{ padding: '6px 6px' }}><input value={f.dose} onChange={e => setFarmaco(i, 'dose', e.target.value)} readOnly={readOnly} placeholder="Ex.: 4 mg/kg" style={{ ...inputStyle, width: 100 }} /></td>
                   <td style={{ padding: '6px 6px' }}>
                     <select value={f.via} onChange={e => setFarmaco(i, 'via', e.target.value)} disabled={readOnly} style={{ ...inputStyle, width: 90 }}>

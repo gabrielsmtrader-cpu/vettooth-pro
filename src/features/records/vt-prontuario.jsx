@@ -533,14 +533,14 @@ function buildChargeItems(at, vaccines) {
   // a fonte; nunca recomputar a partir de at.value (que, após o
   // fechamento, guarda o TOTAL e inflava a reabertura).
   if (Array.isArray(at.itens) && at.itens.length && ((at.fechamento && at.fechamento.atId === at.id) || at._itensEditados)) {
-    return at.itens.map((it, i) => ({ id: it.id || ('it' + i), atId: at.id || null, patientId: it.patientId || at.patientId || null, tipo: it.tipo || 'Procedimento', refId: it.refId || null, nome: it.nome || it.tipo || '', qtd: Number(it.qtd) || 1, valorUnit: pm(it.valorUnit !== undefined ? it.valorUnit : it.valor), desconto: pm(it.desconto), valor: pm(it.valor), custo: pm(it.custo), insumos: it.insumos || [], status: it.status || 'realizado' }));
+    return at.itens.map((it, i) => ({ id: it.id || ('it' + i), atId: at.id || null, patientId: it.patientId || at.patientId || null, tipo: it.tipo || 'Procedimento', refId: it.refId || null, nome: it.nome || it.tipo || '', qtd: Number(it.qtd) || 1, valorUnit: pm(it.valorUnit !== undefined ? it.valorUnit : it.valor), desconto: pm(it.desconto), valor: pm(it.valor), custo: pm(it.custo), terceiros: pm(it.terceiros), insumos: it.insumos || [], status: it.status || 'realizado' }));
   }
   const items = [];
-  const add = (o) => items.push({ id: o.id, atId: at.id || null, patientId: at.patientId || null, tipo: o.tipo, refId: o.refId || null, nome: o.nome, qtd: o.qtd || 1, valorUnit: pm(o.valor), desconto: 0, valor: pm(o.valor), custo: pm(o.custo), insumos: o.insumos || [], status: 'realizado' });
+  const add = (o) => items.push({ id: o.id, atId: at.id || null, patientId: at.patientId || null, tipo: o.tipo, refId: o.refId || null, nome: o.nome, qtd: o.qtd || 1, valorUnit: pm(o.valor), desconto: 0, valor: pm(o.valor), custo: pm(o.custo), terceiros: pm(o.terceiros), insumos: o.insumos || [], status: 'realizado' });
   add({ id: 'c0', tipo: 'Consulta', nome: at.type || 'Consulta', valor: pm(at.value), custo: 0 });
   (at.procedimentos || []).forEach((p, i) => {
     if (!p.nome) return;
-    add({ id: 'p' + i, tipo: 'Procedimento', refId: p.svcId || p.refId || null, nome: p.nome, valor: pm(p.valor), custo: pm(p.custo), insumos: p.insumos || [] });
+    add({ id: 'p' + i, tipo: 'Procedimento', refId: p.svcId || p.refId || null, nome: p.nome, valor: pm(p.valor), custo: pm(p.custo), terceiros: pm(p.terceiros), insumos: p.insumos || [] });
   });
   (at.medicamentos || []).forEach((m, i) => {
     if (!m.nome) return;
@@ -550,7 +550,7 @@ function buildChargeItems(at, vaccines) {
   });
   (at.cirurgias || []).forEach((c, i) => {
     if (!c.procedimento) return;
-    add({ id: 'cr' + i, tipo: 'Cirurgia', nome: c.procedimento + (c.anestesia ? ' · ' + c.anestesia : ''), valor: pm(c.valor), custo: pm(c.custo), insumos: c.insumos || [] });
+    add({ id: 'cr' + i, tipo: 'Cirurgia', nome: c.procedimento + (c.anestesia ? ' · ' + c.anestesia : ''), valor: pm(c.valor), custo: pm(c.custo), terceiros: pm(c.terceiros), insumos: c.insumos || [] });
   });
   (at.internacoes || []).forEach((n, i) => {
     const nome = (n.motivo || 'Internação') + (n.totalDias ? ' · ' + n.totalDias + ' dia(s)' : '');
@@ -588,7 +588,11 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // custo) que o núcleo injeta em at.itens[] no fechamento NÃO entra
   // na tabela editável — o deslocamento é lançado no cartão próprio
   // abaixo e o núcleo o recompõe no fechamento.
-  const [items, setItems] = pUse(() => buildChargeItems(at, vaccines).filter((i) => i.tipo !== 'Deslocamento'));
+  // Rodada Custo Real: idem as linhas sintéticas 'Aluguel' (clínica
+  // parceira) e a da sedação (sintetico: 'sedacao') — custo puro,
+  // recompostas pelo núcleo no fechamento; aqui elas aparecem só nas
+  // prévias do Resumo e na decomposição do atendimento finalizado.
+  const [items, setItems] = pUse(() => buildChargeItems(at, vaccines).filter((i) => i.tipo !== 'Deslocamento' && i.tipo !== 'Aluguel' && !i.sintetico));
   const [obs, setObs] = pUse('');
   const [sent, setSent] = pUse(false);
   // Rodada 2 (item 5): "Pagamento já recebido" NESTA tela também —
@@ -596,6 +600,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // modais de vt-atendimentos.jsx e esta aba lançava sempre pendente.
   const [pago, setPago] = pUse(false);
   const [formaPag, setFormaPag] = pUse('Pix');
+  const [parcelas, setParcelas] = pUse(1);
   const [dataPag, setDataPag] = pUse(() => window.PR.todayBR());
   const FORMAS_PAG = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Boleto', 'Convênio'];
   const jaFinalizado = !!(at.fechamento && at.fechamento.atId === at.id);
@@ -663,10 +668,28 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // 1 item agregado (só 1 lançamento — P1-5). Antes, orcTotal era calculado
   // e NÃO somado, e o orçamento ia só para d.orcamentos[].
   const totalCobrar = total + orcTotal;
+  // Rodada Custo Real — prévias de custo que o núcleo injeta no
+  // fechamento (o fechamento recalcula dos dados; aqui é a prévia da
+  // tela): aluguel da clínica parceira do local do atendimento e
+  // medicação da sedação vinculada ao estoque (Ficha Anestésica).
+  const aluPrev = !jaFinalizado && window.vtFlow && window.vtFlow.custoAluguel ? window.vtFlow.custoAluguel(at) : null;
+  const sedPrev = !jaFinalizado && window.vtFlow && window.vtFlow.custoSedacao ? window.vtFlow.custoSedacao(at) : { custo: 0 };
   // Rodada Deslocamento: o custo de deslocamento soma ao CUSTO (lucro
-  // cai), nunca ao total cobrado do cliente.
-  const custoCobrar = custo + orcCusto + custoDesl;
+  // cai), nunca ao total cobrado do cliente. Idem aluguel e sedação.
+  const custoCobrar = custo + orcCusto + custoDesl + (aluPrev ? aluPrev.valor : 0) + (sedPrev.custo || 0);
   const lucroCobrar = totalCobrar - custoCobrar;
+  // Rodada Custo Real (Parte 5) — taxa de maquininha e SOBRA: a taxa
+  // sai da configuração única do app (window.vtPayFee: método ×
+  // parcelas; crédito parcelado em 10x = 12%), a mesma da baixa do
+  // Financeiro. Prévia ao vivo conforme forma/parcelas escolhidas.
+  const ehCredito = /cr[eé]dito/i.test(formaPag);
+  const metIdPrev = window.vtNormalizeMethod ? window.vtNormalizeMethod(formaPag) : null;
+  const metFeePrev = (metIdPrev === 'credito' && parcelas > 1) ? 'credito_parc' : metIdPrev;
+  const taxaPctPrev = (pago && window.vtPayFee && metFeePrev) ? (Number(window.vtPayFee(metFeePrev, parcelas)) || 0) : 0;
+  const taxaPrev = taxaPctPrev > 0 ? Math.round(totalCobrar * taxaPctPrev) / 100 : 0;
+  const sobraPrev = lucroCobrar - taxaPrev;
+  // Decomposição oficial de um atendimento JÁ finalizado (núcleo).
+  const decFinal = jaFinalizado && window.vtFlow && window.vtFlow.decomposicaoFechamento ? window.vtFlow.decomposicaoFechamento(at) : null;
 
   const confirmar = () => {
     // Rodada 2 (item 2): reabertura de atendimento já finalizado é só
@@ -681,7 +704,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       : itemsNorm;
     const mPag = String(dataPag || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
     const paidAtISO = mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null;
-    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, custoDeslocamento: custoDesl, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0, pago, forma: formaPag, paidAt: pago ? paidAtISO : null };
+    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, custoDeslocamento: custoDesl, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0, pago, forma: formaPag, parcelas: ehCredito ? parcelas : 1, paidAt: pago ? paidAtISO : null };
     // O fechamento (fechamento + lançamentos, idempotente por atId) é feito
     // pelo núcleo vt-flow.js dentro de onFinalizar — não gravar fechamento
     // aqui, senão o núcleo o leria como "já finalizado".
@@ -713,6 +736,25 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       {jaFinalizado && (
         <div className="vt-ai-note" style={{ marginBottom: 16, background: '#ecfdf5', borderColor: '#6ee7b7' }}>
           <VtIcon name="check" size={15} /> Atendimento já finalizado em {fmtDate(String(at.fechamento.em || '').slice(0, 10))} — os itens e o total abaixo são os do fechamento original ({money(at.fechamento.total)}). Nada será lançado novamente.
+        </div>
+      )}
+
+      {/* Rodada Custo Real (Parte 5): decomposição do fechamento —
+          para onde foi o dinheiro do procedimento e quanto sobrou. */}
+      {decFinal && (
+        <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+          <h3 className="vt-sec-title">Resultado do procedimento</h3>
+          <div className="pr-totals">
+            <div className="pr-total-row"><span>Receita</span><b>{money(decFinal.receita)}</b></div>
+            {decFinal.insumos > 0 && <div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(decFinal.insumos)}</b></div>}
+            {decFinal.medicacao > 0 && <div className="pr-total-row"><span>Medicação (sedação e aplicadas)</span><b style={{ color: 'var(--red)' }}>{money(decFinal.medicacao)}</b></div>}
+            {decFinal.deslocamento > 0 && <div className="pr-total-row"><span>Deslocamento</span><b style={{ color: 'var(--red)' }}>{money(decFinal.deslocamento)}</b></div>}
+            {decFinal.aluguel > 0 && <div className="pr-total-row"><span>Aluguel da clínica parceira</span><b style={{ color: 'var(--red)' }}>{money(decFinal.aluguel)}</b></div>}
+            {decFinal.terceiros > 0 && <div className="pr-total-row"><span>Terceiros (prestadores)</span><b style={{ color: 'var(--red)' }}>{money(decFinal.terceiros)}</b></div>}
+            <div className="pr-total-row"><span>Resultado antes da taxa</span><b>{money(decFinal.resultadoAntesTaxa)}</b></div>
+            {decFinal.taxa > 0 && <div className="pr-total-row"><span>Taxa de maquininha{decFinal.parcelas > 1 ? ' · ' + decFinal.parcelas + 'x' : ''}{decFinal.taxaReal ? '' : ' (prevista)'}</span><b style={{ color: 'var(--red)' }}>{money(decFinal.taxa)}</b></div>}
+            <div className="pr-total-row profit"><span>Sobrou</span><b style={{ fontSize: 17 }}>{money(decFinal.sobraLiquida)}</b></div>
+          </div>
         </div>
       )}
 
@@ -785,8 +827,12 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
           <div className="pr-totals">
             <div className="pr-total-row"><span>Total a cobrar</span><b style={{ fontSize: 20, color: 'var(--ink)' }}>{money(totalCobrar)}</b></div>
             {(custo + orcCusto) > 0 && <div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(custo + orcCusto)}</b></div>}
+            {(sedPrev.custo || 0) > 0 && <div className="pr-total-row"><span>Custo de medicação (sedação)</span><b style={{ color: 'var(--red)' }}>{money(sedPrev.custo)}</b></div>}
             {custoDesl > 0 && <div className="pr-total-row"><span>Custo de deslocamento</span><b style={{ color: 'var(--red)' }}>{money(custoDesl)}</b></div>}
+            {aluPrev && <div className="pr-total-row"><span>{aluPrev.nome}</span><b style={{ color: 'var(--red)' }}>{money(aluPrev.valor)}</b></div>}
             {custoCobrar > 0 && <div className="pr-total-row profit"><span>Lucro estimado</span><b>{money(lucroCobrar)}</b></div>}
+            {pago && taxaPrev > 0 && <div className="pr-total-row"><span>Taxa de maquininha ({taxaPctPrev}%{ehCredito && parcelas > 1 ? ' · ' + parcelas + 'x' : ''})</span><b style={{ color: 'var(--red)' }}>{money(taxaPrev)}</b></div>}
+            {pago && <div className="pr-total-row profit"><span>Sobra líquida estimada</span><b>{money(sobraPrev)}</b></div>}
           </div>
         </div>
         <div className="vt-card vt-sec">
@@ -815,11 +861,22 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
                 {FORMAS_PAG.map((f) => <option key={f}>{f}</option>)}
               </select>
             </label>
+            {ehCredito && (
+              <label className="pr-field" style={{ flex: '1 1 130px' }}>
+                <span>Parcelas</span>
+                <select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))} style={{ width: '100%' }}>
+                  {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => <option key={n} value={n}>{n}x{(window.vtPayFee && window.vtPayFee(n > 1 ? 'credito_parc' : 'credito', n)) ? ' · taxa ' + window.vtPayFee(n > 1 ? 'credito_parc' : 'credito', n) + '%' : ''}</option>)}
+                </select>
+              </label>
+            )}
             <label className="pr-field" style={{ flex: '1 1 160px' }}>
               <span>Data do recebimento</span>
               <input value={dataPag} onChange={(e) => setDataPag(window.maskDate ? window.maskDate(e.target.value) : e.target.value)} placeholder="DD/MM/AAAA" />
             </label>
           </div>
+        )}
+        {pago && taxaPrev > 0 && (
+          <p className="vt-muted" style={{ fontSize: 12.5, marginTop: 10 }}>Taxa de maquininha de <b>{money(taxaPrev)}</b> ({taxaPctPrev}%{ehCredito && parcelas > 1 ? ' em ' + parcelas + 'x' : ''}) — lançada como custo no fechamento, nunca embutida no valor. <b>Sobra líquida estimada: {money(sobraPrev)}</b></p>
         )}
       </div>
 

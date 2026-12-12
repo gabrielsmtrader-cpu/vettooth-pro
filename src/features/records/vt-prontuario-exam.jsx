@@ -591,8 +591,14 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           </div>
           <div className="pr-fieldrow c3" style={{ marginBottom: 10 }}>
             <label className="pr-field"><span>Local do atendimento</span>
-              <select value={at.local} onChange={(e) => patch({ local: e.target.value })}>
+              {/* Rodada Custo Real: além dos locais genéricos, cada
+                  clínica parceira cadastrada é uma opção própria
+                  ('Parceira: <nome>') — escolher grava local +
+                  parceiraId juntos, e é o parceiraId que faz o
+                  aluguel da clínica entrar como custo no fechamento. */}
+              <select value={at.local} onChange={(e) => { const v = e.target.value; const parc = (window.vtParceiras ? window.vtParceiras() : []).find((p) => ('Parceira: ' + p.nome) === v); patch({ local: v, parceiraId: parc ? parc.id : '' }); }}>
                 {PR_LOCAIS.map((l) => <option key={l}>{l}</option>)}
+                {(window.vtParceiras ? window.vtParceiras() : []).map((p) => <option key={p.id} value={'Parceira: ' + p.nome}>{'Parceira: ' + p.nome}</option>)}
               </select>
             </label>
             <label className="pr-field"><span>Motivo da consulta</span>
@@ -1024,8 +1030,12 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           </div>
           <div className="pr-fieldrow c3" style={{ marginBottom: 10 }}>
             <label className="pr-field"><span>Local do atendimento</span>
-              <select value={at.local} onChange={(e) => patch({ local: e.target.value })}>
+              {/* Rodada Custo Real: idem ao outro formulário de
+                  consulta — parceiras cadastradas viram opções
+                  'Parceira: <nome>' e gravam parceiraId junto. */}
+              <select value={at.local} onChange={(e) => { const v = e.target.value; const parc = (window.vtParceiras ? window.vtParceiras() : []).find((p) => ('Parceira: ' + p.nome) === v); patch({ local: v, parceiraId: parc ? parc.id : '' }); }}>
                 {PR_LOCAIS.map((l) => <option key={l}>{l}</option>)}
+                {(window.vtParceiras ? window.vtParceiras() : []).map((p) => <option key={p.id} value={'Parceira: ' + p.nome}>{'Parceira: ' + p.nome}</option>)}
               </select>
             </label>
             <label className="pr-field"><span>Motivo da consulta</span>

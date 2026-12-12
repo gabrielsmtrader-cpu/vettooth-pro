@@ -432,6 +432,8 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
    + insumos (o kit do serviço, custo ao vivo do estoque)
    + deslocamento (componente opcional de FORMAÇÃO de preço — o
      lançamento do deslocamento real no fechamento, p12, não muda)
+   + terceiros (Rodada Custo Real: valor pago a um prestador pelo
+     serviço — ex.: anestesista; cai na decomposição do fechamento)
    = custo total → preço cobrado → markup resultante.
    Ao salvar, o serviço grava `custo` = custo total CALCULADO (retrato
    coerente para todos os consumidores) — some o eco do custo digitado
@@ -462,10 +464,15 @@ window.vtPricComposicao = function (item, inv, valorHora) {
   const insumos = pricRound2(pricCustoInsumos(it, inv));
   const tempo = pricRound2(((Number(it.tempoMin) || 0) / 60) * (Number(valorHora) || 0));
   const deslocamento = pricRound2(it.deslocamentoValor);
-  const total = pricRound2(tempo + insumos + deslocamento);
+  // Rodada Custo Real: custo de TERCEIROS — o valor PAGO a um
+  // prestador por este serviço (ex.: anestesista: cobra 600, paga
+  // 450 → a margem real do item é 150). Entra no custo total e no
+  // markup aqui, e no fechamento cai na decomposição do atendimento.
+  const terceiros = pricRound2(it.terceirosValor);
+  const total = pricRound2(tempo + insumos + deslocamento + terceiros);
   const preco = pricRound2(it.preco);
   const markup = total > 0 ? ((preco / total) - 1) * 100 : null;
-  return { tempo, insumos, deslocamento, total, preco, markup };
+  return { tempo, insumos, deslocamento, terceiros, total, preco, markup };
 };
 
 function PricInsumoRow({ ins, idx, inv, onUpd, onDel, onPick }) {
@@ -541,6 +548,7 @@ function PrecificacaoTab() {
       preco: f2num(form.preco),
       tempoMin: Number(String(form.tempoMin || '').replace(/\D/g, '')) || 0,
       deslocamentoValor: f2num(form.deslocamentoValor),
+      terceirosValor: f2num(form.terceirosValor),
       custo: c.total,
       insumos: (form.insumos || []).map((ins) => ({ ...ins, qty: (window.vtQty ? window.vtQty(ins.qty) : Number(ins.qty)) || 1 })),
     };
@@ -642,10 +650,15 @@ function PrecificacaoTab() {
             <label className="pr-field"><span>Deslocamento na composição (R$, opcional)</span><input className="num" value={form.deslocamentoValor || ''} onChange={(e) => updF('deslocamentoValor', e.target.value)} placeholder="0,00" /></label>
           </div>
           <p className="vt-muted" style={{ fontSize: 12, margin: '2px 0 10px' }}>O deslocamento aqui é só componente de <b>formação do preço</b> — o custo real de deslocamento de cada atendimento continua lançado no fechamento, como hoje.</p>
+          <div className="pr-fieldrow c2">
+            <label className="pr-field"><span>Custo de terceiros (R$, opcional)</span><input className="num" value={form.terceirosValor || ''} onChange={(e) => updF('terceirosValor', e.target.value)} placeholder="0,00" /></label>
+            <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'end', paddingBottom: 8 }}>O que você <b>paga</b> a um prestador por este serviço — ex.: anestesia cobra R$ 600 e paga R$ 450 ao anestesista. Entra no custo total aqui e na decomposição de custos de cada atendimento realizado.</span>
+          </div>
           <div style={{ padding: '10px 16px', background: 'var(--bg)', borderRadius: 10, display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center' }}>
             <span>Custo por tempo: <b>{finBRL(comp.tempo)}</b></span>
             <span>Insumos: <b>{finBRL(comp.insumos)}</b></span>
             <span>Deslocamento: <b>{finBRL(comp.deslocamento)}</b></span>
+            <span>Terceiros: <b>{finBRL(comp.terceiros)}</b></span>
             <span style={{ fontSize: 15 }}>Custo total: <b style={{ color: 'var(--red)' }}>{finBRL(comp.total)}</b></span>
           </div>
           <div className="pr-fieldrow c2" style={{ marginTop: 14 }}>

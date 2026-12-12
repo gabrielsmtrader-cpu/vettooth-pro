@@ -277,7 +277,8 @@
           tipo: it.tipo || 'Procedimento', refId: it.refId || null, nome: it.nome || it.tipo || '',
           qtd: Number(it.qtd) || 1, valorUnit: parseMoney(it.valorUnit !== undefined ? it.valorUnit : it.valor),
           desconto: parseMoney(it.desconto), valor: parseMoney(it.valor),
-          custo: parseMoney(it.custo), insumos: it.insumos || [], status: it.status || 'realizado',
+          custo: parseMoney(it.custo), terceiros: parseMoney(it.terceiros),
+          insumos: it.insumos || [], status: it.status || 'realizado',
         };
       });
     }
@@ -292,7 +293,8 @@
         id: o.id || uid('it-'), atId: at.id || null, patientId: pid,
         tipo: o.tipo, refId: o.refId || null, nome: o.nome || o.tipo || '',
         qtd: qtd, valorUnit: valorUnit, desconto: desconto, valor: valor,
-        custo: parseMoney(o.custo), insumos: o.insumos || [], status: o.status || 'realizado',
+        custo: parseMoney(o.custo), terceiros: parseMoney(o.terceiros),
+        insumos: o.insumos || [], status: o.status || 'realizado',
       });
     };
 
@@ -302,7 +304,7 @@
     (at.procedimentos || []).forEach(function (p, i) {
       if (!p.nome) return;
       add({ id: 'p' + i, tipo: 'Procedimento', refId: p.svcId || p.refId || null, nome: p.nome,
-        valorUnit: p.valor, valor: p.valor, custo: p.custo, insumos: p.insumos || [] });
+        valorUnit: p.valor, valor: p.valor, custo: p.custo, terceiros: p.terceiros, insumos: p.insumos || [] });
     });
     (at.medicamentos || []).forEach(function (m, i) {
       if (!m.nome) return;
@@ -315,7 +317,7 @@
     (at.cirurgias || []).forEach(function (c, i) {
       if (!c.procedimento) return;
       add({ id: 'cr' + i, tipo: 'Cirurgia', nome: c.procedimento + (c.anestesia ? ' · ' + c.anestesia : ''),
-        valorUnit: c.valor, valor: c.valor, custo: c.custo, insumos: c.insumos || [] });
+        valorUnit: c.valor, valor: c.valor, custo: c.custo, terceiros: c.terceiros, insumos: c.insumos || [] });
     });
     (at.internacoes || []).forEach(function (n, i) {
       var nome = (n.motivo || 'Internação') + (n.totalDias ? ' · ' + n.totalDias + ' dia(s)' : '');
@@ -419,6 +421,245 @@
     var km = parseQty(d.km);
     var combustivel = (km / p.consumoKmL) * p.precoCombustivel;
     return round2(combustivel + parseMoney(d.pedagio) + parseMoney(d.estacionamento));
+  }
+
+  /* ---------- Aluguel de clínica parceira (Rodada Custo Real, 2026-12-12) ----------
+     O atendimento em clínica parceira carrega o ALUGUEL como custo —
+     nunca preço ao cliente. A parceira vem de at.parceiraId (gravado
+     na Agenda, p25, e no select de Local do prontuário) ou, em
+     atendimentos legados, do nome em at.local ('Parceira: <nome>').
+     Os valores vivem no cadastro data.parceiras[] (p24): aluguelCons,
+     aluguelConsRetorno, ccModo ('fixo'|'hora'|'periodo'), ccValor,
+     cc1h/cc1h30/cc2h — normalizados aqui com a MESMA semântica de
+     window.vtParcValores (vt-modules.jsx): modo sem valor = null.
+       - Sem procedimento/cirurgia/orçamento: consultório —
+         aluguelConsRetorno quando at.isRetorno (fallback p/
+         aluguelCons), senão aluguelCons.
+       - Com procedimento: centro cirúrgico pelo modo — fixo =
+         ccValor; período = ccValor UMA vez por dia por clínica (o
+         primeiro fechamento do dia carrega; os demais recebem a
+         linha com custo 0 e periodoReferencia); hora = faixa pela
+         duração (≤60 → cc1h; ≤90 → cc1h30; >90 → cc2h).
+       - Consulta E procedimento no mesmo atendimento: só o centro
+         cirúrgico (o procedimento ocupa a clínica; cobrar os dois
+         duplicaria o uso do espaço).
+     Duração do procedimento: at.duracaoMin → evento da agenda
+     (at._agId, dur em horas) → maior tempoMin dos serviços dos itens
+     → 60 min. Domicílio/clínica própria/sem parceira: null (sem
+     linha). No fechamento vira item sintético tipo 'Aluguel', de
+     VALOR 0, recomposto como o Deslocamento. */
+  function parceiraValores(p) {
+    var r = p || {};
+    var modo = (r.ccModo === 'fixo' || r.ccModo === 'hora' || r.ccModo === 'periodo') ? r.ccModo : null;
+    var num = function (v) { var n = parseMoney(v); return n > 0 ? n : null; };
+    var out = {
+      aluguelCons: num(r.aluguelCons),
+      aluguelConsRetorno: num(r.aluguelConsRetorno),
+      ccModo: modo,
+      ccValor: (modo === 'fixo' || modo === 'periodo') ? num(r.ccValor) : null,
+      cc1h: modo === 'hora' ? num(r.cc1h) : null,
+      cc1h30: modo === 'hora' ? num(r.cc1h30) : null,
+      cc2h: modo === 'hora' ? num(r.cc2h) : null,
+    };
+    var temCC = out.ccModo === 'hora'
+      ? (out.cc1h != null || out.cc1h30 != null || out.cc2h != null)
+      : (out.ccValor != null);
+    if (!temCC) { out.ccModo = null; out.ccValor = null; out.cc1h = null; out.cc1h30 = null; out.cc2h = null; }
+    return out;
+  }
+  function resolverParceira(at, data) {
+    var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
+    var lista = d.parceiras || [];
+    if (at && at.parceiraId) {
+      var byId = lista.find(function (p) { return p && p.id === at.parceiraId; });
+      if (byId) return byId;
+    }
+    var local = (at && at.local) || '';
+    if (local.indexOf('Parceira: ') === 0) {
+      var nome = local.slice('Parceira: '.length).trim().toLowerCase();
+      return lista.find(function (p) {
+        return p && (p.nome || '').trim().toLowerCase() === nome;
+      }) || null;
+    }
+    return null;
+  }
+  function duracaoProcedimentoMin(at, data, items) {
+    var dm = Number(at && at.duracaoMin) || 0;
+    if (dm > 0) return dm;
+    var d = data || {};
+    if (at && at._agId) {
+      var ev = (d.agendaAppts || []).find(function (e) { return e && e.id === at._agId; });
+      var durH = ev ? (Number(ev.dur) || 0) : 0;
+      if (durH > 0) return Math.round(durH * 60);
+    }
+    var cat = d.serviceCatalog || [];
+    var maior = 0;
+    (items || []).forEach(function (it) {
+      if (!it || !it.refId) return;
+      var svc = cat.find(function (s) { return s && s.id === it.refId; });
+      var t = svc ? (Number(svc.tempoMin) || 0) : 0;
+      if (t > maior) maior = t;
+    });
+    return maior > 0 ? maior : 60;
+  }
+  function custoAluguel(at, data, opts) {
+    opts = opts || {};
+    if (!at) return null;
+    var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
+    var parc = resolverParceira(at, d);
+    if (!parc) return null;
+    var v = parceiraValores(parc);
+    var nomeClinica = parc.nome || 'Clínica parceira';
+    var temProc = opts.temProcedimento;
+    if (temProc === undefined) {
+      temProc = ((at.procedimentos || []).some(function (p) { return p && p.nome; })
+        || (at.cirurgias || []).some(function (c) { return c && c.procedimento; })
+        || (at.itens || []).some(function (i) { return i && (i.tipo === 'Procedimento' || i.tipo === 'Cirurgia' || i.tipo === 'Orçamento'); }));
+    }
+    if (temProc) {
+      if (!v.ccModo) return null;
+      if (v.ccModo === 'fixo') {
+        return { valor: v.ccValor, tipo: 'cc', rotulo: 'centro cirúrgico', nome: 'Aluguel de centro cirúrgico — ' + nomeClinica, parceiraId: parc.id || null, parceiraNome: nomeClinica, referencia: false };
+      }
+      if (v.ccModo === 'periodo') {
+        var jaCobrado = (d.atendimentos || []).some(function (a) {
+          if (!a || a.id === at.id || !a.fechamento) return false;
+          if ((a.date || '') !== (at.date || '')) return false;
+          return (a.itens || []).some(function (i) {
+            return i && i.tipo === 'Aluguel' && i.aluguelTipo === 'cc' && i.parceiraId === parc.id && parseMoney(i.custo) > 0;
+          });
+        });
+        return { valor: jaCobrado ? 0 : v.ccValor, tipo: 'cc', rotulo: 'centro cirúrgico', nome: 'Aluguel de centro cirúrgico — ' + nomeClinica + (jaCobrado ? ' (período já lançado hoje)' : ''), parceiraId: parc.id || null, parceiraNome: nomeClinica, referencia: jaCobrado };
+      }
+      // hora: faixa pela duração
+      var dur = duracaoProcedimentoMin(at, d, opts.items);
+      var faixa = dur <= 60 ? v.cc1h : (dur <= 90 ? v.cc1h30 : v.cc2h);
+      if (faixa == null) faixa = v.cc2h != null ? v.cc2h : (v.cc1h30 != null ? v.cc1h30 : v.cc1h);
+      if (faixa == null) return null;
+      return { valor: faixa, tipo: 'cc', rotulo: 'centro cirúrgico', nome: 'Aluguel de centro cirúrgico — ' + nomeClinica, parceiraId: parc.id || null, parceiraNome: nomeClinica, referencia: false, duracaoMin: dur };
+    }
+    var cons = at.isRetorno ? (v.aluguelConsRetorno != null ? v.aluguelConsRetorno : v.aluguelCons) : v.aluguelCons;
+    if (cons == null) return null;
+    return { valor: cons, tipo: at.isRetorno ? 'retorno' : 'consultorio', rotulo: 'consultório', nome: 'Aluguel de consultório — ' + nomeClinica, parceiraId: parc.id || null, parceiraNome: nomeClinica, referencia: false };
+  }
+
+  /* ---------- Medicação da sedação (Rodada Custo Real, 2026-12-12) ----------
+     Os fármacos da Ficha Anestésica vivem em data['anestesia_<atId>']
+     (vt-anestesia.jsx). Fármaco com itemId (selecionado do estoque,
+     padrão p20) e doseMl > 0 entra no fechamento como insumo de um
+     item sintético 'Medicação': custo = dose × custo por unidade de
+     uso (p10 — frasco de 10 mL, uso em mL) e a baixa sai do mecanismo
+     único do fechamento (§9), uma única vez. Fármaco manual (sem
+     itemId) não gera custo automático. As sedRows do wizard do
+     odontograma NÃO passam por aqui: vivem em localStorage, fora do
+     snapshot (fork documentado na auditoria da rodada). */
+  function farmacosSedacao(at, data) {
+    if (!at || !at.id) return [];
+    var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
+    var rec = d['anestesia_' + at.id] || null;
+    var farms = (rec && rec.farmacos) || [];
+    var out = [];
+    farms.forEach(function (f) {
+      if (!f || !f.itemId) return;
+      var dose = parseQty(f.doseMl);
+      if (dose <= 0) return;
+      out.push({ nome: f.nome || '', itemId: f.itemId, doseMl: dose });
+    });
+    return out;
+  }
+  function custoSedacao(at, data) {
+    var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
+    var inv = d.inventory || [];
+    var insumos = []; var custo = 0; var nomes = [];
+    farmacosSedacao(at, d).forEach(function (f) {
+      var item = inv.find(function (x) { return x && x.id === f.itemId; });
+      var c = item ? round2(unitCostOf(item) * f.doseMl) : 0;
+      custo = round2(custo + c);
+      insumos.push({ itemId: f.itemId, qty: f.doseMl });
+      nomes.push(f.nome || (item ? item.name : 'Medicação'));
+    });
+    return { custo: custo, insumos: insumos, nomes: nomes };
+  }
+
+  /* ---------- Custo de terceiros no fechamento (Rodada Custo Real) ----------
+     O serviço pode carregar `terceirosValor` na composição da
+     Precificação (p26 + esta rodada): o valor PAGO a um prestador
+     (ex.: anestesista — cobra 600, paga 450, margem 150). Ao realizar,
+     o terceiros SOMA ao custo do item UMA vez e fica guardado em
+     item.terceiros (separado, para a decomposição da Parte 5). Fonte:
+     o snapshot da linha (p.terceiros, gravado ao escolher o serviço
+     no prontuário) ou o serviço por refId no snapshot. Itens de
+     Medicamento/Vacina ficam FORA: o custo deles já nasce do serviço
+     composto ou do estoque — injetar duplicaria. */
+  function aplicarTerceiros(items, at, data) {
+    var cat = (data && data.serviceCatalog) || [];
+    var svcTerc = function (id) {
+      var s = id ? cat.find(function (x) { return x && x.id === id; }) : null;
+      return s ? parseMoney(s.terceirosValor) : 0;
+    };
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      if (it.tipo !== 'Procedimento' && it.tipo !== 'Cirurgia' && it.tipo !== 'Orçamento') return;
+      if (it.terceirosSomado) return;
+      var terc = parseMoney(it.terceiros);
+      if (terc <= 0) {
+        if (it.tipo === 'Orçamento' && at && at.orcamento) {
+          (at.orcamento.items || []).forEach(function (oi) {
+            terc = round2(terc + svcTerc(oi && oi.svcId) * (Number(oi && oi.qtd) || 1));
+          });
+        } else {
+          terc = round2(svcTerc(it.refId) * (Number(it.qtd) || 1));
+        }
+      }
+      if (terc > 0) {
+        it.terceiros = terc;
+        it.custo = round2(parseMoney(it.custo) + terc);
+      }
+      it.terceirosSomado = true;
+    });
+    return items;
+  }
+
+  /* ---------- Decomposição do fechamento (Rodada Custo Real, Parte 5) ----------
+     receita − (insumos + medicação + deslocamento + aluguel +
+     terceiros) = resultado antes da taxa; − taxa da maquininha =
+     sobra líquida. A taxa é a REAL (Σ taxaMaquininha dos lançamentos
+     do atendimento) quando já houve baixa/recebimento; sem ela, a
+     taxa gravada no fechamento (forma+parcelas do fechamento). A
+     configuração de taxas é a ÚNICA do app (vtPayFee, vt-financeiro)
+     — nada é recalculado por uma segunda tabela. */
+  function decomposicaoDeItens(items, total) {
+    var insumos = 0, medicacao = 0, deslocamento = 0, aluguel = 0, terceiros = 0;
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      var c = parseMoney(it.custo);
+      var t = parseMoney(it.terceiros);
+      terceiros = round2(terceiros + t);
+      if (it.tipo === 'Deslocamento') deslocamento = round2(deslocamento + c);
+      else if (it.tipo === 'Aluguel') aluguel = round2(aluguel + c);
+      else if (it.tipo === 'Medicamento' || it.sintetico === 'sedacao') medicacao = round2(medicacao + c);
+      else insumos = round2(insumos + (c - t));
+    });
+    var receita = parseMoney(total);
+    var resultado = round2(receita - insumos - medicacao - deslocamento - aluguel - terceiros);
+    return { receita: receita, insumos: insumos, medicacao: medicacao, deslocamento: deslocamento, aluguel: aluguel, terceiros: terceiros, resultadoAntesTaxa: resultado };
+  }
+  function decomposicaoFechamento(at, data) {
+    if (!at) return null;
+    var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
+    var stored = (d.atendimentos || []).find(function (a) { return a && a.id === at.id; }) || at;
+    var fec = stored.fechamento || at.fechamento || null;
+    var total = fec ? parseMoney(fec.total) : (stored.itens || []).reduce(function (s, i) { return s + parseMoney(i.valor); }, 0);
+    var dec = decomposicaoDeItens(stored.itens || [], total);
+    var txs = ((d.fin || {}).tx || []).filter(function (t) { return t && t.atId === stored.id && t.kind === 'receita'; });
+    var taxaReal = round2(txs.reduce(function (s, t) { return s + parseMoney(t.taxaMaquininha); }, 0));
+    var taxa = taxaReal > 0 ? taxaReal : (fec ? parseMoney(fec.taxa) : 0);
+    dec.forma = fec ? (fec.forma || null) : null;
+    dec.parcelas = fec ? (fec.parcelas || 1) : 1;
+    dec.taxa = taxa;
+    dec.taxaReal = taxaReal > 0;
+    dec.sobraLiquida = round2(dec.resultadoAntesTaxa - taxa);
+    return dec;
   }
 
   /* ---------- baixarEstoque ----------
@@ -592,6 +833,11 @@
         qtd: Number(it.qtd) || 1, status: it.status || 'realizado',
       });
     });
+    // Custo de terceiros (Rodada Custo Real): soma ao custo dos itens
+    // de Procedimento/Cirurgia/Orçamento UMA vez (snapshot da linha ou
+    // serviço por refId) e fica separado em item.terceiros para a
+    // decomposição. Não muda nenhum valor cobrado.
+    aplicarTerceiros(items, at, data);
     // Deslocamento (Rodada Deslocamento): recalculado aqui, dos campos
     // do atendimento + parâmetros vigentes no snapshot — nunca do
     // `custo` que a tela gravou. Entra como item sintético de VALOR 0:
@@ -608,6 +854,38 @@
         custo: custoDesl, insumos: [], status: 'realizado',
       });
     }
+    // Aluguel de clínica parceira (Rodada Custo Real): mesmo desenho
+    // do Deslocamento — item sintético de VALOR 0 com o custo do
+    // aluguel (consultório/retorno ou centro cirúrgico pelo modelo
+    // da clínica), recomposto a cada fechamento para nunca duplicar.
+    // O período (Espaço Vet) cobra uma vez por dia por clínica: a
+    // linha dos demais fechamentos do dia nasce com custo 0 e a
+    // referência no nome.
+    var temProcFech = items.some(function (i) { return i.tipo === 'Procedimento' || i.tipo === 'Cirurgia' || i.tipo === 'Orçamento'; });
+    var alu = custoAluguel(at, data, { temProcedimento: temProcFech, items: items });
+    items = items.filter(function (it) { return it.tipo !== 'Aluguel'; });
+    if (alu) {
+      items.push({
+        id: 'alu', atId: at.id, patientId: at.patientId || null, tipo: 'Aluguel', refId: null,
+        nome: alu.nome, qtd: 1, valorUnit: 0, desconto: 0, valor: 0,
+        custo: alu.valor, insumos: [], status: 'realizado',
+        parceiraId: alu.parceiraId, aluguelTipo: alu.tipo, periodoReferencia: !!alu.referencia,
+      });
+    }
+    // Medicação da sedação (Rodada Custo Real): fármacos da Ficha
+    // Anestésica vinculados ao estoque viram UM item sintético de
+    // VALOR 0 com os insumos (itemId × dose em mL) — a baixa sai do
+    // mecanismo único abaixo, uma única vez, e o custo (dose × custo
+    // por unidade de uso) entra na decomposição como 'medicação'.
+    var sed = custoSedacao(at, data);
+    items = items.filter(function (it) { return it.sintetico !== 'sedacao'; });
+    if (sed.insumos.length) {
+      items.push({
+        id: 'sed', atId: at.id, patientId: at.patientId || null, tipo: 'Medicamento', refId: null,
+        nome: 'Sedação — ' + sed.nomes.join(', '), qtd: 1, valorUnit: 0, desconto: 0, valor: 0,
+        custo: sed.custo, insumos: sed.insumos, status: 'realizado', sintetico: 'sedacao',
+      });
+    }
     var descontoGlobal = parseMoney(opts.desconto !== undefined ? opts.desconto : (at.orcamento ? at.orcamento.desconto : 0));
     var total = Math.max(0, round2(items.reduce(function (s, it) { return s + parseMoney(it.valor); }, 0) - descontoGlobal));
 
@@ -616,6 +894,17 @@
     var parcelas = Number(opts.parcelas) || 1;
     if (forma === 'credito' && parcelas > 1) forma = 'credito_parc';
     var pago = !!opts.pago;
+    // Taxa de maquininha (Rodada Custo Real, Parte 5): calculada pela
+    // configuração ÚNICA de taxas do app (window.vtPayFee —
+    // vt-financeiro.jsx: método × parcelas; crédito parcelado 10x =
+    // 12%). Sem a função carregada, taxa 0 (comportamento anterior).
+    // A taxa NUNCA é embutida no valor cobrado: com recebimento no
+    // fechamento (pago), ela nasce em taxaMaquininha/valorLiquido de
+    // cada lançamento e como custo separado em fin.tx (mesmo desenho
+    // da baixa manual, vtDarBaixaFin); pendente, fica só a previsão
+    // em fechamento.taxa — a baixa futura segue dona da taxa real.
+    var taxaPct = (global.vtPayFee && forma) ? (Number(global.vtPayFee(forma, parcelas)) || 0) : 0;
+    var taxaVal = (taxaPct > 0 && total > 0) ? round2(total * taxaPct / 100) : 0;
     var hoje = todayISO();
     var status = pago ? 'pago' : 'pendente';
     // Rodada 2 (item 5): data do recebimento informada na Finalizar
@@ -640,12 +929,20 @@
     var patientName = at.patientName || '';
     if (total > 0) {
       if (modo === 'porItem') {
-        items.filter(function (it) { return parseMoney(it.valor) > 0; }).forEach(function (it) {
+        var txItens = items.filter(function (it) { return parseMoney(it.valor) > 0; });
+        var taxaDistribuida = 0;
+        txItens.forEach(function (it, ix) {
+          var vIt = parseMoney(it.valor);
+          var taxaIt = 0;
+          if (pago && taxaVal > 0) {
+            taxaIt = ix === txItens.length - 1 ? round2(taxaVal - taxaDistribuida) : round2(taxaVal * vIt / total);
+            taxaDistribuida = round2(taxaDistribuida + taxaIt);
+          }
           novosTx.push({
             id: uid('T'), atId: at.id, itemIds: [it.id], kind: 'receita',
             cat: catDe(it.tipo), desc: (it.nome || it.tipo) + ' — ' + patientName,
-            patient: patientName, value: parseMoney(it.valor), desconto: parseMoney(it.desconto),
-            taxaMaquininha: 0, valorLiquido: parseMoney(it.valor),
+            patient: patientName, value: vIt, desconto: parseMoney(it.desconto),
+            taxaMaquininha: taxaIt, valorLiquido: round2(vIt - taxaIt),
             method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
           });
         });
@@ -657,14 +954,18 @@
           id: uid('T'), atId: at.id, itemIds: items.map(function (it) { return it.id; }),
           kind: 'receita', cat: catAgreg, desc: (at.type || 'Atendimento') + ' — ' + patientName,
           patient: patientName, value: total, desconto: descontoGlobal,
-          taxaMaquininha: 0, valorLiquido: total,
+          taxaMaquininha: pago ? taxaVal : 0, valorLiquido: round2(total - (pago ? taxaVal : 0)),
           method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
         });
       }
     }
 
+    // Decomposição do fechamento (Rodada Custo Real, Parte 5):
+    // receita − insumos − medicação − deslocamento − aluguel −
+    // terceiros = resultado antes da taxa; − taxa = sobra líquida.
+    var decFech = decomposicaoDeItens(items, total);
     var fechamento = {
-      atId: at.id, total: total, desconto: descontoGlobal, taxa: 0,
+      atId: at.id, total: total, desconto: descontoGlobal, taxa: taxaVal,
       forma: forma, parcelas: parcelas, pago: pago, pagoEm: paidAt,
       // Rodada 2 (item 2): valor ORIGINAL da consulta, gravado antes de
       // at.value ser sobrescrito pelo total — referência para auditoria
@@ -673,6 +974,13 @@
       // Rodada Deslocamento: custo de deslocamento deste fechamento
       // (0 quando o atendimento não tem deslocamento lançado).
       custoDeslocamento: custoDesl,
+      // Rodada Custo Real: custo de aluguel da parceira e o retrato da
+      // decomposição no fechamento (a leitura viva é
+      // decomposicaoFechamento, que prefere a taxa real da baixa).
+      custoAluguel: alu ? alu.valor : 0,
+      custos: { insumos: decFech.insumos, medicacao: decFech.medicacao, deslocamento: decFech.deslocamento, aluguel: decFech.aluguel, terceiros: decFech.terceiros },
+      resultadoAntesTaxa: decFech.resultadoAntesTaxa,
+      sobraLiquida: round2(decFech.resultadoAntesTaxa - taxaVal),
       lancamentoIds: novosTx.map(function (t) { return t.id; }), em: nowISO(),
     };
 
@@ -691,7 +999,24 @@
     for (var i = 0; i < lista.length; i++) { if (lista[i].id === at.id) { idx = i; break; } }
     if (idx >= 0) lista[idx] = updatedAt; else lista.unshift(updatedAt);
     data.atendimentos = lista;
-    data.fin = Object.assign({}, fin, { tx: novosTx.concat(fin.tx || []) });
+    // Taxa recebida no fechamento: custo separado em fin.tx, com atId
+    // (a baixa manual lança a dela sem atId; aqui o vínculo fica
+    // explícito). Só com pago — pendente, a baixa futura lança a real.
+    var txFinais = novosTx.slice();
+    if (pago && taxaVal > 0 && novosTx.length) {
+      var rotuloMetodo = forma;
+      try { if (global.vtPayMethod) { var mm = global.vtPayMethod(forma); if (mm && mm.label) rotuloMetodo = mm.label; } } catch (e) { /* rótulo = id */ }
+      txFinais.unshift({
+        id: uid('T'), atId: at.id, itemIds: [], kind: 'custo',
+        cat: 'Taxas de cartão',
+        desc: 'Taxa ' + rotuloMetodo + ' (' + taxaPct + '%' + (parcelas > 1 ? ' · ' + parcelas + 'x' : '') + ') — ' + (at.type || 'Atendimento') + ' — ' + patientName,
+        patient: patientName, value: taxaVal, desconto: 0,
+        taxaMaquininha: 0, valorLiquido: taxaVal,
+        method: forma, parcelas: parcelas, date: hoje, status: 'pago', paidAt: paidAt,
+        origem: 'fechamento',
+      });
+    }
+    data.fin = Object.assign({}, fin, { tx: txFinais.concat(fin.tx || []) });
 
     // Orçamento aprovado: 1 registro em d.orcamentos[] (dedup por atId).
     var orc = at.orcamento || {};
@@ -714,7 +1039,8 @@
     return {
       duplicado: false, at: updatedAt, fechamento: fechamento,
       lancamentos: novosTx, custoEstoque: baixa.custo, faltantesEstoque: baixa.faltantes,
-      custoDeslocamento: custoDesl,
+      custoDeslocamento: custoDesl, custoAluguel: alu ? alu.valor : 0,
+      decomposicao: decomposicaoFechamento(updatedAt, data),
     };
   }
 
@@ -793,6 +1119,11 @@
     montarItens: montarItens,
     viagemParams: viagemParams,
     custoDeslocamento: custoDeslocamento,
+    custoAluguel: custoAluguel,
+    resolverParceira: resolverParceira,
+    custoSedacao: custoSedacao,
+    farmacosSedacao: farmacosSedacao,
+    decomposicaoFechamento: decomposicaoFechamento,
     VIAGEM_DEFAULTS: VIAGEM_DEFAULTS,
     baixarEstoque: baixarEstoque,
     finalizarAtendimento: finalizarAtendimento,

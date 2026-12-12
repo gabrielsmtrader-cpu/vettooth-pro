@@ -621,7 +621,11 @@ function PrProcedimentos({ at, patch }) {
                       const vet = window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe';
                       const custoCalc = window.vtServiceCusto ? window.vtServiceCusto(sv) : (sv.custo || 0);
                       if (sv.insumos && sv.insumos.length) window.vtBaixarInsumos && window.vtBaixarInsumos(sv.insumos.map((ins) => ({ itemId: ins.itemId, itemName: ins.nome, qty: ins.qty, unit: ins.unit })), sv.tipo + ': ' + sv.nome, vet);
-                      add({ nome: sv.nome, valor: sv.preco || 0, custo: Math.round(custoCalc), tempo: '' });
+                      // Rodada Custo Real: a linha guarda svcId +
+                      // snapshot do custo de terceiros do serviço
+                      // (Precificação) — é ele que o fechamento soma
+                      // ao custo e decompõe como 'terceiros'.
+                      add({ nome: sv.nome, valor: sv.preco || 0, custo: Math.round(custoCalc), tempo: '', svcId: sv.id || null, terceiros: Number(sv.terceirosValor) || 0 });
                       window.vtToast(`"${sv.nome}" adicionado${sv.insumos && sv.insumos.length ? ' — estoque deduzido' : ''}.`, 'ok');
                     }} title={`Preço: R$ ${(sv.preco||0).toFixed(2)}${sv.tipo === 'Curativo' ? ' · Curativo' : ''}`}>
                       + {sv.nome} <span style={{ opacity: .7, fontSize: 11 }}>({window.PR.money(sv.preco || 0)})</span>

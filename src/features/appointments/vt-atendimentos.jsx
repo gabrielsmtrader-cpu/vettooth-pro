@@ -458,6 +458,15 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       type: card.type, date: card.date, time: card.time,
       vet: card.vet || '', vetColor: card.vetColor || '#2f6fed',
       value: card.value || '', status: 'agendado', _agId: card._agId,
+      // Rodada Custo Real: local/parceiraId/endereço do evento viram o
+      // local do atendimento (prBlank deixa a base vencer o default
+      // 'Clínica própria'); a duração agendada (dur em horas) vira
+      // duracaoMin — é ela que escolhe a faixa do centro cirúrgico
+      // cobrado por hora no fechamento. Só entram quando existem:
+      // undefined na base apagaria o default do prBlank no assign.
+      ...(card.local ? { local: card.local } : {}),
+      parceiraId: card.parceiraId || '', endereco: card.endereco || '',
+      ...(card.dur ? { duracaoMin: Math.round((Number(card.dur) || 0) * 60) || 0 } : {}),
     };
     // AB2 (B2): prBlank(p, base) — com a base, o consultModel é calculado
     // do tipo REAL do card (vtModelForType(base.type)). Antes era
@@ -540,6 +549,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         const base = {};
         if (appt.kind) base.type = appt.kind;
         if (appt.vet) base.vet = appt.vet;
+        // Rodada Custo Real: local/parceiraId do evento da Agenda
+        // acompanham o atendimento criado pelo foco (custo de aluguel).
+        if (appt.local) base.local = appt.local;
+        if (appt.parceiraId) base.parceiraId = appt.parceiraId;
+        if (appt.endereco) base.endereco = appt.endereco;
+        if (appt.dur) { const dm = Math.round((Number(appt.dur) || 0) * 60); if (dm > 0) base.duracaoMin = dm; }
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
         const newAt = window.prBlank ? window.prBlank(p, base) : {};
         const ensured = window.prEnsure ? window.prEnsure(newAt, p) : newAt;
@@ -661,7 +676,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           // Rodada 2 (item 5): respeita o "Pagamento já recebido" da aba
           // Finalizar do prontuário (antes era fixo pago:false/forma:null
           // e o lançamento nascia sempre pendente, sem método).
-          const res = F.finalizarAtendimento(at, d, { items: info.items, pago: !!info.pago, forma: info.forma || null, paidAt: info.paidAt || null, modo: 'porItem' });
+          const res = F.finalizarAtendimento(at, d, { items: info.items, pago: !!info.pago, forma: info.forma || null, parcelas: info.parcelas || 1, paidAt: info.paidAt || null, modo: 'porItem' });
           if (res.duplicado) {
             window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
             setView({ mode: 'list' });
@@ -921,6 +936,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         patientName: ev.patient, patientId: p.id || null,
         type: ev.kind || 'Consulta', date: isoToBR(ev.date), time: fmtHL(ev.start),
         vet: ev.vet || '', vetColor: agVetColor(ev), value: ev.value || '',
+        // Rodada Custo Real: o LOCAL do evento (p25: 'Parceira: <nome>'
+        // + parceiraId + endereco) e a duração agendada atravessam a
+        // conversão — sem eles o atendimento nascia sempre 'Clínica
+        // própria' e o aluguel da parceira nunca entrava no custo.
+        local: ev.local || '', parceiraId: ev.parceiraId || '', endereco: ev.endereco || '',
+        dur: ev.dur,
         status: ev.status === 'Confirmado' ? 'confirmado' : 'agendado',
       };
     })

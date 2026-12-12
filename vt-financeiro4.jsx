@@ -690,6 +690,34 @@ function AReceberV4() {
           <div className="fin-modal" onClick={(e) => e.stopPropagation()}>
             <h3>Dar baixa · {f4Money(modal.value || modal.val || 0)}</h3>
             <p>{modal.desc}</p>
+            {/* Rodada Custo Real (Parte 5): quando o lançamento é de um
+                atendimento finalizado, o caixa vê o RESULTADO do
+                procedimento — receita, custos decompostos e a sobra —
+                antes de escolher a forma (a taxa da forma escolhida
+                entra na baixa, como sempre). */}
+            {(() => {
+              if (!modal.atId || !window.vtFlow || !window.vtFlow.decomposicaoFechamento) return null;
+              const d = (window.VtStore && window.VtStore.getData()) || {};
+              const a = (d.atendimentos || []).find((x) => x.id === modal.atId);
+              if (!a || !a.fechamento) return null;
+              const dec = window.vtFlow.decomposicaoFechamento(a, d);
+              if (!dec) return null;
+              const linha = (l, v) => v > 0 ? <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--muted)' }}>{l}</span><b style={{ color: 'var(--red)' }}>{f4Money(v)}</b></div> : null;
+              return (
+                <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: .5, marginBottom: 6 }}>Resultado do atendimento</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--muted)' }}>Receita do atendimento</span><b>{f4Money(dec.receita)}</b></div>
+                  {linha('Insumos', dec.insumos)}
+                  {linha('Medicação', dec.medicacao)}
+                  {linha('Deslocamento', dec.deslocamento)}
+                  {linha('Aluguel da clínica', dec.aluguel)}
+                  {linha('Terceiros', dec.terceiros)}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, borderTop: '1px solid var(--line)', marginTop: 6, paddingTop: 6 }}><span>Resultado antes da taxa</span><b>{f4Money(dec.resultadoAntesTaxa)}</b></div>
+                  {dec.taxa > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--muted)' }}>Taxa de maquininha{dec.taxaReal ? '' : ' (prevista no fechamento)'}</span><b style={{ color: 'var(--red)' }}>{f4Money(dec.taxa)}</b></div>}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginTop: 4 }}><span><b>Sobra do procedimento</b></span><b style={{ color: dec.sobraLiquida >= 0 ? 'var(--green)' : 'var(--red)' }}>{f4Money(dec.sobraLiquida)}</b></div>
+                </div>
+              );
+            })()}
             <label className="vtf" style={{ width: '100%', marginBottom: 14 }}>
               <span className="vtf-label">Data do pagamento</span>
               <span className="vtf-inputwrap"><input className="vtf-input" type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></span>
