@@ -305,6 +305,9 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel })
           )}>
           <VtIcon name="spark" size={15} /> VetIA
         </button>
+        <span className="pr-secdiv" />
+        <button className={`pr-secbtn${tab === 'resumo' ? ' on' : ''}`} onClick={() => go('resumo')}>Visão Geral</button>
+        <button className={`pr-secbtn${tab === 'historico' ? ' on' : ''}`} onClick={() => go('historico')}>Histórico clínico</button>
       </div>
     </div>
   );
@@ -893,13 +896,9 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
     <div className="pr">
       <div className="pr-top">
         <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} />
-        {/* nav secundária: visão geral + histórico */}
-        <div className="pr-secnav">
-          <button className={`pr-secbtn${tab === 'resumo' ? ' on' : ''}`} onClick={() => go('resumo')}>Visão Geral</button>
-          <button className={`pr-secbtn${tab === 'historico' ? ' on' : ''}`} onClick={() => go('historico')}>Histórico clínico</button>
-        </div>
-        {/* barra principal de fluxo do atendimento */}
-        <div className="pr-flowbar">
+        {/* módulos do atendimento: pílulas compactas no cabeçalho fixo
+            (Visão Geral/Histórico clínico ficam na linha de ações do PrHeader) */}
+        <div className="pr-modbar">
           {PR_FLOW_CARDS.map(({ id, label, icon, color, bg, external }) => {
             const cnt = counts[id] || 0;
             const done = doneTabs[id];
@@ -907,19 +906,19 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
               ? () => { onCommit(at); if (onOpenOdonto) onOpenOdonto(); else window.vtToast('Odontograma disponível no menu lateral.', 'ok'); }
               : () => go(id);
             return (
-              <button key={id} className={`pr-fcard${tab === id ? ' active' : ''}${external ? ' pr-fcard-ext' : ''}`}
+              <button key={id} className={`pr-mpill${tab === id ? ' active' : ''}${external ? ' pr-mpill-ext' : ''}`}
                 style={{ '--fc': color, '--fb': bg }} onClick={handleClick}>
-                <span className="pr-fcard-ic"><VtIcon name={icon} size={20} /></span>
-                <span className="pr-fcard-lbl">{label}</span>
-                {cnt > 0 && <span className="pr-fcard-badge">{cnt}</span>}
-                {!cnt && done && <span className="pr-fcard-ok" />}
-                {external && <span className="pr-fcard-ext-badge">↗</span>}
+                <span className="pr-mpill-ic"><VtIcon name={icon} size={15} /></span>
+                <span className="pr-mpill-lbl">{label}</span>
+                {cnt > 0 && <span className="pr-mpill-badge">{cnt}</span>}
+                {!cnt && done && <span className="pr-mpill-ok" />}
+                {external && <span className="pr-mpill-ext-badge">↗</span>}
               </button>
             );
           })}
-          <button className={`pr-fcard pr-fcard-final${tab === 'final' ? ' active' : ''}`} onClick={() => go('final')}>
-            <span className="pr-fcard-ic"><VtIcon name="check" size={20} /></span>
-            <span className="pr-fcard-lbl">Finalizar Atendimento</span>
+          <button className={`pr-mpill pr-mpill-final${tab === 'final' ? ' active' : ''}`} onClick={() => go('final')}>
+            <span className="pr-mpill-ic"><VtIcon name="check" size={15} /></span>
+            <span className="pr-mpill-lbl">Finalizar Atendimento</span>
           </button>
         </div>
       </div>
