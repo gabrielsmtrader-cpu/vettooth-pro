@@ -1391,7 +1391,10 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   };
   const onDay = (iso) => {
     const local = appts.filter((a) => a.date === iso && matches(a));
-    const gc = gcalOn ? gcalEvents.filter((g) => g.date === iso) : [];
+    // dedup: o evento do Google que é espelho de um agendamento local
+    // (mesmo gcalId) não entra de novo como bloco GCal — aparecia duplicado
+    const gcIds = new Set(appts.map((a) => a.gcalId).filter(Boolean));
+    const gc = gcalOn ? gcalEvents.filter((g) => g.date === iso && !gcIds.has(g.gcalId)) : [];
     return [...local, ...gc].sort((a, b) => a.start - b.start);
   };
 
@@ -1420,10 +1423,14 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
     setGcalOn(false); setGcalEmail(''); setGcalEvents([]);
     window.vtToast('Google Calendar desconectado.', 'ok');
   };
-  // restaura a conexão salva (token no localStorage) ao montar a agenda
+  // restaura a conexão ao montar a agenda: ensureSession renova o token em
+  // silêncio (sem clique) enquanto a sessão do Google estiver válida no
+  // navegador — nada de sondar com token vencido e derrubar a conexão
   vtUseEffect(() => {
-    if (window.VtGCal && window.VtGCal.isConnected()) {
-      window.VtGCal.fetchEmail().then((e) => { if (window.VtGCal.isConnected()) { setGcalOn(true); setGcalEmail(e); fetchGcal(); } });
+    if (window.VtGCal && window.VtGCal.ensureSession) {
+      window.VtGCal.ensureSession().then((ok) => {
+        if (ok) window.VtGCal.fetchEmail().then((e) => { setGcalOn(true); setGcalEmail(e); fetchGcal(); });
+      });
     }
   }, []);
   vtUseEffect(() => { if (gcalOn) fetchGcal(); }, [cursor, view, gcalOn]);
@@ -1483,7 +1490,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
             {[['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(([id, l]) => (<button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{l}</button>))}
           </div>
           <button className="vt-btn-ghost ag-route" onClick={rotaDia} title="Ver a rota das visitas externas do dia">🗺️ Rota do Dia</button>
-          <button className={`vt-btn-ghost ag-gcal${gcalOn ? ' connected' : ''}`} onClick={connectGcal} title="Conectar e sincronizar com o Google Calendar"><span className="ag-gcal-dot" style={{ background: gcalOn ? 'var(--green)' : '#c0473a' }} />{gcalOn ? (gcalEmail || 'Google Calendar') : '📅 Conectar Google Agenda'}</button>
+          <button className={`vt-btn-ghost ag-gcal${gcalOn ? ' connected' : ''}`} onClick={connectGcal} title="Conectar e sincronizar com o Google Calendar"><span className="ag-gcal-dot" style={{ background: gcalOn ? 'var(--green)' : '#c0473a' }} />{gcalOn ? (gcalEmail || 'Google Calendar') : ((window.VtGCal && window.VtGCal.hasConsent && window.VtGCal.hasConsent()) ? '📅 Reconectar Google Agenda' : '📅 Conectar Google Agenda')}</button>
           {gcalOn && <button className="vt-btn-ghost ag-sync" onClick={fetchGcal} title="Sincronizar eventos agora">🔄 Sincronizar agora</button>}
           {gcalOn && <button className="vt-btn-ghost ag-disc" onClick={disconnectGcal} title="Desconectar do Google Calendar">Desconectar</button>}
           <button className="vt-btn-primary ag-new" onClick={() => setModal(blank(cursor, 9))}><VtIcon name="plus" size={16} /> Novo agendamento</button>
@@ -1667,8 +1674,8 @@ function AgendaGrid({ days, hours, onDay, openNew, openEv, selId, getHolidayLabe
                   {onDay(iso).filter((a) => Math.floor(a.start) === h).map((a) => {
                     if (a._gcal) {
                       return (
-                        <div key={a.id} className="ag-ev ag-ev-gcal" style={{ height: `${Math.max(1, a.dur) * 44 - 4}px` }} onClick={(e) => { e.stopPropagation(); }} title={a.patient}>
-                          <span className="ag-ev-grp ag-gcal-badge">GCal</span>
+                        <div key={a.id} className="ag-ev ag-ev-gcal" style={{ height: `${Math.max(1, a.dur) * 44 - 4}px`, background: a.gcalColorBg || undefined, borderLeftColor: a.gcalColor || undefined }} onClick={(e) => { e.stopPropagation(); }} title={a.calendarName ? `${a.patient} · ${a.calendarName}` : a.patient}>
+                          <span className="ag-ev-grp ag-gcal-badge" style={{ color: a.gcalColor || undefined }}>GCal</span>
                           <span className="ag-ev-p">{a.patient}</span>
                         </div>
                       );
@@ -1711,7 +1718,7 @@ function AgendaMonth({ cursor, onDay, openNew, openEv, onPickDay, isWorkday }) {
               <span className="ag-mnum" onClick={(e) => { e.stopPropagation(); onPickDay(d); }}>{d.getDate()}</span>
               <div className="ag-mevs">
                 {evs.slice(0, 3).map((a) => (
-                  <div key={a.id} className="ag-mev" style={{ background: AG_COLORS[a.color] || AG_COLORS.teal }} onClick={(e) => { e.stopPropagation(); openEv(a); }}>{fmtH(a.start)} {a.patient}</div>
+                  <div key={a.id} className="ag-mev" style={{ background: a._gcal ? (a.gcalColor || '#4285f4') : (AG_COLORS[a.color] || AG_COLORS.teal) }} onClick={(e) => { e.stopPropagation(); openEv(a); }}>{fmtH(a.start)} {a.patient}</div>
                 ))}
                 {evs.length > 3 && <span className="ag-mmore">+{evs.length - 3}</span>}
               </div>
@@ -4654,8 +4661,8 @@ function IntegracoesTab() {
           <button className="vt-btn-primary" style={{ flex: 'none' }} onClick={saveGid}>Salvar</button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
-          <span className="vt-muted" style={{ fontSize: 12 }}><span className="ag-gcal-dot" style={{ background: (window.VtGCal && window.VtGCal.isConnected()) ? 'var(--green)' : '#c0473a' }} />Status: {window.VtGCal && window.VtGCal.configured() ? <b style={{ color: 'var(--green)' }}>Configurado</b> : <b style={{ color: 'var(--amber)' }}>Não configurado</b>}{window.VtGCal && window.VtGCal.isConnected() ? <b> · Conectado{window.VtGCal.getEmail() ? ' (' + window.VtGCal.getEmail() + ')' : ''}</b> : ' · Desconectado'}</span>
-          {window.VtGCal && window.VtGCal.isConnected() && <button className="vt-btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={discGid}>Desconectar</button>}
+          <span className="vt-muted" style={{ fontSize: 12 }}><span className="ag-gcal-dot" style={{ background: (window.VtGCal && window.VtGCal.isConnected()) ? 'var(--green)' : '#c0473a' }} />Status: {window.VtGCal && window.VtGCal.configured() ? <b style={{ color: 'var(--green)' }}>Configurado</b> : <b style={{ color: 'var(--amber)' }}>Não configurado</b>}{window.VtGCal && window.VtGCal.isConnected() ? <b> · Conectado{window.VtGCal.getEmail() ? ' (' + window.VtGCal.getEmail() + ')' : ''}</b> : (window.VtGCal && window.VtGCal.hasConsent && window.VtGCal.hasConsent() ? ' · Conectado — renova sozinho ao abrir a Agenda' : ' · Desconectado')}</span>
+          {window.VtGCal && (window.VtGCal.isConnected() || (window.VtGCal.hasConsent && window.VtGCal.hasConsent())) && <button className="vt-btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={discGid}>Desconectar</button>}
         </div>
       </div>
       <div className="vt-grid" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
