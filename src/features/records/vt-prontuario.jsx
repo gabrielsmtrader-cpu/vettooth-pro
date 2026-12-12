@@ -137,7 +137,7 @@ function prBlank(patient, base) {
       if (ct && ct.price) walkValue = window.vtConsultPriceFor ? (window.vtConsultPriceFor(ct, patient ? patient.species : null) || ct.price) : ct.price;
     }
   }
-  return Object.assign({
+  const novoAt = Object.assign({
     id: 'A' + Date.now().toString(36),
     patientId: patient.id,
     patientName: patient.name,
@@ -152,15 +152,14 @@ function prBlank(patient, base) {
     alergias: '',
     comorbidades: [], medicacoesUso: '', vacinacao: '', vermifugacao: '',
     consultModel: modelId,
-    /* Rodada Consulta Travada (p33): base com consultModel EXPLÍCITO
-       (escolha já feita por quem criou o atendimento) nasce com o
-       modelo TRAVADO — a troca de modelo dentro do atendimento não
-       existe mais; outra consulta é um novo atendimento. Derivação
-       por label (mirrorAgenda/focus) NÃO trava aqui: quem converte
-       decide e grava a trava na base quando o tipo agendado resolve
-       para um modelo específico (ver vt-atendimentos.jsx). Sem base,
-       nasce destravado e a primeira escolha no PrConsulta trava. */
-    consultModelLocked: !!(base && base.consultModel),
+    /* Rodada Trava Correção (p34): atendimento NUNCA nasce travado.
+       A p33 travava aqui quando a base trazia consultModel explícito —
+       cedo demais: o Gabriel abre a consulta e quer ver PRIMEIRO o
+       seletor de tipo, livre; a trava engata só na seleção que ELE faz
+       dentro do módulo Consulta (useModel, vt-prontuario-exam.jsx).
+       O consultModel derivado da base continua valendo como sugestão
+       (tipo/valor nascem como antes) — só a trava saiu do nascimento. */
+    consultModelLocked: false,
     weight: patient.weight || '',
     isRetorno: false,
     anamnese: {}, exame: {}, exameObs: '', roteiro: {},
@@ -177,6 +176,11 @@ function prBlank(patient, base) {
     final: { vetSign: '', tutorSign: '', retorno: '', email: '', auditoria: false },
     value: walkValue != null ? walkValue : '',
   }, base || {});
+  /* Rodada Trava Correção (p34): defesa do nascimento — mesmo que uma
+     base antiga/desatualizada ainda traga consultModelLocked, ela NÃO
+     vence: a única trava válida é a da seleção no PrConsulta. */
+  novoAt.consultModelLocked = false;
+  return novoAt;
 }
 
 /* Garante que um atendimento legado (seed) tenha todos os campos */

@@ -443,12 +443,95 @@ function FinalizarAtendimentoModal({ at, onClose, onConfirm }) {
   );
 }
 
+/* ============================================================
+   Rodada Trava Correção (p34) — migração única da trava de modelo
+   A p33 travava o modelo de consulta no NASCIMENTO do atendimento
+   (prBlank com base explícita e conversões da Agenda com tipo
+   específico): tudo abria já travado em Odontologia, sem o Gabriel
+   ter escolhido nada. A regra dele: o seletor de tipo abre livre e a
+   trava engata SÓ na seleção dentro do módulo Consulta (useModel).
+   Esta migração desfaz as travas de nascimento gravadas pela p33:
+   atendimento com consultModelLocked e consulta NÃO iniciada volta a
+   destravado; com conteúdo de consulta, a trava fica (houve consulta
+   real sob aquele modelo). Roda UMA vez por workspace — o chamador
+   (inicializador de `atend`) confere e grava a flag
+   _migTravaConsultaP34 no JSON; com a flag, nunca roda de novo, então
+   uma seleção legítima feita já na p34 (trava nova, consulta ainda
+   vazia) jamais é desfeita. Como função pura é idempotente: aplicar
+   2× na mesma lista muda o mesmo que aplicar 1×.
+   ============================================================ */
+/* "Preenchido" p/ fins de conteúdo: texto com conteúdo após remover
+   tags HTML (campo rico vazio grava '<p></p>') e espaços; array com
+   itens; objeto com algum valor preenchido (recursivo); número ≠ 0;
+   booleano true. */
+function vtTravaTemValor(v) {
+  if (v === null || v === undefined) return false;
+  if (typeof v === 'string') return v.replace(/<[^>]*>/g, '').trim() !== '';
+  if (typeof v === 'number') return v !== 0 && !Number.isNaN(v);
+  if (typeof v === 'boolean') return v;
+  if (Array.isArray(v)) return v.some(vtTravaTemValor);
+  if (typeof v === 'object') return Object.keys(v).some((k) => vtTravaTemValor(v[k]));
+  return false;
+}
+/* Consulta INICIADA = algum campo de conteúdo da ficha de consulta
+   preenchido. Ficam FORA de propósito: motivo (a seleção grava
+   motivo=label e a Agenda pode sugerir), type/value/consultModel
+   (derivados no nascimento), weight (o prBlank copia o peso do
+   paciente), alergias (dado do paciente, editável fora da consulta)
+   e os campos de agenda/retorno. A queixa SÓ é editável dentro do
+   módulo Consulta — preenchida, é consulta digitada por ele. */
+function vtConsultaIniciada(at) {
+  if (!at || typeof at !== 'object') return false;
+  const campos = ['queixa', 'anamnese', 'exame', 'exameObs', 'roteiro', 'sistemas',
+    'tratamento', 'proximosPassos', 'obsInterna', 'medicacoesUso', 'duracao',
+    'anamneseGeral', 'apetite', 'hidrica', 'miccao', 'evacuacao', 'emese',
+    'vacinaStatus', 'comorbidades', 'checklistTriagem', 'examesComp', 'exames',
+    'tempC', 'fc', 'fr', 'tpc', 'mucosas', 'hidratacao', 'linfonodos', 'ausculta',
+    'palpacao', 'ecc', 'diagPresuntivo', 'diagDiferenciais', 'conduta',
+    'prognostico', 'retorno'];
+  for (let i = 0; i < campos.length; i++) { if (vtTravaTemValor(at[campos[i]])) return true; }
+  const dg = at.diag || {};
+  if (['principal', 'secundarios', 'diferencial', 'suspeitas', 'obs'].some((k) => vtTravaTemValor(dg[k]))) return true;
+  const F = at.fichaOdonto || {};
+  /* fichaOdonto: qualquer chave com valor é conteúdo da consulta
+     odontológica (anamnese da ficha, exame, chartImg da p33, parecer,
+     conduta) — menos examesOutrosSync, que é só o carimbo de
+     sincronização do campo de texto ao lado. */
+  if (Object.keys(F).some((k) => k !== 'examesOutrosSync' && vtTravaTemValor(F[k]))) return true;
+  return false;
+}
+function vtMigraTravaConsulta(lista) {
+  return (lista || []).map((at) => (
+    at && at.consultModelLocked && !vtConsultaIniciada(at)
+      ? { ...at, consultModelLocked: false }
+      : at
+  ));
+}
+window.vtConsultaIniciada = vtConsultaIniciada;
+window.vtMigraTravaConsulta = vtMigraTravaConsulta;
+
 /* Módulo global Atendimentos — lista + prontuário eletrônico completo */
 function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const store = window.VtStore;
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const [patients, setPatients] = vtUseState(() => { const d = store && store.getData(); return (d && d.patients) || []; });
-  const [atend, setAtend] = vtUseState(() => { const d = store && store.getData(); return (d && d.atendimentos) || []; });
+  const [atend, setAtend] = vtUseState(() => {
+    const d = store && store.getData();
+    const lista = (d && d.atendimentos) || [];
+    /* Rodada Trava Correção (p34): migração ÚNICA das travas de
+       nascimento da p33 (vtMigraTravaConsulta, acima) — no padrão da
+       migração de itens só de custo da p22, que roda no inicializador
+       da tela dona dos dados. A flag _migTravaConsultaP34 no JSON do
+       workspace marca que já rodou: sem ela, migra e persiste na hora
+       (lista corrigida + flag, no mesmo setData); com ela, nunca mais
+       roda — seleção legítima da p34 em diante está a salvo. */
+    if (d && store && !d._migTravaConsultaP34) {
+      const migrados = vtMigraTravaConsulta(lista);
+      store.setData({ atendimentos: migrados, _migTravaConsultaP34: true });
+      return migrados;
+    }
+    return lista;
+  });
   const [agenda, setAgenda] = vtUseState(() => { const d = store && store.getData(); return (d && d.agendaAppts) || []; });
   const [weights, setWeights] = vtUseState(() => { const d = store && store.getData(); return (d && d.weights) || {}; });
   const [vaccines, setVaccines] = vtUseState(() => { const d = store && store.getData(); return (d && d.vaccines) || {}; });
@@ -495,13 +578,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       parceiraId: card.parceiraId || '', endereco: card.endereco || '',
       ...(card.dur ? { duracaoMin: Math.round((Number(card.dur) || 0) * 60) || 0 } : {}),
     };
-    /* Rodada Consulta Travada (p33): agendamento CONVERTIDO cujo tipo
-       resolve para um modelo ESPECÍFICO (≠ 'geral') nasce com o modelo
-       travado — o tipo foi escolhido no agendamento; outra consulta é
-       um novo atendimento. Tipo genérico (resolve 'geral') não trava:
-       a especialidade é escolhida — e travada — no PrConsulta. */
-    const _mdlConv = window.vtModelForType ? window.vtModelForType(card.type) : null;
-    if (_mdlConv && _mdlConv !== 'geral') base.consultModelLocked = true;
+    /* Rodada Trava Correção (p34): a conversão NÃO trava mais o
+       modelo — a p33 travava aqui quando o tipo agendado resolvia
+       para modelo específico, e o atendimento já abria travado sem o
+       Gabriel escolher nada. O consultModel segue derivado do tipo
+       (prBlank, abaixo) como SUGESTÃO; o módulo Consulta abre no
+       seletor e a trava engata só na seleção dele (useModel). */
     // AB2 (B2): prBlank(p, base) — com a base, o consultModel é calculado
     // do tipo REAL do card (vtModelForType(base.type)). Antes era
     // prBlank(p) sem base: o modelo nascia 'geral' (tipo default) e o
@@ -590,12 +672,11 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         if (appt.endereco) base.endereco = appt.endereco;
         if (appt.dur) { const dm = Math.round((Number(appt.dur) || 0) * 60); if (dm > 0) base.duracaoMin = dm; }
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
-        /* Rodada Consulta Travada (p33): mesma regra do mirrorAgenda —
-           tipo do evento que resolve para modelo específico (≠ 'geral')
-           nasce travado; tipo genérico deixa a escolha para o
-           PrConsulta (que trava ao selecionar). */
-        const _mdlFoco = (base.type && window.vtModelForType) ? window.vtModelForType(base.type) : null;
-        if (_mdlFoco && _mdlFoco !== 'geral') base.consultModelLocked = true;
+        /* Rodada Trava Correção (p34): o foco da Agenda também NÃO
+           trava mais o modelo (a p33 travava quando o tipo do evento
+           resolvia para modelo específico). O tipo entra na base como
+           sugestão (o prBlank deriva o consultModel dele); a trava é
+           só da seleção no módulo Consulta. */
         const newAt = window.prBlank ? window.prBlank(p, base) : {};
         const ensured = window.prEnsure ? window.prEnsure(newAt, p) : newAt;
         // Rodada Fluxo de Consulta (2026-12-11): "Iniciar Atendimento"
