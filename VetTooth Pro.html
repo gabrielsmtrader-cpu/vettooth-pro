@@ -1222,25 +1222,29 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 /* ============================================================
    PRONTUÁRIO ELETRÔNICO (Módulo de Atendimento)
    ============================================================ */
-.pr { display: flex; flex-direction: column; min-height: 100%; margin: -26px -30px -60px; }
+/* Rodada Layout: a tela ocupa exatamente a viewport de .vt-content
+   (altura = conteúdo + padding 26/60 que as margens negativas cancelam),
+   sem rolagem própria — quem rola é só a .pr-body. */
+.pr { display: flex; flex-direction: column; min-height: 100%; height: calc(100% + 86px); overflow: hidden; margin: -26px -30px -60px; }
 
-/* ---- Cabeçalho fixo ---- */
-.pr-top { position: sticky; top: -26px; z-index: 30; background: var(--card); border-bottom: 1px solid var(--line); box-shadow: 0 2px 8px -6px rgba(20,40,60,.25); }
-.pr-head { background: var(--card); padding: 14px 30px 0; }
-.pr-head-top { display: flex; align-items: flex-start; gap: 16px; }
-.pr-back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 700; font-size: 13px; margin-bottom: 12px; }
+/* ---- Cabeçalho fixo (estrutural: fora do fluxo de rolagem, sem sticky) ---- */
+.pr-top { flex: none; position: relative; z-index: 30; background: var(--card); border-bottom: 1px solid var(--line); box-shadow: 0 2px 8px -6px rgba(20,40,60,.25); }
+.pr-head { background: var(--card); padding: 6px 22px 0; }
+.pr-head-top { display: flex; align-items: flex-start; gap: 12px; }
+.pr-head .vt-pet-avatar.lg { width: 46px; height: 46px; border-radius: 12px; font-size: 20px; }
+.pr-back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 700; font-size: 12.5px; margin-bottom: 2px; }
 .pr-back .vt-ic { transform: rotate(90deg); }
 .pr-back:hover { color: var(--teal-d); }
 .pr-id { flex: 1; min-width: 0; }
-.pr-name { font-size: 22px; font-weight: 800; display: flex; align-items: center; gap: 11px; letter-spacing: -.01em; }
-.pr-prot { font-size: 12px; font-weight: 700; color: var(--faint); }
-.pr-metarow { display: flex; flex-wrap: wrap; gap: 7px 18px; margin-top: 8px; }
+.pr-name { font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
+.pr-prot { font-size: 11px; font-weight: 700; color: var(--faint); }
+.pr-metarow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; }
 .pr-meta { display: flex; flex-direction: column; line-height: 1.15; }
-.pr-meta b { font-size: 13.5px; font-weight: 700; color: var(--ink); }
-.pr-meta i { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); font-style: normal; }
+.pr-meta b { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.pr-meta i { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); font-style: normal; }
 
-.pr-head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
-.pr-autosave { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.pr-head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.pr-autosave { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .pr-autosave .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .pr-autosave.saving .dot { background: var(--amber); animation: prpulse 1s infinite; }
 @keyframes prpulse { 50% { opacity: .35; } }
@@ -1250,7 +1254,7 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 .pr-status-pill.arquivado { color: var(--muted); background: #eef1f5; }
 
 /* ---- Alertas ---- */
-.pr-alerts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.pr-alerts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
 .pr-alert { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 9px; }
 .pr-alert.red { color: #b23a28; background: var(--red-t); }
 .pr-alert.amber { color: #9a6311; background: var(--amber-t); }
@@ -1259,22 +1263,22 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 .pr-alert::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 /* ---- Botões rápidos ---- */
-.pr-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
-.pr-qbtn { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 12.5px; padding: 7px 12px; border-radius: 9px; white-space: nowrap; line-height: 1; }
+.pr-quick { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 6px; align-items: center; }
+.pr-qbtn { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 12px; padding: 5px 10px; border-radius: 9px; white-space: nowrap; line-height: 1; }
 .pr-qbtn:hover { border-color: var(--teal); color: var(--teal-d); background: var(--teal-t); }
 .pr-qbtn.wa:hover { border-color: #25d366; color: #128c40; background: #e7f9ee; }
 .pr-qbtn.primary { background: var(--teal); color: #fff; border-color: var(--teal); }
 .pr-qbtn.primary:hover { filter: brightness(1.06); color: #fff; }
 
 /* ---- chips de identificação + pill de peso (cabeçalho premium) ---- */
-.pr-wpill { font-size: 12.5px; font-weight: 800; color: var(--ink); background: var(--bg); border: 1px solid var(--line); padding: 3px 11px; border-radius: 999px; letter-spacing: -.01em; }
-.pr-idchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.pr-idchip { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg); border: 1px solid var(--line); padding: 3px 11px; border-radius: 999px; }
+.pr-wpill { font-size: 12px; font-weight: 800; color: var(--ink); background: var(--bg); border: 1px solid var(--line); padding: 2px 9px; border-radius: 999px; letter-spacing: -.01em; }
+.pr-idchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.pr-idchip { font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--bg); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; }
 
 /* ---- barra de 7 ações clínicas coloridas ---- */
 /* ---- Barra de fluxo do atendimento (mini-cards coloridos) ---- */
 .pr-secnav { display: flex; gap: 4px; padding: 10px 30px 0; }
-.pr-secbtn { font-size: 12px; font-weight: 600; color: var(--muted); background: none; border: none; padding: 5px 11px; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s; }
+.pr-secbtn { font-size: 12px; font-weight: 600; color: var(--muted); background: none; border: none; padding: 5px 9px; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s; }
 .pr-secbtn:hover { background: var(--bg); color: var(--ink); }
 .pr-secbtn.on { background: var(--bg); color: var(--teal-d); font-weight: 700; }
 .pr-flowbar { display: flex; gap: 10px; overflow-x: auto; padding: 14px 30px 18px; scrollbar-width: none; }
@@ -1292,6 +1296,23 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 .pr-fcard-final.active { border-style: solid; }
 .pr-fcard-ext-badge { position: absolute; top: 7px; left: 8px; font-size: 11px; color: var(--fc); font-weight: 800; line-height: 1; }
 .pr-fcard-ext { border-style: dashed; }
+
+/* ---- Módulos do atendimento em pílulas (cabeçalho fixo compacto) ---- */
+.pr-secdiv { width: 1px; align-self: stretch; background: var(--line); margin: 2px 3px; flex: none; }
+.pr-modbar { display: flex; gap: 6px; overflow-x: auto; padding: 6px 22px 8px; scrollbar-width: none; }
+.pr-modbar::-webkit-scrollbar { display: none; }
+.pr-mpill { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 5px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--fc, #64748b) 20%, var(--line)); background: #fff; color: var(--ink); font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; flex-shrink: 0; cursor: pointer; transition: box-shadow .15s, border-color .15s, background .15s; }
+.pr-mpill:hover { border-color: var(--fc, #64748b); background: var(--fb, #f8fafc); }
+.pr-mpill.active { background: var(--fb, #f8fafc); border-color: var(--fc, #64748b); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc, #64748b) 18%, transparent); }
+.pr-mpill-ic { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; background: var(--fb, #f1f5f9); color: var(--fc, #475569); flex: none; }
+.pr-mpill-lbl { font-size: 12px; font-weight: 700; color: var(--ink); }
+.pr-mpill-badge { background: var(--fc, #64748b); color: #fff; font-size: 10px; font-weight: 800; border-radius: 999px; padding: 2px 6px; line-height: 1; }
+.pr-mpill-ok { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+.pr-mpill-ext-badge { font-size: 11px; color: var(--fc); font-weight: 800; line-height: 1; }
+.pr-mpill-ext { border-style: dashed; }
+.pr-mpill-final { --fc: #16a34a; --fb: #dcfce7; border-style: dashed; }
+.pr-mpill-final:hover, .pr-mpill-final.active { border-style: solid; }
+@media (max-width: 920px) { .pr-mpill { padding: 4px 9px 4px 5px; font-size: 11.5px; } .pr-mpill-ic { width: 22px; height: 22px; } }
 /* ---- Sub-cards de Procedimentos e Medicações ---- */
 .pr-proc-subcards { display: flex; gap: 20px; padding: 12px 0 24px; flex-wrap: wrap; }
 .pr-proc-subcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 28px 26px; min-width: 180px; flex: 1; border-radius: 20px; border: 2px solid color-mix(in srgb, var(--fc) 20%, var(--line)); background: #fff; cursor: pointer; transition: transform .12s, box-shadow .18s, border-color .15s, background .15s; }
@@ -1340,7 +1361,7 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 .pr-tab .pr-dot-ok { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 
 /* ---- Corpo ---- */
-.pr-body { padding: 22px 30px 70px; flex: 1; }
+.pr-body { padding: 22px 30px 70px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .pr-2col { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; align-items: start; }
 .pr-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .pr-4col { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
@@ -1785,7 +1806,7 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 <script type="text/babel" src="src/features/ai/vt-ia.jsx?v=12"></script>
 <script type="text/babel" src="src/shared/vt-scores.jsx"></script>
 <script type="text/babel" src="src/features/patients/vt-ficha.jsx"></script>
-<script type="text/babel" src="src/features/records/vt-prontuario.jsx?v=p12-20261211"></script>
+<script type="text/babel" src="src/features/records/vt-prontuario.jsx?v=p13-20261211"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-exam.jsx?v=p11-20261211"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-vacina.jsx?v=p0-20261209"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-plan.jsx?v=p5-20261210"></script>
