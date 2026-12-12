@@ -43,6 +43,7 @@ function stqExpDaysLeft(exp) {
 /* Situação automática (estilo Simples Vet) */
 function stqSituacao(item, moves) {
   if (stqIsDespesa(item)) return 'Despesa';
+  if (stqSoCusto(item)) return 'Só custo';
   const qty = Number(item.qty) || 0;
   const min = Number(item.min) || 0;
   const max = Number(item.max) || 0;
@@ -65,6 +66,7 @@ const STQ_SIT_STYLE = {
   Parado:   { color: 'var(--muted)', bg: '#eef1f5' },
   Novo:     { color: '#8b5cf6',      bg: '#ede9fe' },
   Despesa:  { color: 'var(--muted)', bg: '#eef1f5' },
+  'Só custo': { color: 'var(--teal-d)', bg: 'var(--teal-t)' },
 };
 
 /* Tipo de item (P1-7): 'Produto' | 'Serviço' | 'Despesa'. Itens legados
@@ -78,6 +80,35 @@ function stqTipo(item) {
   return 'Produto';
 }
 const stqIsDespesa = (item) => stqTipo(item) === 'Despesa';
+
+/* ---------- Itens só de custo (Rodada Estoque — Itens só de Custo) ----------
+   Item com `soCusto: true` NÃO é estoque físico: é custo por uso
+   (papelaria, estacionamento, broca amortizada...). Ele continua
+   compondo o custo dos kits e das baixas pelo custo por uso, mas:
+   - fica FORA do valor total e das contagens/alertas do estoque;
+   - o saldo NÃO é controlado: a baixa registra custo e movimento
+     sem debitar quantidade, e a lista mostra o custo por uso em
+     vez de um saldo (que era fictício: 9999 un nominais inflavam o
+     valor total para ~R$ 667 mil, sendo o real ~R$ 2.276,77).
+   Migração: os 9 itens criados na reconstrução do catálogo
+   (2026-12-11) são marcados por NOME EXATO, só onde a propriedade
+   ainda é undefined — idempotente e reversível (se o usuário
+   desmarcar a chave no formulário, soCusto:false fica gravado e a
+   migração não remarca). Persistida no próximo save de inventário,
+   como a migração de tipo P1-7. */
+const STQ_SOCUSTO_NOMES = [
+  'Papelaria — procedimento', 'Papelaria — consulta', 'Limpeza de equipamentos',
+  'Higiene do paciente', 'Álcool', 'Periovet', 'Broca — uso amortizado',
+  'Estacionamento — consulta', 'Consultório — retorno',
+];
+const stqSoCusto = (item) => !!(item && item.soCusto);
+function stqMigraSoCusto(lista) {
+  return (lista || []).map((i) => (
+    i && i.soCusto === undefined && STQ_SOCUSTO_NOMES.indexOf(i.name) >= 0
+      ? { ...i, soCusto: true }
+      : i
+  ));
+}
 
 /* ---------- Fornecedor helpers ---------- */
 window.vtFornecedores = function() {
@@ -102,7 +133,7 @@ window.vtSaveCompras = function(list) {
    ============================================================ */
 function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
   const blank = {
-    tipo: 'Produto',
+    tipo: 'Produto', soCusto: false,
     categoria: 'Medicamento', name: '', barcode: '', grupo: '', marca: '',
     lot: '', exp: '', supplier: '', supplierName: '',
     qty: 0, min: 0, max: 0, unit: 'fr', conteudo: '', unidConteudo: 'mL', embalagem: '',
@@ -235,13 +266,22 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
         </div>
 
         <div className="vt-form-sec" style={{ marginTop: 10 }}>Estoque</div>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 600, margin: '2px 0 10px', cursor: 'pointer' }}>
+          <input type="checkbox" checked={!!f.soCusto} onChange={e => s('soCusto')(e.target.checked)} />
+          Item só de custo — não controlar saldo
+        </label>
+        {f.soCusto && (
+          <p style={{ fontSize: 12.5, color: 'var(--teal-d)', margin: '0 0 10px' }}>
+            Item só de custo: não é estoque físico. Fica fora do valor total, das contagens e dos alertas do estoque; o custo por uso continua entrando no custo dos kits e das baixas normalmente, sem depender de saldo.
+          </p>
+        )}
         <div className="vt-form-row">
           <VtField label="Lote" value={f.lot} onChange={s('lot')} width="28%" />
-          <VtField label={cont > 1 ? `Qtd. (em ${f.embalagem || 'embalagens'})` : 'Qtd. em estoque'} value={qtyTxt} onChange={v => setQtyTxt(stqMaskQty(v))} width="22%" />
-          <VtField label={`Estoque mínimo (${f.unit})`} value={String(f.min)} onChange={v => s('min')(stqMaskQty(v))} width="22%" />
-          <VtField label={`Estoque máximo (${f.unit})`} value={String(f.max || '')} onChange={v => s('max')(stqMaskQty(v))} placeholder="0 = sem limite" width="24%" />
+          {!f.soCusto && <VtField label={cont > 1 ? `Qtd. (em ${f.embalagem || 'embalagens'})` : 'Qtd. em estoque'} value={qtyTxt} onChange={v => setQtyTxt(stqMaskQty(v))} width="22%" />}
+          {!f.soCusto && <VtField label={`Estoque mínimo (${f.unit})`} value={String(f.min)} onChange={v => s('min')(stqMaskQty(v))} width="22%" />}
+          {!f.soCusto && <VtField label={`Estoque máximo (${f.unit})`} value={String(f.max || '')} onChange={v => s('max')(stqMaskQty(v))} placeholder="0 = sem limite" width="24%" />}
         </div>
-        {cont > 1 && (
+        {cont > 1 && !f.soCusto && (
           <p style={{ fontSize: 12.5, color: 'var(--teal-d)', marginTop: 2 }}>
             Saldo que será gravado: <b>{stqFmtQty(stqParseQty(qtyTxt) * cont)} {f.unit}</b> ({qtyTxt || '0'} {f.embalagem || 'emb.'} × {stqFmtQty(cont)} {f.unit})
           </p>
@@ -305,7 +345,7 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
               <span className="vtf-inputwrap">
                 <select className="vtf-input" value={it.itemId} onChange={e => setItem(idx, 'itemId', e.target.value)}>
                   <option value="">Selecione...</option>
-                  {inv.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+                  {inv.filter(i => !stqSoCusto(i)).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                 </select>
               </span>
             </label>
@@ -340,7 +380,7 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
 function InventarioModal({ inv, onClose, onSave }) {
   const team = (window.vtTeam && window.vtTeam()) || [];
   const [resp, setResp] = vtUseState(window.vtCurrentVet ? window.vtCurrentVet() : ((team[0] || {}).name || ''));
-  const [contagens, setContagens] = vtUseState(() => inv.map(i => ({ id: i.id, name: i.name, sist: Number(i.qty) || 0, fisico: '' })));
+  const [contagens, setContagens] = vtUseState(() => inv.filter(i => !stqSoCusto(i)).map(i => ({ id: i.id, name: i.name, sist: Number(i.qty) || 0, fisico: '' })));
 
   const setFisico = (id, v) => setContagens(c => c.map(x => x.id === id ? { ...x, fisico: v } : x));
   const divergentes = contagens.filter(c => c.fisico !== '' && stqParseQty(c.fisico) !== c.sist);
@@ -423,7 +463,7 @@ function OutraSaidaModal({ inv, onClose, onSave }) {
             <span className="vtf-inputwrap">
               <select className="vtf-input" value={f.itemId} onChange={e => s('itemId')(e.target.value)}>
                 <option value="">Selecione...</option>
-                {inv.map(i => <option key={i.id} value={i.id}>{i.name} ({Number(i.qty)||0})</option>)}
+                {inv.filter(i => !stqSoCusto(i)).map(i => <option key={i.id} value={i.id}>{i.name} ({Number(i.qty)||0})</option>)}
               </select>
             </span>
           </label>
@@ -539,7 +579,9 @@ function EstoqueModule3() {
     // Migração P1-7: itens legados ganham tipo ('Produto' por padrão;
     // 'Aluguel consultório' e afins viram 'Despesa', sem apagar a linha).
     // O tipo é persistido no próximo save de inventário.
-    return ((d && d.inventory) || []).map((i) => ({ ...i, tipo: stqTipo(i) }));
+    // Migração Itens só de Custo: os 9 itens de custo por uso ganham
+    // soCusto:true por nome exato (stqMigraSoCusto), persistido junto.
+    return stqMigraSoCusto(((d && d.inventory) || []).map((i) => ({ ...i, tipo: stqTipo(i) })));
   });
   const [moves, setMoves] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
@@ -579,9 +621,10 @@ function EstoqueModule3() {
 
   /* análise geral */
   // Itens Despesa fora das contagens e do valor total de estoque (P1-7).
-  const counts = { Todos: inv.filter((i) => !stqIsDespesa(i)).length, Repor: 0, Excesso: 0, Parado: 0, Adequado: 0, Novo: 0 };
+  // Itens só de custo (soCusto) também ficam fora: não são estoque físico.
+  const counts = { Todos: inv.filter((i) => !stqIsDespesa(i) && !stqSoCusto(i)).length, Repor: 0, Excesso: 0, Parado: 0, Adequado: 0, Novo: 0 };
   inv.forEach(i => { const s = sit(i); if (counts[s] !== undefined) counts[s]++; });
-  const totalValue = inv.filter((i) => !stqIsDespesa(i)).reduce((s, i) => {
+  const totalValue = inv.filter((i) => !stqIsDespesa(i) && !stqSoCusto(i)).reduce((s, i) => {
     return s + stqUnitCost(i) * (Number(i.qty) || 0);
   }, 0);
 
@@ -593,8 +636,8 @@ function EstoqueModule3() {
   });
 
   /* expiração */
-  const expAlert = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && d !== null && d <= 60 && d >= 0; });
-  const expVenc  = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && d !== null && d < 0; });
+  const expAlert = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && !stqSoCusto(i) && d !== null && d <= 60 && d >= 0; });
+  const expVenc  = inv.filter(i => { const d = stqExpDaysLeft(i.exp); return !stqIsDespesa(i) && !stqSoCusto(i) && d !== null && d < 0; });
 
   /* salvar produto */
   const saveProduto = (f) => {
@@ -832,18 +875,20 @@ function EstoqueModule3() {
                     <span>
                       <b style={{ fontSize: 13.5, display: 'block' }}>{i.name}</b>
                       <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                        {i.barcode ? `🔢 ${i.barcode} · ` : ''}{i.categoria || 'Insumo'}{i.area ? ` · ${i.area}` : ''}{stqIsDespesa(i) ? ' · Despesa — lançar em Contas a Pagar' : ''}
+                        {i.barcode ? `🔢 ${i.barcode} · ` : ''}{i.categoria || 'Insumo'}{i.area ? ` · ${i.area}` : ''}{stqIsDespesa(i) ? ' · Despesa — lançar em Contas a Pagar' : ''}{stqSoCusto(i) ? ' · Só custo — sem controle de saldo' : ''}
                       </span>
                     </span>
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>{[i.grupo, i.marca].filter(Boolean).join(' / ') || '—'}</span>
                     <span><span style={{ fontSize: 12, fontWeight: 700, color: ss.color, background: ss.bg, padding: '3px 8px', borderRadius: 20, whiteSpace: 'nowrap' }}>{s}</span></span>
-                    <span style={{ fontWeight: 700, color: Number(i.qty) <= Number(i.min || 0) ? 'var(--red)' : 'var(--ink)' }}>{stqFmtQty(i.qty)} {i.unit}{stqConteudo(i) > 1 && <span style={{ display: 'block', fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>= {stqFmtQty((Number(i.qty) || 0) / stqConteudo(i))} {i.embalagem || 'emb.'}</span>}</span>
+                    {stqSoCusto(i)
+                      ? <span style={{ fontWeight: 700 }}>{stqMoney(stqUnitCost(i))}<span style={{ display: 'block', fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>custo por {i.unit}</span></span>
+                      : <span style={{ fontWeight: 700, color: Number(i.qty) <= Number(i.min || 0) ? 'var(--red)' : 'var(--ink)' }}>{stqFmtQty(i.qty)} {i.unit}{stqConteudo(i) > 1 && <span style={{ display: 'block', fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>= {stqFmtQty((Number(i.qty) || 0) / stqConteudo(i))} {i.embalagem || 'emb.'}</span>}</span>}
                     <span style={{ fontSize: 13 }}>{custo > 0 ? stqMoney(custo) : '—'}</span>
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--green)' }}>{i.preco_venda || '—'}</span>
                     <span style={{ fontSize: 12, color: expColor }}>{i.exp || '—'}{dias !== null && dias < 60 ? ` (${dias < 0 ? 'Vencido' : dias + 'd'})` : ''}</span>
                     <span style={{ display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                      <button style={{ fontSize: 11.5, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', background: 'var(--green-t)', cursor: 'pointer', fontWeight: 700 }} onClick={() => setMoveModal({ item: i, tipo: 'Entrada' })}>+</button>
-                      <button style={{ fontSize: 11.5, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--red)', color: 'var(--red)', background: 'var(--red-t)', cursor: 'pointer', fontWeight: 700 }} onClick={() => setMoveModal({ item: i, tipo: 'Saída' })}>−</button>
+                      {!stqSoCusto(i) && <button style={{ fontSize: 11.5, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', background: 'var(--green-t)', cursor: 'pointer', fontWeight: 700 }} onClick={() => setMoveModal({ item: i, tipo: 'Entrada' })}>+</button>}
+                      {!stqSoCusto(i) && <button style={{ fontSize: 11.5, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--red)', color: 'var(--red)', background: 'var(--red-t)', cursor: 'pointer', fontWeight: 700 }} onClick={() => setMoveModal({ item: i, tipo: 'Saída' })}>−</button>}
                       <button style={{ fontSize: 11.5, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--line)', color: 'var(--muted)', background: 'var(--card)', cursor: 'pointer' }} onClick={() => setModal(i)}>✏️</button>
                     </span>
                   </div>

@@ -863,7 +863,7 @@ function PrOrcamento({ at, patch, patient }) {
                   <input value={estQ} onChange={(e) => setEstQ(e.target.value)} placeholder="Buscar no estoque…" style={{ width: '100%', padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
                   {estResultados.length > 0 && (
                     <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
-                      {estResultados.map((x) => <button key={x.id} onClick={() => addEstoque(x)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} <span style={{ opacity: .65 }}>({x.qty} {x.unit}{x.categoria ? ' · ' + x.categoria : ''})</span></button>)}
+                      {estResultados.map((x) => <button key={x.id} onClick={() => addEstoque(x)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} <span style={{ opacity: .65 }}>({x.soCusto ? 'custo por uso' : `${x.qty} ${x.unit}`}{x.categoria ? ' · ' + x.categoria : ''})</span></button>)}
                     </div>
                   )}
                 </div>

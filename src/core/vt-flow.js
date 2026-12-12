@@ -493,7 +493,13 @@
       var cUnit = unitCostOf(item);
       var cItem = round2(cUnit * qty);
       custo = round2(custo + cItem);
-      inv[idx] = Object.assign({}, item, { qty: Math.max(0, (Number(item.qty) || 0) - qty) });
+      /* Item só de custo (item.soCusto — Rodada Estoque): o custo e o
+         movimento entram exatamente como nos demais itens, mas o
+         saldo NÃO é controlado — a baixa não debita a quantidade
+         (não há estoque físico; o saldo cadastrado era nominal). */
+      if (!item.soCusto) {
+        inv[idx] = Object.assign({}, item, { qty: Math.max(0, (Number(item.qty) || 0) - qty) });
+      }
       var mv = {
         id: uid('MV'), atId: opts.atId || null, itemId: item.id, itemName: item.name,
         unit: item.unit, tipo: 'Saída', qty: qty, delta: -qty, custo: cItem,

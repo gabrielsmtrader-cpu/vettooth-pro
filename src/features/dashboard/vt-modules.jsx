@@ -76,7 +76,10 @@ window.vtBaixarInsumos = function (insumos, motivo, vet) {
     if (idx < 0) return;
     const item = inventory[idx];
     const amt = vtQty(ins.qty);
-    const newQty = Math.max(0, (Number(item.qty) || 0) - amt);
+    /* Item só de custo (item.soCusto — Rodada Estoque): custo e
+       movimentação normais, mas o saldo não é controlado — a baixa
+       não debita a quantidade. */
+    const newQty = item.soCusto ? (Number(item.qty) || 0) : Math.max(0, (Number(item.qty) || 0) - amt);
     const costUnit = window.vtUnitCost ? window.vtUnitCost(item) : 0;
     custo += costUnit * amt;
     inventory[idx] = { ...item, qty: newQty };
@@ -2154,7 +2157,7 @@ function RelatoriosModule() {
   const receitaPaga = txFiltradas.filter((t) => isRec(t) && isPago(t)).reduce((s,t)=>s+val(t),0);
   const receitaPendente = txFiltradas.filter((t) => isRec(t) && !isPago(t)).reduce((s,t)=>s+val(t),0);
   const lucro   = receitaPaga - custo;
-  const lowStock = inv.filter(i => Number(i.qty != null ? i.qty : i.stock) <= Number(i.min||0));
+  const lowStock = inv.filter(i => !i.soCusto && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min||0));
   const porEspecie = {};
   patients.forEach(p => { if(p.species) porEspecie[p.species] = (porEspecie[p.species]||0)+1; });
 
@@ -2372,7 +2375,7 @@ function RelatoriosModule() {
         !buscaL || (i.name||'').toLowerCase().includes(buscaL) || (i.cat||i.category||'').toLowerCase().includes(buscaL)
       );
       const html = `<table><thead><tr><th>Item</th><th>Categoria</th><th>Quantidade</th><th>Mínimo</th><th>Unidade</th><th>Preço</th><th>Fornecedor</th><th>Status</th></tr></thead><tbody>
-        ${rows.map(i=>{const q=Number(i.qty!=null?i.qty:i.stock);const st=q===0?'ZERADO':q<=Number(i.min||0)?'BAIXO':'OK';return`<tr><td>${i.name||''}</td><td>${i.cat||''}</td><td>${q}</td><td>${i.min||0}</td><td>${i.unit||''}</td><td>${window.vtMoney(Number(i.price||0))}</td><td>${i.supplier||''}</td><td class="${st==='OK'?'verde':st==='BAIXO'?'amarelo':'vermelho'} badge">${st}</td></tr>`}).join('')}
+        ${rows.map(i=>{const sc=!!i.soCusto;const q=Number(i.qty!=null?i.qty:i.stock);const st=sc?'SÓ CUSTO':q===0?'ZERADO':q<=Number(i.min||0)?'BAIXO':'OK';return`<tr><td>${i.name||''}</td><td>${i.cat||''}</td><td>${sc?'—':q}</td><td>${sc?'—':(i.min||0)}</td><td>${i.unit||''}</td><td>${window.vtMoney(Number(i.price||0))}</td><td>${i.supplier||''}</td><td class="${st==='OK'?'verde':st==='SÓ CUSTO'?'amarelo':st==='BAIXO'?'amarelo':'vermelho'} badge">${st}</td></tr>`}).join('')}
       </tbody></table>`;
       return (
         <div>
@@ -2391,14 +2394,14 @@ function RelatoriosModule() {
                 {rows.map((item,i)=>{
                   const q = Number(item.qty!=null?item.qty:item.stock);
                   const min = Number(item.min||0);
-                  const st = q===0?'ZERADO':q<=min?'BAIXO':'OK';
-                  const stColor = st==='OK'?'#27a871':st==='BAIXO'?'#e09c3c':'#e0533c';
+                  const st = item.soCusto?'SÓ CUSTO':q===0?'ZERADO':q<=min?'BAIXO':'OK';
+                  const stColor = st==='OK'?'#27a871':st==='BAIXO'?'#e09c3c':st==='SÓ CUSTO'?'#5b7a99':'#e0533c';
                   return (
                     <tr key={item.id||i}>
                       <td><b>{item.name||'—'}</b></td>
                       <td style={{fontSize:12}}>{item.cat||item.category||'—'}</td>
-                      <td style={{textAlign:'center',fontWeight:700,color:stColor}}>{q}</td>
-                      <td style={{textAlign:'center',color:'var(--muted)',fontSize:12}}>{min}</td>
+                      <td style={{textAlign:'center',fontWeight:700,color:stColor}}>{item.soCusto?'—':q}</td>
+                      <td style={{textAlign:'center',color:'var(--muted)',fontSize:12}}>{item.soCusto?'—':min}</td>
                       <td style={{fontSize:12}}>{item.unit||'—'}</td>
                       <td style={{fontSize:12}}>{window.vtMoney(Number(item.price||0))}</td>
                       <td style={{fontSize:12}}>{item.supplier||'—'}</td>
@@ -2952,7 +2955,7 @@ function ProtocolosTab() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
             <input value={insumoSearch} onChange={(e) => setInsumoSearch(e.target.value)} placeholder="Buscar item do estoque…" style={{ flex: 1, minWidth: 200, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
             {insumoSearch && filteredInv.slice(0, 6).map((i) => (
-              <button key={i.id} className="pr-quickpick-btn" style={prChipStyle(false)} onClick={() => addInsumo(i)}>+ {i.name} ({i.qty} {i.unit})</button>
+              <button key={i.id} className="pr-quickpick-btn" style={prChipStyle(false)} onClick={() => addInsumo(i)}>+ {i.name} ({i.soCusto ? 'custo por uso' : `${i.qty} ${i.unit}`})</button>
             ))}
             {insumoSearch && filteredInv.length === 0 && <span className="vt-muted" style={{ fontSize: 12 }}>Nenhum item no estoque. Cadastre em Estoque primeiro.</span>}
           </div>
@@ -3009,7 +3012,7 @@ function InsumoRow({ ins, idx, inv, onUpd, onDel, onPick, money }) {
         <input value={ins.nome || q} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
         {filtered.length > 0 && (
           <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
-            {filtered.map((x) => <button key={x.id} onClick={() => { onPick(idx, x); setQ(''); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} ({x.qty} {x.unit})</button>)}
+            {filtered.map((x) => <button key={x.id} onClick={() => { onPick(idx, x); setQ(''); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} ({x.soCusto ? 'custo por uso' : `${x.qty} ${x.unit}`})</button>)}
           </div>
         )}
       </div>

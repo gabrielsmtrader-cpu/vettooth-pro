@@ -35,7 +35,7 @@ function Sidebar({ active, setActive }) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
   const today = new Date().toISOString().slice(0, 10);
   const agToday = (d.agendaAppts || []).filter((a) => a.date === today).length;
-  const lowStock = (d.inventory || []).filter((i) => !vtIsDespesaEstoque(i) && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
+  const lowStock = (d.inventory || []).filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
   const badges = { agenda: agToday, insumos: lowStock };
   return (
     <aside className="vt-sidebar">
@@ -449,6 +449,13 @@ function vtIsDespesaEstoque(i) {
   if (i.tipo) return i.tipo === 'Despesa';
   return /aluguel/i.test(i.name || '');
 }
+/* Item só de custo (Rodada Estoque — Itens só de Custo): não é
+   estoque físico, então fica fora dos alertas/contagens de estoque
+   baixo, como Despesa. A marca é a propriedade gravada no registro
+   (soCusto, ver vt-estoque3.jsx) — sem detecção por nome aqui. */
+function vtIsSoCustoEstoque(i) {
+  return !!(i && i.soCusto);
+}
 function vtIsCancel(s)  { return s === 'arquivado' || s === 'cancelado'; }
 
 /* ============================================================
@@ -619,8 +626,8 @@ function Dashboard({ setActive }) {
   // estoque — suporta {stock} e {qty}; itens tipo Despesa (ex.:
   // "Aluguel consultório") ficam fora dos alertas, como na tela de
   // Estoque (vt-estoque3.jsx) — Rodada 2, item 9.
-  const lowStock = inv.filter((i) => !vtIsDespesaEstoque(i) && vtStockQty(i) <= Number(i.min || 0));
-  const itensCrit = inv.filter((i) => !vtIsDespesaEstoque(i) && vtStockQty(i) === 0);
+  const lowStock = inv.filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && vtStockQty(i) <= Number(i.min || 0));
+  const itensCrit = inv.filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && vtStockQty(i) === 0);
 
   // agenda
   const weekStart = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay()); return dt.toISOString().slice(0, 10); })();
