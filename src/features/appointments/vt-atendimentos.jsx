@@ -323,7 +323,15 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
   const [vet, setVet] = vtUseState(initial ? (initial.vet || '').replace('M.V. ', '') : (vets[0] ? vets[0].name : ''));
   const [value, setValue] = vtUseState(initial ? initial.value : (consults[0] ? consults[0].price : ''));
   const picked = patients.find((p) => p.id === pid);
-  const onType = (label) => { setType(label); const c = consults.find((x) => x.label === label); if (c) setValue(c.price); };
+  /* Rodada Precificação (p26): o valor nasce do preço POR ESPÉCIE do
+     tipo (vtConsultPriceFor — serviço vinculado da espécie do paciente,
+     senão o serviço-base, senão o legado). Recalcula ao trocar o tipo
+     (com o paciente já escolhido) e, na CRIAÇÃO, ao escolher o
+     paciente (com o tipo vigente). Na edição (initial), o valor
+     gravado é preservado até o tipo ser trocado. */
+  const priceFor = (label, pat) => { const c = consults.find((x) => x.label === label); if (!c) return null; return window.vtConsultPriceFor ? window.vtConsultPriceFor(c, pat ? pat.species : null) : c.price; };
+  const onType = (label) => { setType(label); const v = priceFor(label, picked); if (v != null) setValue(v); };
+  const onPick = (p) => { setPid(p.id); if (!initial) { const v = priceFor(type, p); if (v != null) setValue(v); } };
   const list = patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(pq.toLowerCase()) || (p.owner || '').toLowerCase().includes(pq.toLowerCase())));
   const save = () => {
     if (!pid) { window.vtToast('Selecione o paciente.', 'err'); return; }
@@ -346,7 +354,7 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
             <div className="vt-search inline" style={{ margin: '4px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar paciente..." value={pq} onChange={(e) => setPq(e.target.value)} /></div>
             <div className="pr-pick" style={{ maxHeight: 180 }}>
               {list.slice(0, 30).map((p) => (
-                <button key={p.id} className="pr-pick-row" onClick={() => setPid(p.id)}>
+                <button key={p.id} className="pr-pick-row" onClick={() => onPick(p)}>
                   <PetAvatar p={p} />
                   <span style={{ flex: 1 }}><b>{p.name}</b><i>{p.species} · {p.breed} · {p.owner}</i></span>
                   <VtIcon name="chevron" size={16} />

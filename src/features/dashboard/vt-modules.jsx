@@ -19,14 +19,106 @@ window.vtConsults = function () {
   const list = (d && d.consultTypes) || window.VtData.consultTypes;
   /* Migração na leitura (sem persistir): tipo sem `model` ganha o modelo que a
      regra atual (vtModelGuess) já decidiria — comportamento preservado; o
-     seletor da tela de Tipos de Consulta grava o `model` explicitamente daí em diante. */
-  return (list || []).map((t) => ({ ...t, price: window.vtConsultPrice(t.price), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
+     seletor da tela de Tipos de Consulta grava o `model` explicitamente daí em diante.
+     Rodada Precificação (p26): o `price` devolvido é o preço-base RESOLVIDO —
+     se o tipo está vinculado a um serviço do Catálogo (vtConsultSvcLinks), o
+     preço é o `preco` atual daquele serviço (fonte única, editada na
+     Precificação); sem vínculo, vale o `price` legado do tipo. */
+  return (list || []).map((t) => {
+    const base = { ...t, price: window.vtConsultPrice(t.price), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') };
+    if (window.vtConsultSvcLinks) {
+      const links = window.vtConsultSvcLinks(base);
+      const pBase = links && links.base ? window.vtSvcPreco(links.base) : null;
+      if (pBase != null) base.price = pBase;
+    }
+    return base;
+  });
 };
 window.VT_CONSULT_DEFAULTS = null;
 window.vtSaveConsults = function (list) {
   if (!window.VT_CONSULT_DEFAULTS) window.VT_CONSULT_DEFAULTS = window.VtData.consultTypes.map((t) => ({ ...t }));
   window.VtData.consultTypes = list;
   if (window.VtStore) window.VtStore.setData({ consultTypes: list });
+};
+
+/* ---- Rodada Precificação (p26) — preço da consulta vem do Catálogo ----
+   O tipo de consulta NÃO guarda mais valor solto editável: ele se liga a
+   serviços do Catálogo de Serviços (svcId = serviço-base; svcPorEspecie =
+   { cao, gato, equino } = serviço de cada espécie) e o preço cobrado é
+   SEMPRE o `preco` atual do serviço vinculado — um lugar só edita preço
+   (a Precificação). Sem vínculo gravado, vale a migração suave por nome
+   (vtConsultSvcLinks); sem nenhum casamento, o `price` legado do tipo.
+   Nenhum custo aparece nestes helpers — só o valor final. */
+function vtPricNormNome(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+window.vtSpeciesKey = function (species) {
+  const s = vtPricNormNome(species);
+  if (/gato|felin/.test(s)) return 'gato';
+  if (/equin|cavalo|horse/.test(s)) return 'equino';
+  if (/cao|caes|canin|dog/.test(s)) return 'cao';
+  return '';
+};
+window.vtSvcPreco = function (svcId) {
+  if (!svcId || !window.vtServiceCatalog) return null;
+  const s = window.vtServiceCatalog().find((x) => x.id === svcId);
+  return s ? (Number(s.preco) || 0) : null;
+};
+/* Vínculos tipo → serviços: { base, cao, gato, equino } (ids ou null).
+   Gravados vencem. Sem NENHUM vínculo gravado, a migração suave casa o
+   tipo com os serviços do catálogo por nome: serviços cujo nome começa
+   com o label do tipo (ex.: tipo "Consulta Odontológica" × serviços
+   "Consulta Odontológica Cães/Felinos"); a espécie sai do restante do
+   nome; por espécie, o serviço de MENOR preço é a referência da espécie
+   (domicílio — os demais, ex.: clínica, seguem no catálogo para seleção
+   manual); a base é o serviço de nome idêntico ao tipo, senão o da
+   primeira espécie encontrada. Determinística e idempotente: a tela de
+   Tipos de Consulta exibe estes vínculos e os grava ao salvar. */
+window.vtConsultSvcLinks = function (ct) {
+  const out = { base: null, cao: null, gato: null, equino: null };
+  if (!ct) return out;
+  if (ct.svcId) out.base = ct.svcId;
+  if (ct.svcPorEspecie) {
+    out.cao = ct.svcPorEspecie.cao || null;
+    out.gato = ct.svcPorEspecie.gato || null;
+    out.equino = ct.svcPorEspecie.equino || null;
+  }
+  /* Tipo JÁ configurado (as chaves svcId/svcPorEspecie existem no
+     registro, mesmo vazias — ex.: ele desvinculou a espécie de
+     propósito na tela de Tipos de consulta): os vínculos gravados são
+     a palavra final e a migração suave NÃO religa nada. A migração só
+     age em tipo legado, sem nenhuma das chaves. */
+  if (('svcId' in ct) || ('svcPorEspecie' in ct)) return out;
+  const cat = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
+  const alvo = vtPricNormNome(ct.label);
+  if (!cat.length || !alvo) return out;
+  const cand = cat.filter((s) => { const n = vtPricNormNome(s.nome); return n === alvo || n.indexOf(alvo + ' ') === 0; });
+  if (!cand.length) return out;
+  const grupos = { cao: [], gato: [], equino: [], outros: [] };
+  cand.forEach((s) => {
+    const resto = vtPricNormNome(s.nome).slice(alvo.length);
+    let k = 'outros';
+    if (/gato|felin/.test(resto)) k = 'gato';
+    else if (/equin|cavalo/.test(resto)) k = 'equino';
+    else if (/cao|caes|canin/.test(resto)) k = 'cao';
+    grupos[k].push(s);
+  });
+  const menor = (arr) => arr.slice().sort((a, b) => (Number(a.preco) || 0) - (Number(b.preco) || 0))[0] || null;
+  ['cao', 'gato', 'equino'].forEach((k) => { if (grupos[k].length) out[k] = menor(grupos[k]).id; });
+  const exato = cand.find((s) => vtPricNormNome(s.nome) === alvo);
+  out.base = (exato && exato.id) || out.cao || out.gato || out.equino || (grupos.outros[0] && grupos.outros[0].id) || (cand[0] && cand[0].id) || null;
+  return out;
+};
+/* Preço final da consulta para um paciente: serviço da espécie dele →
+   serviço-base → price legado. `species` é o texto do cadastro
+   ('Cão', 'Gato', 'Cavalo'…). Retorna NÚMERO (R$). */
+window.vtConsultPriceFor = function (ct, species) {
+  if (!ct) return 0;
+  const links = window.vtConsultSvcLinks(ct);
+  const k = window.vtSpeciesKey(species);
+  if (k && links[k]) { const p = window.vtSvcPreco(links[k]); if (p != null) return p; }
+  if (links.base) { const p = window.vtSvcPreco(links.base); if (p != null) return p; }
+  return window.vtConsultPrice(ct.price);
 };
 
 /* ---- Catálogo de Protocolos / Procedimentos ----
@@ -3219,41 +3311,30 @@ function InsumoRow({ ins, idx, inv, onUpd, onDel, onPick, money }) {
 }
 
 function ServiceCatalogTab() {
+  /* Rodada Precificação (p26): o Catálogo virou CADASTRO + valor final.
+     Nome/tipo/unidade/descrição moram aqui; PREÇO, CUSTO e KIT de
+     insumos são editados num lugar só — Configurações › Precificação.
+     Esta tela exibe apenas o preço final cobrado (somente leitura) e o
+     save PRESERVA preco/custo/insumos/tempoMin/deslocamentoValor do
+     item: editar o cadastro nunca zera a precificação. */
   const money = window.PR ? window.PR.money : (n) => 'R$ ' + Number(n).toFixed(2);
   const [tipo, setTipo] = vtUseState('Procedimento');
   const [items, setItems] = vtUseState(() => window.vtServiceCatalog(tipo));
   const [form, setForm] = vtUseState(null);
-  const inv = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.inventory) || []; })();
 
   const switchTipo = (t) => { setTipo(t); setItems(window.vtServiceCatalog(t)); setForm(null); };
   const reload = () => setItems(window.vtServiceCatalog(tipo));
 
-  const blank = (t) => ({ nome: '', descricao: '', preco: '', custo: '', unidade: t === 'Medicamento' ? 'dose' : 'un', insumos: [], ativo: true, tipo: t || tipo });
-
-  const calcCusto = (insumos, inv2) => (insumos || []).reduce((s, ins) => {
-    const it = (inv2 || inv).find((x) => x.id === ins.itemId);
-    const cu = it ? (window.vtUnitCost ? window.vtUnitCost(it) : 0) : (Number(ins.custoUnit) || 0);
-    return s + cu * (vtQty(ins.qty) || 1);
-  }, 0);
+  const blank = (t) => ({ nome: '', descricao: '', preco: 0, custo: 0, unidade: t === 'Medicamento' ? 'dose' : 'un', insumos: [], ativo: true, tipo: t || tipo });
 
   const updF = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-  const addInsumo = () => setForm((p) => ({ ...p, insumos: [...(p.insumos || []), { itemId: '', nome: '', qty: 1, unit: 'un', custoUnit: 0 }] }));
-  const updInsumo = (i, k, v) => setForm((p) => { const ins = p.insumos.map((x, j) => j === i ? { ...x, [k]: v } : x); return { ...p, insumos: ins }; });
-  const delInsumo = (i) => setForm((p) => ({ ...p, insumos: p.insumos.filter((_, j) => j !== i) }));
-  const pickInsumo = (i, invItem) => {
-    const cu = window.vtUnitCost ? window.vtUnitCost(invItem) : 0;
-    setForm((p) => {
-      const ins = p.insumos.map((x, j) => j === i ? { ...x, itemId: invItem.id, nome: invItem.name, unit: invItem.unit, custoUnit: cu } : x);
-      const custo = calcCusto(ins, inv);
-      return { ...p, insumos: ins, custo: String(custo.toFixed(2)) };
-    });
-  };
 
   const save = () => {
     if (!form.nome.trim()) { window.vtToast('Informe o nome do serviço.', 'err'); return; }
-    const preco = parseFloat(String(form.preco).replace(',', '.')) || 0;
-    const custo = parseFloat(String(form.custo).replace(',', '.')) || calcCusto(form.insumos);
-    const toSave = { ...form, nome: form.nome.trim(), preco, custo, insumos: (form.insumos || []).map((ins) => ({ ...ins, qty: vtQty(ins.qty) || 1 })) };
+    /* Só o cadastro muda: os campos de precificação (preco, custo,
+       insumos, tempoMin, deslocamentoValor) viajam intactos no form —
+       ele nasceu de {...item} — e voltam intactos no save. */
+    const toSave = { ...form, nome: form.nome.trim() };
     delete toSave._new;
     window.vtSaveServiceItem(toSave);
     reload(); setForm(null);
@@ -3262,15 +3343,12 @@ function ServiceCatalogTab() {
 
   const del = async (id) => { if (!(await window.vtConfirm('Excluir este serviço?', { title: 'Excluir serviço', confirmLabel: 'Excluir' }))) return; window.vtDeleteServiceItem(id); reload(); };
 
-  const preco = form ? (parseFloat(String(form.preco).replace(',', '.')) || 0) : 0;
-  const custo = form ? (parseFloat(String(form.custo).replace(',', '.')) || calcCusto(form.insumos || [])) : 0;
-
   return (
     <div>
       <div className="vt-head-row" style={{ marginBottom: 14 }}>
         <div>
           <h3 className="vt-sec-title" style={{ margin: 0 }}>Catálogo de Serviços</h3>
-          <p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Cadastre e precifique procedimentos, vacinas, medicamentos e curativos. Ao selecionar no atendimento, o preço entra automaticamente.</p>
+          <p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Cadastro de procedimentos, vacinas, medicamentos e curativos. O <b>preço final</b> aparece aqui só para consulta — preço, custo e kit de insumos são definidos em <b>Configurações › Precificação</b>. Ao selecionar no atendimento, o preço entra automaticamente.</p>
         </div>
         {!form && <button className="vt-btn-primary" onClick={() => setForm({ ...blank(tipo), _new: true })}><VtIcon name="plus" size={15} /> Novo {tipo}</button>}
       </div>
@@ -3282,21 +3360,16 @@ function ServiceCatalogTab() {
         <div className="vt-card vt-sec">
           {items.length === 0 ? <p className="pr-empty">Nenhum {tipo.toLowerCase()} cadastrado. Clique em "Novo {tipo}" para começar.</p> : (
             <table className="pr-dtable">
-              <thead><tr><th>Nome</th><th>Unidade</th><th style={{ width: 130 }}>Preço</th><th style={{ width: 120 }}>Custo</th><th style={{ width: 110 }}>Lucro</th><th style={{ width: 100 }}></th></tr></thead>
+              <thead><tr><th>Nome</th><th>Unidade</th><th style={{ width: 150 }}>Preço final</th><th style={{ width: 100 }}></th></tr></thead>
               <tbody>
-                {items.map((it) => {
-                  const lucro = (it.preco || 0) - (it.custo || 0);
-                  return (
-                    <tr key={it.id}>
-                      <td><b>{it.nome}</b>{it.descricao && <i style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>{it.descricao}</i>}{it.insumos && it.insumos.length > 0 && <i style={{ display: 'block', fontSize: 11, color: 'var(--teal-d)' }}>{it.insumos.length} insumo(s) vinculado(s)</i>}</td>
-                      <td>{it.unidade}</td>
-                      <td style={{ color: 'var(--green)', fontWeight: 700 }}>{money(it.preco || 0)}</td>
-                      <td style={{ color: 'var(--red)' }}>{money(it.custo || 0)}</td>
-                      <td style={{ color: lucro >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>{money(lucro)}</td>
-                      <td><div style={{ display: 'flex', gap: 6 }}><button className="vt-link" onClick={() => setForm({ ...it })}>Editar</button><button className="pr-del-btn" onClick={() => del(it.id)}>✕</button></div></td>
-                    </tr>
-                  );
-                })}
+                {items.map((it) => (
+                  <tr key={it.id}>
+                    <td><b>{it.nome}</b>{it.descricao && <i style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>{it.descricao}</i>}</td>
+                    <td>{it.unidade}</td>
+                    <td style={{ color: 'var(--green)', fontWeight: 700 }}>{money(it.preco || 0)}</td>
+                    <td><div style={{ display: 'flex', gap: 6 }}><button className="vt-link" onClick={() => setForm({ ...it })}>Editar</button><button className="pr-del-btn" onClick={() => del(it.id)}>✕</button></div></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
@@ -3315,25 +3388,9 @@ function ServiceCatalogTab() {
             </label>
           </div>
           <label className="pr-field" style={{ marginBottom: 14 }}><span>Descrição (opcional)</span><input value={form.descricao} onChange={(e) => updF('descricao', e.target.value)} placeholder="Breve descrição do serviço" /></label>
-          <div className="pr-fieldrow c2">
-            <label className="pr-field"><span>Preço cobrado (R$)</span><input className="num" value={form.preco} onChange={(e) => updF('preco', e.target.value)} placeholder="0,00" /></label>
-            <label className="pr-field">
-              <span>Custo estimado (R$) <i style={{ fontWeight: 400, fontSize: 11 }}>— calculado dos insumos abaixo</i></span>
-              <input className="num" value={form.custo} onChange={(e) => updF('custo', e.target.value)} placeholder={calcCusto(form.insumos || []).toFixed(2)} />
-            </label>
-          </div>
-          <div style={{ margin: '16px 0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Insumos consumidos <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--muted)' }}>— serão deduzidos do estoque ao usar no atendimento</span></h4>
-            <button className="pr-addrow" onClick={addInsumo}><VtIcon name="plus" size={13} /> Adicionar insumo</button>
-          </div>
-          {(form.insumos || []).length === 0 && <p className="vt-muted" style={{ fontSize: 12.5, marginBottom: 8 }}>Nenhum insumo vinculado.</p>}
-          {(form.insumos || []).map((ins, i) => (
-            <InsumoRow key={i} ins={ins} idx={i} inv={inv} onUpd={updInsumo} onDel={delInsumo} onPick={pickInsumo} money={money} />
-          ))}
-          <div style={{ marginTop: 12, padding: '10px 16px', background: 'var(--bg)', borderRadius: 10, display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-            <span>Preço: <b style={{ color: 'var(--green)' }}>{money(preco)}</b></span>
-            <span>Custo: <b style={{ color: 'var(--red)' }}>{money(custo)}</b></span>
-            <span>Lucro: <b style={{ color: preco - custo >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(preco - custo)}</b></span>
+          <div style={{ padding: '10px 16px', background: 'var(--bg)', borderRadius: 10, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>Preço final cobrado: <b style={{ color: 'var(--green)', fontSize: 15 }}>{money(form.preco || 0)}</b></span>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>{form._new ? 'Serviço novo nasce sem preço — defina o preço, o custo e o kit em Configurações › Precificação.' : 'Preço, custo e kit de insumos são editados em Configurações › Precificação — aqui muda só o cadastro.'}</span>
           </div>
           <div className="fin-modal-actions" style={{ marginTop: 16 }}>
             <button className="vt-btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
@@ -4206,38 +4263,74 @@ function EquipeTab() {
 }
 
 function ConsultasTab() {
-  const [rows, setRows] = vtUseState(() => window.vtConsults().map((t) => ({ ...t })));
+  /* Rodada Precificação (p26): o tipo de consulta NÃO tem mais campo de
+     valor próprio. Ele se liga a serviços do Catálogo (serviço-base +
+     serviço por espécie) e o preço cobrado é o valor final do serviço
+     vinculado — exibido aqui SOMENTE para leitura (quem edita preço é a
+     Precificação). Os vínculos nascem da resolução vtConsultSvcLinks
+     (gravados ou migração suave por nome) e são gravados ao salvar. */
+  const money = window.vtMoney || ((n) => 'R$ ' + (Number(n) || 0).toFixed(2));
+  const svcOpts = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
+  const withLinks = (t) => { const l = window.vtConsultSvcLinks(t); return { ...t, svcId: l.base || '', svcPorEspecie: { cao: l.cao || '', gato: l.gato || '', equino: l.equino || '' } }; };
+  const [rows, setRows] = vtUseState(() => window.vtConsults().map((t) => withLinks(t)));
   const MODEL_OPTS = (() => { const base = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).map((m) => ({ id: m.id, label: m.label })); const extra = { anest: 'Anestesia / Pré-operatório' }; const seen = new Set(base.map((o) => o.id)); rows.forEach((r) => { if (r.model && !seen.has(r.model)) { base.push({ id: r.model, label: extra[r.model] || r.model }); seen.add(r.model); } }); return base; })();
   const [dirty, setDirty] = vtUseState(false);
   const upd = (i, k, v) => { setRows(rows.map((r, j) => j === i ? { ...r, [k]: v } : r)); setDirty(true); };
-  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, price: 0, model: 'geral' }]); setDirty(true); };
+  const updLink = (i, campo, v) => { setRows(rows.map((r, j) => { if (j !== i) return r; if (campo === 'base') return { ...r, svcId: v }; const pe = { ...(r.svcPorEspecie || {}), [campo]: v }; return { ...r, svcPorEspecie: pe }; })); setDirty(true); };
+  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, model: 'geral', svcId: '', svcPorEspecie: { cao: '', gato: '', equino: '' } }]); setDirty(true); };
   const del = (i) => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); };
   const save = () => {
-    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => ({ ...r, label: r.label.trim(), dur: Number(r.dur) || 0, price: window.vtConsultPrice(r.price), model: r.model || 'geral' }));
+    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => {
+      const porEsp = {};
+      ['cao', 'gato', 'equino'].forEach((k) => { if (r.svcPorEspecie && r.svcPorEspecie[k]) porEsp[k] = r.svcPorEspecie[k]; });
+      const out = { id: r.id, label: r.label.trim(), dur: Number(r.dur) || 0, model: r.model || 'geral', svcId: r.svcId || null, svcPorEspecie: porEsp };
+      /* price gravado = retrato do preço-base resolvido (compatibilidade
+         de leitura); a fonte viva é o serviço vinculado. Sem vínculo,
+         preserva o price que o tipo já tinha. */
+      const pBase = out.svcId ? window.vtSvcPreco(out.svcId) : null;
+      out.price = pBase != null ? pBase : window.vtConsultPrice(r.price);
+      return out;
+    });
     if (!clean.length) { window.vtToast('Cadastre ao menos um tipo de consulta.', 'err'); return; }
     window.vtSaveConsults(clean);
-    setRows(clean.map((r) => ({ ...r }))); setDirty(false);
+    setRows(clean.map((r) => withLinks(r))); setDirty(false);
     window.vtToast('Tipos de consulta atualizados.', 'ok');
   };
-  const reset = () => { const def = window.VT_CONSULT_DEFAULTS || window.VtData.consultTypes; window.vtSaveConsults(def.map((t) => ({ ...t }))); setRows(def.map((t) => ({ ...t }))); setDirty(false); window.vtToast('Tipos de consulta restaurados ao padrão.', 'ok'); };
+  const reset = () => { const def = window.VT_CONSULT_DEFAULTS || window.VtData.consultTypes; window.vtSaveConsults(def.map((t) => ({ ...t }))); setRows(def.map((t) => withLinks(t))); setDirty(false); window.vtToast('Tipos de consulta restaurados ao padrão.', 'ok'); };
+  const svcSelect = (val, onCh) => (
+    <select value={val || ''} onChange={(e) => onCh(e.target.value)} style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 12.5, width: '100%' }}>
+      <option value="">— sem vínculo —</option>
+      {svcOpts.map((sv) => <option key={sv.id} value={sv.id}>{sv.nome} · {money(sv.preco || 0)}</option>)}
+    </select>
+  );
+  const ESP = [['cao', 'Cão'], ['gato', 'Gato'], ['equino', 'Equino']];
   return (
     <div className="vt-card vt-sec">
       <div className="vt-head-row" style={{ marginBottom: 6 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta e valores</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize os tipos de atendimento, duração estimada e valor padrão. Cada tipo aponta para um modelo de prontuário (anamnese, roteiro e seções daquele modelo). Refletem na agenda e nos atendimentos.</p></div>
+        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize os tipos de atendimento, a duração e o modelo de prontuário. O <b>valor</b> da consulta vem do <b>Catálogo de Serviços</b>: vincule cada tipo ao serviço que o cobra — no geral e por espécie — e o sistema lança o valor final do serviço ao abrir o atendimento (o preço em si é editado em <b>Precificação</b>). Espécie sem vínculo usa o serviço-base.</p></div>
         <button className="vt-btn-primary" onClick={save} disabled={!dirty} style={!dirty ? { opacity: .5 } : null}><VtIcon name="plus" size={15} /> Salvar alterações</button>
       </div>
       <table className="pr-dtable" style={{ marginTop: 8 }}>
-        <thead><tr><th style={{ width: '40%' }}>Tipo de consulta</th><th style={{ width: 190 }}>Modelo do prontuário</th><th style={{ width: 130 }}>Duração (min)</th><th style={{ width: 160 }}>Valor padrão</th><th style={{ width: 44 }}></th></tr></thead>
+        <thead><tr><th style={{ width: '26%' }}>Tipo de consulta</th><th style={{ width: 170 }}>Modelo do prontuário</th><th style={{ width: 110 }}>Duração (min)</th><th>Serviço que cobra (valor final do catálogo)</th><th style={{ width: 44 }}></th></tr></thead>
         <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.id || i}>
-              <td><input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
-              <td><select value={r.model || 'geral'} onChange={(e) => upd(i, 'model', e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13, width: '100%' }}>{MODEL_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></td>
-              <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
-              <td><input value={typeof r.price === 'number' ? (window.vtMoney ? window.vtMoney(r.price) : r.price) : r.price} onChange={(e) => upd(i, 'price', window.maskMoney(e.target.value))} placeholder="R$ 0,00" /></td>
-              <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
-            </tr>
-          ))}
+          {rows.map((r, i) => {
+            const resolvido = ESP.map(([k, l]) => l + ' ' + money(window.vtConsultPriceFor(r, l === 'Cão' ? 'Cão' : l === 'Gato' ? 'Gato' : 'Cavalo'))).join(' · ');
+            return (
+              <tr key={r.id || i}>
+                <td><input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
+                <td><select value={r.model || 'geral'} onChange={(e) => upd(i, 'model', e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13, width: '100%' }}>{MODEL_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></td>
+                <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
+                <td>
+                  <div style={{ display: 'grid', gridTemplateColumns: '52px 1fr', gap: 4, alignItems: 'center', minWidth: 280 }}>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>Base</span>{svcSelect(r.svcId, (v) => updLink(i, 'base', v))}
+                    {ESP.map(([k, l]) => (<React.Fragment key={k}><span style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</span>{svcSelect(r.svcPorEspecie ? r.svcPorEspecie[k] : '', (v) => updLink(i, k, v))}</React.Fragment>))}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>Ao abrir: {resolvido}</div>
+                </td>
+                <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>

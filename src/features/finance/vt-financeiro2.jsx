@@ -426,19 +426,91 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
 }
 
 /* ============ Precificação ============ */
+/* Rodada Precificação (p26) — a Precificação é a ÚNICA tela que edita
+   custo e preço. Para cada serviço do Catálogo, a composição é:
+     custo por tempo (tempoMin do serviço × valor-hora global)
+   + insumos (o kit do serviço, custo ao vivo do estoque)
+   + deslocamento (componente opcional de FORMAÇÃO de preço — o
+     lançamento do deslocamento real no fechamento, p12, não muda)
+   = custo total → preço cobrado → markup resultante.
+   Ao salvar, o serviço grava `custo` = custo total CALCULADO (retrato
+   coerente para todos os consumidores) — some o eco do custo digitado
+   à mão no Catálogo e nesta tela. A aba Consultas é SOMENTE LEITURA:
+   mostra o valor final que cada tipo resolve por espécie a partir dos
+   vínculos (Configurações › Tipos de consulta). */
+window.vtPricingCfg = function () {
+  const d = window.VtStore && window.VtStore.getData();
+  return (d && d.pricingCfg) || {};
+};
+window.vtSavePricingCfg = function (cfg) {
+  if (window.VtStore) window.VtStore.setData({ pricingCfg: cfg });
+};
+function pricRound2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+/* Custo dos insumos de um serviço, ao vivo do estoque — a MESMA conta
+   de window.vtServiceCusto (vt-modules.jsx): custo por unidade de uso
+   (vtUnitCost, embalagem ÷ conteúdo) × qty (vtQty, decimal pt-BR). */
+function pricCustoInsumos(item, inv) {
+  return ((item && item.insumos) || []).reduce((s, ins) => {
+    const invItem = (inv || []).find((x) => x.id === ins.itemId);
+    const cu = invItem ? (window.vtUnitCost ? window.vtUnitCost(invItem) : 0) : (Number(ins.custoUnit) || 0);
+    const q = window.vtQty ? (window.vtQty(ins.qty) || 1) : (Number(ins.qty) || 1);
+    return s + cu * q;
+  }, 0);
+}
+window.vtPricComposicao = function (item, inv, valorHora) {
+  const it = item || {};
+  const insumos = pricRound2(pricCustoInsumos(it, inv));
+  const tempo = pricRound2(((Number(it.tempoMin) || 0) / 60) * (Number(valorHora) || 0));
+  const deslocamento = pricRound2(it.deslocamentoValor);
+  const total = pricRound2(tempo + insumos + deslocamento);
+  const preco = pricRound2(it.preco);
+  const markup = total > 0 ? ((preco / total) - 1) * 100 : null;
+  return { tempo, insumos, deslocamento, total, preco, markup };
+};
+
+function PricInsumoRow({ ins, idx, inv, onUpd, onDel, onPick }) {
+  const [q, setQ] = vtUseState('');
+  const filtered = q ? inv.filter((x) => x.name.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
+  const invItem = inv.find((x) => x.id === ins.itemId);
+  const cu = invItem && window.vtUnitCost ? window.vtUnitCost(invItem) : (Number(ins.custoUnit) || 0);
+  const qty = window.vtQty ? (window.vtQty(ins.qty) || 1) : (Number(ins.qty) || 1);
+  return (
+    <div style={{ display: 'flex', gap: 7, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', position: 'relative' }}>
+      <div style={{ flex: 2, minWidth: 190, position: 'relative' }}>
+        <input value={ins.nome || q} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+        {filtered.length > 0 && (
+          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
+            {filtered.map((x) => <button key={x.id} onClick={() => { onPick(idx, x); setQ(''); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} ({x.qty} {x.unit})</button>)}
+          </div>
+        )}
+      </div>
+      <input className="num" value={ins.qty} onChange={(e) => onUpd(idx, 'qty', e.target.value)} placeholder="Qtd" style={{ width: 58, padding: '5px 8px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+      <span style={{ fontSize: 12, color: 'var(--muted)', minWidth: 28 }}>{ins.unit || 'un'}</span>
+      {cu > 0 && <span style={{ fontSize: 12, color: 'var(--muted)' }}>≈ {finBRL(cu * qty)}</span>}
+      <button className="pr-del-btn" onClick={() => onDel(idx)}>✕</button>
+    </div>
+  );
+}
+
 function PrecificacaoTab() {
   const [cat, setCat] = vtUseState('consultas');
   const [calc, setCalc] = vtUseState({ custo: '', markup: '' });
   const calcPreco = f2num(calc.custo) * (1 + f2num(calc.markup) / 100);
+  const inv = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.inventory) || []; })();
 
-  /* ── Consultas (editam vtConsults) ── */
-  const [consultas, setConsultas] = vtUseState(() => (window.vtConsults ? window.vtConsults() : []).map((c) => ({ ...c })));
-  const updC = (i, k, v) => setConsultas((p) => p.map((r, j) => j === i ? { ...r, [k]: v } : r));
-  const salvarConsultas = () => { if (window.vtSaveConsults) { window.vtSaveConsults(consultas); window.vtToast('Preços de consulta salvos.', 'ok'); } };
+  /* ── Valor da hora global (custo por tempo) ── */
+  const [valorHoraTxt, setValorHoraTxt] = vtUseState(() => { const v = window.vtPricingCfg().valorHora; return v ? String(v).replace('.', ',') : ''; });
+  const valorHora = f2num(valorHoraTxt);
+  const salvarValorHora = () => { window.vtSavePricingCfg({ ...window.vtPricingCfg(), valorHora }); window.vtToast('Valor da hora salvo.', 'ok'); };
 
-  /* ── Catálogo de serviços (Procedimento / Vacina / Medicamento / Curativo) ── */
+  /* ── Consultas — SOMENTE LEITURA (vínculos em Tipos de consulta) ── */
+  const consultas = window.vtConsults ? window.vtConsults() : [];
+
+  /* ── Catálogo de serviços — composição de custo e preço ── */
   const [svcItems, setSvcItems] = vtUseState(() => window.vtServiceCatalog ? window.vtServiceCatalog() : []);
   const reloadSvc = () => setSvcItems(window.vtServiceCatalog ? window.vtServiceCatalog() : []);
+  const [form, setForm] = vtUseState(null);
+  const [mkAlvo, setMkAlvo] = vtUseState('');
   const svcTipoItems = svcItems.filter((s) => {
     if (cat === 'procedimentos') return s.tipo === 'Procedimento';
     if (cat === 'vacinas') return s.tipo === 'Vacina';
@@ -446,12 +518,35 @@ function PrecificacaoTab() {
     if (cat === 'curativos') return s.tipo === 'Curativo';
     return false;
   });
-  const updSvc = (id, k, v) => {
-    const item = svcItems.find((s) => s.id === id);
-    if (!item) return;
-    const updated = { ...item, [k]: parseFloat(String(v).replace(',', '.')) || 0 };
-    window.vtSaveServiceItem && window.vtSaveServiceItem(updated);
-    reloadSvc();
+  const openPric = (it) => { setForm({ ...it, insumos: (it.insumos || []).map((x) => ({ ...x })) }); setMkAlvo(''); };
+  const updF = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const addInsumo = () => setForm((p) => ({ ...p, insumos: [...(p.insumos || []), { itemId: '', nome: '', qty: 1, unit: 'un', custoUnit: 0 }] }));
+  const updInsumo = (i, k, v) => setForm((p) => { const ins = p.insumos.map((x, j) => j === i ? { ...x, [k]: v } : x); return { ...p, insumos: ins }; });
+  const delInsumo = (i) => setForm((p) => ({ ...p, insumos: p.insumos.filter((_, j) => j !== i) }));
+  const pickInsumo = (i, invItem) => {
+    const cu = window.vtUnitCost ? window.vtUnitCost(invItem) : 0;
+    setForm((p) => { const ins = p.insumos.map((x, j) => j === i ? { ...x, itemId: invItem.id, nome: invItem.name, unit: invItem.unit, custoUnit: cu } : x); return { ...p, insumos: ins }; });
+  };
+  const comp = form ? window.vtPricComposicao({ ...form, preco: f2num(form.preco) }, inv, valorHora) : null;
+  const aplicarMarkup = () => {
+    if (!form || !comp || comp.total <= 0) { window.vtToast('Defina a composição (custo total) antes de aplicar o markup.', 'err'); return; }
+    const m = f2num(mkAlvo);
+    updF('preco', String(pricRound2(comp.total * (1 + m / 100))).replace('.', ','));
+  };
+  const savePric = () => {
+    if (!form) return;
+    const c = window.vtPricComposicao({ ...form, preco: f2num(form.preco) }, inv, valorHora);
+    const toSave = {
+      ...form,
+      preco: f2num(form.preco),
+      tempoMin: Number(String(form.tempoMin || '').replace(/\D/g, '')) || 0,
+      deslocamentoValor: f2num(form.deslocamentoValor),
+      custo: c.total,
+      insumos: (form.insumos || []).map((ins) => ({ ...ins, qty: (window.vtQty ? window.vtQty(ins.qty) : Number(ins.qty)) || 1 })),
+    };
+    window.vtSaveServiceItem && window.vtSaveServiceItem(toSave);
+    reloadSvc(); setForm(null);
+    window.vtToast('Precificação salva — custo total recalculado da composição.', 'ok');
   };
 
   const TABS = [['consultas', 'Consultas'], ['procedimentos', 'Procedimentos'], ['vacinas', 'Vacinas'], ['medicamentos', 'Medicamentos'], ['curativos', 'Curativos']];
@@ -468,24 +563,33 @@ function PrecificacaoTab() {
         <div style={{ alignSelf: 'center', fontSize: 12.5, color: 'var(--muted)', maxWidth: 200 }}>Margem bruta: <b style={{ color: 'var(--teal-d)' }}>{calcPreco > 0 ? (((calcPreco - f2num(calc.custo)) / calcPreco) * 100).toFixed(1) : '0'}%</b></div>
       </div>
 
-      <div className="fin-toolbar">
-        <div className="vt-segmented" style={{ flexWrap: 'wrap' }}>{TABS.map(([id, l]) => <button key={id} className={cat === id ? 'active' : ''} onClick={() => setCat(id)}>{l}</button>)}</div>
-        {cat === 'consultas' && <button className="vt-btn-primary" onClick={salvarConsultas}><VtIcon name="check" size={15} /> Salvar</button>}
-        {cat !== 'consultas' && <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center' }}>Edite em <b>Configurações › Catálogo de Serviços</b> para cadastrar novos itens</span>}
+      {/* Valor da hora — base do custo por tempo de todas as composições */}
+      <div className="vt-card vt-sec" style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}>
+        <label className="vtf" style={{ minWidth: 210 }}><span className="vtf-label">Valor da hora (R$/h) — custo por tempo</span><span className="vtf-inputwrap"><input className="vtf-input" value={valorHoraTxt} onChange={(e) => setValorHoraTxt(e.target.value)} placeholder="0,00" /></span></label>
+        <button className="vt-btn-primary" onClick={salvarValorHora}><VtIcon name="check" size={15} /> Salvar valor da hora</button>
+        <span style={{ fontSize: 12.5, color: 'var(--muted)', maxWidth: 430 }}>Entra na composição de cada serviço: <b>tempo do item (min) × valor da hora</b>. Sem valor da hora, o custo por tempo fica zero.</span>
       </div>
 
-      {/* ── Consultas ── */}
+      <div className="fin-toolbar">
+        <div className="vt-segmented" style={{ flexWrap: 'wrap' }}>{TABS.map(([id, l]) => <button key={id} className={cat === id ? 'active' : ''} onClick={() => { setCat(id); setForm(null); }}>{l}</button>)}</div>
+        {cat !== 'consultas' && <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center' }}>Cadastre itens novos em <b>Configurações › Catálogo de Serviços</b></span>}
+      </div>
+
+      {/* ── Consultas — somente leitura ── */}
       {cat === 'consultas' && (
         <div className="vt-card vt-sec">
-          <p className="vt-muted" style={{ fontSize: 13, marginBottom: 12 }}>O preço entra automaticamente ao selecionar o tipo de consulta no atendimento.</p>
+          <p className="vt-muted" style={{ fontSize: 13, marginBottom: 12 }}>A consulta <b>não tem preço próprio</b>: o valor cobrado é o preço final do serviço do Catálogo vinculado ao tipo — por espécie, quando houver vínculo de espécie. Para mudar um valor, precifique o <b>serviço</b> (abas ao lado); para mudar o vínculo, vá em <b>Configurações › Tipos de consulta</b>. Ao abrir o atendimento, o sistema lança automaticamente o valor da espécie do paciente.</p>
           <table className="pr-dtable">
-            <thead><tr><th>Tipo de consulta</th><th style={{ width: 130 }}>Duração (min)</th><th style={{ width: 160 }}>Preço (R$)</th></tr></thead>
+            <thead><tr><th>Tipo de consulta</th><th style={{ width: 110 }}>Duração</th><th style={{ width: 130 }}>Base</th><th style={{ width: 130 }}>Cão</th><th style={{ width: 130 }}>Gato</th><th style={{ width: 130 }}>Equino</th></tr></thead>
             <tbody>
-              {consultas.map((r, i) => (
-                <tr key={r.id || i}>
+              {consultas.map((r) => (
+                <tr key={r.id}>
                   <td><b>{r.label}</b></td>
-                  <td><input className="num" value={r.dur} onChange={(e) => updC(i, 'dur', e.target.value.replace(/\D/g, ''))} /></td>
-                  <td><input value={r.price} onChange={(e) => updC(i, 'price', window.maskMoney ? window.maskMoney(e.target.value) : e.target.value)} placeholder="R$ 0,00" /></td>
+                  <td>{r.dur || 0} min</td>
+                  <td style={{ fontWeight: 700 }}>{finBRL(window.vtConsultPriceFor ? window.vtConsultPriceFor(r, null) : (r.price || 0))}</td>
+                  <td>{finBRL(window.vtConsultPriceFor ? window.vtConsultPriceFor(r, 'Cão') : (r.price || 0))}</td>
+                  <td>{finBRL(window.vtConsultPriceFor ? window.vtConsultPriceFor(r, 'Gato') : (r.price || 0))}</td>
+                  <td>{finBRL(window.vtConsultPriceFor ? window.vtConsultPriceFor(r, 'Cavalo') : (r.price || 0))}</td>
                 </tr>
               ))}
             </tbody>
@@ -493,26 +597,25 @@ function PrecificacaoTab() {
         </div>
       )}
 
-      {/* ── Catálogo de serviços ── */}
-      {cat !== 'consultas' && (
+      {/* ── Serviços — lista com a composição resumida ── */}
+      {cat !== 'consultas' && !form && (
         <div className="vt-card vt-sec">
           {svcTipoItems.length === 0 ? (
             <p className="pr-empty">Nenhum item cadastrado nesta categoria. Vá em <b>Configurações › Catálogo de Serviços</b> para cadastrar.</p>
           ) : (
             <table className="pr-dtable">
-              <thead><tr><th>Nome</th><th>Unidade</th><th style={{ width: 130 }}>Custo (R$)</th><th style={{ width: 160 }}>Preço (R$)</th><th style={{ width: 110 }}>Margem</th></tr></thead>
+              <thead><tr><th>Nome</th><th>Unidade</th><th style={{ width: 130 }}>Custo total</th><th style={{ width: 130 }}>Preço</th><th style={{ width: 100 }}>Markup</th><th style={{ width: 110 }}></th></tr></thead>
               <tbody>
                 {svcTipoItems.map((it) => {
-                  const preco = it.preco || 0;
-                  const custo = it.custo || 0;
-                  const margem = preco > 0 ? ((preco - custo) / preco * 100).toFixed(1) : '—';
+                  const c = window.vtPricComposicao(it, inv, valorHora);
                   return (
                     <tr key={it.id}>
                       <td><b>{it.nome}</b>{it.descricao && <i style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>{it.descricao}</i>}</td>
                       <td>{it.unidade}</td>
-                      <td><input className="num" value={custo || ''} onChange={(e) => updSvc(it.id, 'custo', e.target.value)} placeholder="0,00" /></td>
-                      <td><input className="num" value={preco || ''} onChange={(e) => updSvc(it.id, 'preco', e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} /></td>
-                      <td style={{ color: (preco - custo) >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>{margem}%</td>
+                      <td style={{ color: 'var(--red)' }}>{finBRL(c.total)}</td>
+                      <td style={{ color: 'var(--green)', fontWeight: 700 }}>{finBRL(c.preco)}</td>
+                      <td style={{ fontWeight: 600, color: c.markup != null && c.markup < 0 ? 'var(--red)' : 'var(--teal-d)' }}>{c.markup != null ? c.markup.toFixed(0) + '%' : '—'}</td>
+                      <td><button className="vt-link" onClick={() => openPric(it)}>Precificar</button></td>
                     </tr>
                   );
                 })}
@@ -521,33 +624,54 @@ function PrecificacaoTab() {
           )}
         </div>
       )}
+
+      {/* ── Serviços — editor da composição ── */}
+      {cat !== 'consultas' && form && (
+        <div className="vt-card vt-sec">
+          <h3 className="vt-sec-title">Precificar · {form.nome}</h3>
+          <div style={{ margin: '6px 0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Insumos consumidos (kit) <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--muted)' }}>— custo ao vivo do estoque; serão deduzidos ao usar no atendimento</span></h4>
+            <button className="pr-addrow" onClick={addInsumo}><VtIcon name="plus" size={13} /> Adicionar insumo</button>
+          </div>
+          {(form.insumos || []).length === 0 && <p className="vt-muted" style={{ fontSize: 12.5, marginBottom: 8 }}>Nenhum insumo vinculado.</p>}
+          {(form.insumos || []).map((ins, i) => (
+            <PricInsumoRow key={i} ins={ins} idx={i} inv={inv} onUpd={updInsumo} onDel={delInsumo} onPick={pickInsumo} />
+          ))}
+          <div className="pr-fieldrow c2" style={{ marginTop: 14 }}>
+            <label className="pr-field"><span>Tempo do item (min) — custo por tempo</span><input className="num" value={form.tempoMin || ''} onChange={(e) => updF('tempoMin', e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
+            <label className="pr-field"><span>Deslocamento na composição (R$, opcional)</span><input className="num" value={form.deslocamentoValor || ''} onChange={(e) => updF('deslocamentoValor', e.target.value)} placeholder="0,00" /></label>
+          </div>
+          <p className="vt-muted" style={{ fontSize: 12, margin: '2px 0 10px' }}>O deslocamento aqui é só componente de <b>formação do preço</b> — o custo real de deslocamento de cada atendimento continua lançado no fechamento, como hoje.</p>
+          <div style={{ padding: '10px 16px', background: 'var(--bg)', borderRadius: 10, display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span>Custo por tempo: <b>{finBRL(comp.tempo)}</b></span>
+            <span>Insumos: <b>{finBRL(comp.insumos)}</b></span>
+            <span>Deslocamento: <b>{finBRL(comp.deslocamento)}</b></span>
+            <span style={{ fontSize: 15 }}>Custo total: <b style={{ color: 'var(--red)' }}>{finBRL(comp.total)}</b></span>
+          </div>
+          <div className="pr-fieldrow c2" style={{ marginTop: 14 }}>
+            <label className="pr-field"><span>Preço cobrado (R$)</span><input className="num" value={form.preco} onChange={(e) => updF('preco', e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} /></label>
+            <label className="pr-field"><span>Markup sobre o custo total</span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <b style={{ fontSize: 15, color: comp.markup != null && comp.markup < 0 ? 'var(--red)' : 'var(--teal-d)' }}>{comp.markup != null ? comp.markup.toFixed(1).replace('.', ',') + '%' : '—'}</b>
+                <input className="num" value={mkAlvo} onChange={(e) => setMkAlvo(e.target.value)} placeholder="alvo %" style={{ width: 90 }} />
+                <button className="vt-link" onClick={aplicarMarkup}>Aplicar ao preço</button>
+              </span>
+            </label>
+          </div>
+          <div className="fin-modal-actions" style={{ marginTop: 16 }}>
+            <button className="vt-btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
+            <button className="vt-btn-primary" onClick={savePric}>Salvar precificação</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-/* seed de preços */
-window.VT_PRECOS_SEED = {
-  procedimentos: [
-    { id: 'pp1', nome: 'Consulta clínica', custo: 30, markup: 400 },
-    { id: 'pp2', nome: 'Profilaxia dentária', custo: 120, markup: 150 },
-    { id: 'pp3', nome: 'Tartarectomia c/ ultrassom', custo: 180, markup: 178 },
-    { id: 'pp4', nome: 'Extração dentária simples', custo: 90, markup: 167 },
-    { id: 'pp5', nome: 'Radiografia odontológica', custo: 60, markup: 150 },
-    { id: 'pp6', nome: 'Aplicação de vacina', custo: 25, markup: 120 },
-  ],
-  medicamentos: [
-    { id: 'pm1', nome: 'Anestésico injetável (frasco)', custo: 45, markup: 80 },
-    { id: 'pm2', nome: 'Antibiótico (caixa)', custo: 18, markup: 120 },
-    { id: 'pm3', nome: 'Anti-inflamatório (caixa)', custo: 22, markup: 100 },
-    { id: 'pm4', nome: 'Vacina V10 (dose)', custo: 35, markup: 90 },
-  ],
-  produtos: [
-    { id: 'pr1', nome: 'Ração dental (saco)', custo: 48, markup: 95 },
-    { id: 'pr2', nome: 'Escova dental pet', custo: 8, markup: 150 },
-    { id: 'pr3', nome: 'Creme dental enzimático', custo: 15, markup: 130 },
-  ],
-};
-window.vtPrecos = function () { const d = window.VtStore && window.VtStore.getData(); return (d && d.precos) || window.VT_PRECOS_SEED; };
-window.vtSavePrecos = function (p) { if (window.VtStore) window.VtStore.setData({ precos: p }); };
+/* Rodada Precificação (p26): removidos VT_PRECOS_SEED / vtPrecos /
+   vtSavePrecos — uma terceira tabela de preços FICTÍCIOS (data.precos)
+   sem nenhum consumidor no app (verificado por busca no repositório).
+   Preço e custo vivem no Catálogo de Serviços, editados na
+   Precificação acima. */
 
 Object.assign(window, { FluxoCaixaTab, ReceitasTab, DespesasTab, OrcamentosFinTab, PrecificacaoTab });

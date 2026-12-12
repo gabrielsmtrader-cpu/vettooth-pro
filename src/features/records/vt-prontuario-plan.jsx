@@ -623,7 +623,7 @@ function PrProcedimentos({ at, patch }) {
                       if (sv.insumos && sv.insumos.length) window.vtBaixarInsumos && window.vtBaixarInsumos(sv.insumos.map((ins) => ({ itemId: ins.itemId, itemName: ins.nome, qty: ins.qty, unit: ins.unit })), sv.tipo + ': ' + sv.nome, vet);
                       add({ nome: sv.nome, valor: sv.preco || 0, custo: Math.round(custoCalc), tempo: '' });
                       window.vtToast(`"${sv.nome}" adicionado${sv.insumos && sv.insumos.length ? ' — estoque deduzido' : ''}.`, 'ok');
-                    }} title={`Preço: R$ ${(sv.preco||0).toFixed(2)} · Custo: R$ ${(sv.custo||0).toFixed(2)}${sv.tipo === 'Curativo' ? ' · Curativo' : ''}`}>
+                    }} title={`Preço: R$ ${(sv.preco||0).toFixed(2)}${sv.tipo === 'Curativo' ? ' · Curativo' : ''}`}>
                       + {sv.nome} <span style={{ opacity: .7, fontSize: 11 }}>({window.PR.money(sv.preco || 0)})</span>
                     </button>
                   ))}
@@ -880,8 +880,10 @@ function PrOrcamento({ at, patch, patient }) {
               <div className="pr-total-row"><span>Taxas</span><input className="pr-param-input" style={{ width: 110 }} value={o.taxa || ''} onChange={(e) => setOrc({ taxa: e.target.value.replace(/\D/g, '') })} placeholder="0" /></div>
               <div className="pr-total-row"><span>Desconto</span><input className="pr-param-input" style={{ width: 110 }} value={o.desconto || ''} onChange={(e) => setOrc({ desconto: e.target.value.replace(/\D/g, '') })} placeholder="0" /></div>
               <div className="pr-total-row grand"><span>Total</span><b>{window.PR.money(total)}</b></div>
-              <div className="pr-total-row"><span>Custo estimado</span><b>{window.PR.money(custo)}</b></div>
-              <div className="pr-total-row profit"><span>Lucro bruto · margem</span><b>{window.PR.money(lucro)} · {margem.toFixed(0)}%</b></div>
+              {/* Rodada Precificação (p26): custo e lucro NÃO aparecem
+                  no módulo de Orçamento (peça montada para o cliente —
+                  só valores). Custo/lucro do orçamento seguem gravados
+                  no registro e visíveis em Finanças › Orçamentos. */}
             </div>
           </div>
           <div className="vt-card vt-sec" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>

@@ -131,7 +131,10 @@ function prBlank(patient, base) {
           .map((t) => ({ ...t, price: window.vtConsultPrice ? window.vtConsultPrice(t.price) : (Number(t.price) || 0), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
         ct = defs.find((c) => c.model === base.consultModel) || null;
       }
-      if (ct && ct.price) walkValue = ct.price;
+      /* Rodada Precificação (p26): o valor é o preço POR ESPÉCIE do
+         paciente (vtConsultPriceFor: serviço da espécie → base →
+         legado); sem resolução, comportamento anterior (ct.price). */
+      if (ct && ct.price) walkValue = window.vtConsultPriceFor ? (window.vtConsultPriceFor(ct, patient ? patient.species : null) || ct.price) : ct.price;
     }
   }
   return Object.assign({

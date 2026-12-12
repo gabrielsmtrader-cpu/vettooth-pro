@@ -512,7 +512,12 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
         .map((t) => ({ ...t, price: window.vtConsultPrice ? window.vtConsultPrice(t.price) : (Number(t.price) || 0), model: t.model || (window.vtModelGuess ? window.vtModelGuess(t.label) : 'geral') }));
       ct = defs.find((c) => c.model === m.id) || null;
     }
-    const precoConsulta = ct && ct.price ? ct.price : null;
+    /* Rodada Precificação (p26): o preço é o da ESPÉCIE do paciente —
+       vtConsultPriceFor resolve o serviço vinculado da espécie
+       (cão/gato/equino), senão o serviço-base, senão o price do tipo
+       (que, vindo de vtConsults ou dos padrões de fábrica, é o legado). */
+    const precoResolvido = ct ? (window.vtConsultPriceFor ? window.vtConsultPriceFor(ct, patient ? patient.species : null) : ct.price) : null;
+    const precoConsulta = precoResolvido ? precoResolvido : null;
     const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, ...(precoConsulta ? { value: precoConsulta } : {}) };
     /* AB2 (B3): se a aba Finalizar já persistiu itens editados
        (at.itens + _itensEditados, sem fechamento), montarItens/
