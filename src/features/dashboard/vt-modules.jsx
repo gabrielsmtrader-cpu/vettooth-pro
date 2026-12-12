@@ -529,6 +529,69 @@ window.VT_DOC_STYLES = [
 window.vtParceiras = function () { const d = window.VtStore && window.VtStore.getData(); return (d && d.parceiras) || []; };
 window.vtSaveParceiras = function (l) { if (window.VtStore) window.VtStore.setData({ parceiras: l }); };
 
+/* ---- Valores de aluguel das clínicas parceiras (Rodada Clínicas Valores, 2026-12-12) ----
+   Campos no registro da clínica (números em R$ ou null; formatação é só de tela):
+   aluguelCons, aluguelConsRetorno (opcional) e o centro cirúrgico com forma
+   de cobrança — ccModo: 'fixo' | 'periodo' (ccValor) ou 'hora' (faixas
+   cc1h / cc1h30 / cc2h). vtParcValores normaliza a leitura (legado sem os
+   campos = tudo null); vtParcLimpar monta o que gravar a partir do
+   formulário em texto pt-BR, zerando o que não pertence ao modo escolhido
+   (sem valor órfão) e sem modo quando nenhum valor foi preenchido. */
+window.vtParcMoneyNum = function (v) {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
+  const n = window.vtParseMoney ? window.vtParseMoney(v) : (Number(String(v == null ? '' : v).replace(/[^\d,]/g, '').replace(',', '.')) || 0);
+  return n > 0 ? n : null;
+};
+window.vtParcMoneyTxt = function (v) {
+  const n = typeof v === 'number' ? (v > 0 ? v : null) : window.vtParcMoneyNum(v);
+  if (!n) return '';
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+window.vtParcValores = function (p) {
+  const r = p || {};
+  const modo = (r.ccModo === 'fixo' || r.ccModo === 'hora' || r.ccModo === 'periodo') ? r.ccModo : null;
+  return {
+    aluguelCons: window.vtParcMoneyNum(r.aluguelCons),
+    aluguelConsRetorno: window.vtParcMoneyNum(r.aluguelConsRetorno),
+    ccModo: modo,
+    ccValor: (modo === 'fixo' || modo === 'periodo') ? window.vtParcMoneyNum(r.ccValor) : null,
+    cc1h: modo === 'hora' ? window.vtParcMoneyNum(r.cc1h) : null,
+    cc1h30: modo === 'hora' ? window.vtParcMoneyNum(r.cc1h30) : null,
+    cc2h: modo === 'hora' ? window.vtParcMoneyNum(r.cc2h) : null,
+  };
+};
+window.vtParcLimpar = function (f) {
+  const base = { ...(f || {}) };
+  const pv = (f && f._pv) || {};
+  delete base._pv;
+  const vals = window.vtParcValores({
+    aluguelCons: pv.aluguelCons, aluguelConsRetorno: pv.aluguelConsRetorno,
+    ccModo: pv.ccModo, ccValor: pv.ccValor, cc1h: pv.cc1h, cc1h30: pv.cc1h30, cc2h: pv.cc2h,
+  });
+  const temCC = vals.ccModo === 'hora'
+    ? (vals.cc1h != null || vals.cc1h30 != null || vals.cc2h != null)
+    : (vals.ccValor != null);
+  if (!temCC) { vals.ccModo = null; vals.ccValor = null; vals.cc1h = null; vals.cc1h30 = null; vals.cc2h = null; }
+  return { ...base, ...vals };
+};
+window.vtParcResumo = function (p) {
+  const v = window.vtParcValores(p);
+  const m = (n) => window.vtMoney(n);
+  const parts = [];
+  if (v.aluguelCons != null) parts.push('Consultório ' + m(v.aluguelCons));
+  if (v.aluguelConsRetorno != null) parts.push('Retorno ' + m(v.aluguelConsRetorno));
+  if (v.ccModo === 'fixo' && v.ccValor != null) parts.push('Centro cirúrgico ' + m(v.ccValor) + ' (fixo)');
+  if (v.ccModo === 'periodo' && v.ccValor != null) parts.push('Centro cirúrgico ' + m(v.ccValor) + '/período');
+  if (v.ccModo === 'hora') {
+    const fx = [];
+    if (v.cc1h != null) fx.push(m(v.cc1h) + ' até 1h');
+    if (v.cc1h30 != null) fx.push(m(v.cc1h30) + ' até 1h30');
+    if (v.cc2h != null) fx.push(m(v.cc2h) + ' 2h+');
+    if (fx.length) parts.push('Centro cirúrgico ' + fx.join(' · '));
+  }
+  return parts.join(' · ');
+};
+
 /* ---------------- Clientes / Tutores ---------------- */
 /* permissões: usuário logado (mock — admin por padrão) */
 window.vtCan = function (perm) {
@@ -3869,7 +3932,7 @@ function ParceirasTab() {
           <div className="vt-tr vt-th vt-team-row"><span>Clínica</span><span>Contato</span><span>Responsável</span><span></span></div>
           {list.map((p) => (
             <div key={p.id} className="vt-tr vt-team-row">
-              <span className="vt-cell-name"><span className="vt-avatar" style={{ background: 'var(--navy)' }}>{p.nome.slice(0, 2).toUpperCase()}</span><span><b>{p.nome}</b><i className="vt-id">{p.endereco || '—'}</i></span></span>
+              <span className="vt-cell-name"><span className="vt-avatar" style={{ background: 'var(--navy)' }}>{p.nome.slice(0, 2).toUpperCase()}</span><span><b>{p.nome}</b><i className="vt-id">{p.endereco || '—'}</i>{window.vtParcResumo && window.vtParcResumo(p) ? <i className="vt-id">{window.vtParcResumo(p)}</i> : null}</span></span>
               <span className="vt-muted">{[p.telefone, p.email].filter(Boolean).join(' · ') || '—'}</span>
               <span>{p.responsavel || '—'}</span>
               <span className="vt-row-actions"><button className="vt-link" onClick={() => setModal(p)}>Editar</button><button className="pr-del-btn" onClick={() => del(p.id)}>✕</button></span>
@@ -3885,9 +3948,23 @@ function ParceirasTab() {
 function ParceiraModal({ data, onClose, onSave }) {
   const [f, setF] = vtUseState({ ...data });
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  /* Valores de aluguel: o formulário edita TEXTO pt-BR (estado pv, fora do
+     registro); no Salvar, vtParcLimpar converte para número/null e limpa o
+     que não pertence ao modo de cobrança escolhido. */
+  const [pv, setPv] = vtUseState(() => {
+    const v = window.vtParcValores ? window.vtParcValores(data) : {};
+    const t = (n) => (window.vtParcMoneyTxt ? window.vtParcMoneyTxt(n) : '');
+    return {
+      aluguelCons: t(v.aluguelCons), aluguelConsRetorno: t(v.aluguelConsRetorno),
+      ccModo: v.ccModo || '', ccValor: t(v.ccValor),
+      cc1h: t(v.cc1h), cc1h30: t(v.cc1h30), cc2h: t(v.cc2h),
+    };
+  });
+  const sp = (k) => (v) => setPv((p) => ({ ...p, [k]: v }));
+  const submit = () => onSave(window.vtParcLimpar ? window.vtParcLimpar({ ...f, _pv: pv }) : f);
   return (
     <div className="fin-modal-bg" onClick={onClose}>
-      <div className="fin-modal" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
+      <div className="fin-modal" style={{ width: 480, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar clínica parceira' : 'Nova clínica parceira'}</h3>
         <div className="vt-form-row"><VtField label="Nome da clínica" value={f.nome} onChange={s('nome')} width="100%" /></div>
         <VtAddress value={f.addr} onChange={(addr) => s('addr')(addr)} label="Endereço" />
@@ -3896,6 +3973,24 @@ function ParceiraModal({ data, onClose, onSave }) {
           <VtEmailField label="Email" value={f.email} onChange={s('email')} width="48%" />
         </div>
         <div className="vt-form-row"><VtField label="Responsável" value={f.responsavel} onChange={s('responsavel')} placeholder="Nome do responsável" width="100%" /></div>
+        <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 10px', paddingTop: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 10 }}>Aluguel — consultório e centro cirúrgico</div>
+          <div className="vt-form-row">
+            <VtField label="Consultório (R$)" value={pv.aluguelCons} onChange={sp('aluguelCons')} placeholder="Ex.: 50,00" width="48%" />
+            <VtField label="Consultório de retorno (R$)" value={pv.aluguelConsRetorno} onChange={sp('aluguelConsRetorno')} placeholder="Opcional — Ex.: 40,00" width="48%" />
+          </div>
+          <div className="vt-form-row">
+            <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Centro cirúrgico — cobrança</span><span className="vtf-inputwrap"><select className="vtf-input" value={pv.ccModo} onChange={(e) => sp('ccModo')(e.target.value)}><option value="">Não cadastrado</option><option value="fixo">Valor fixo</option><option value="hora">Por hora (faixas)</option><option value="periodo">Por período</option></select></span></label>
+            {(pv.ccModo === 'fixo' || pv.ccModo === 'periodo') && <VtField label={pv.ccModo === 'fixo' ? 'Centro cirúrgico (R$)' : 'Centro cirúrgico (R$ / período)'} value={pv.ccValor} onChange={sp('ccValor')} placeholder="Ex.: 300,00" width="48%" />}
+          </div>
+          {pv.ccModo === 'hora' && (
+            <div className="vt-form-row">
+              <VtField label="Até 1h (R$)" value={pv.cc1h} onChange={sp('cc1h')} placeholder="Ex.: 300,00" width="31%" />
+              <VtField label="Até 1h30 (R$)" value={pv.cc1h30} onChange={sp('cc1h30')} placeholder="Ex.: 450,00" width="31%" />
+              <VtField label="2h ou mais (R$)" value={pv.cc2h} onChange={sp('cc2h')} placeholder="Ex.: 500,00" width="31%" />
+            </div>
+          )}
+        </div>
         <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 10px', paddingTop: 12 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 10 }}>Dados para pagamento / transferência</div>
           <div className="vt-form-row"><VtField label="Chave PIX" value={f.pixChave || ''} onChange={s('pixChave')} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" width="100%" /></div>
@@ -3912,7 +4007,7 @@ function ParceiraModal({ data, onClose, onSave }) {
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
           {data.id && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={() => { onSave({ ...f, _del: true }); }}>Remover</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="vt-btn-primary" onClick={() => onSave(f)}>Salvar</button>
+          <button className="vt-btn-primary" onClick={submit}>Salvar</button>
         </div>
       </div>
     </div>
