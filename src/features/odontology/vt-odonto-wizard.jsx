@@ -386,6 +386,87 @@
     };
   }
 
+  /* ─── Ponte Volante → Contas a Receber (p30) ─────────────────
+     O exame volante salvo tem valor a cobrar DA CLÍNICA parceira,
+     mas o wizard gravava o exame só no histórico local — nada
+     chegava a fin.tx. As funções abaixo são PURAS sobre
+     (data, paciente, exame): devolvem o NOVO fin ou null (nada a
+     fazer). Idempotência pela chave volanteExamId = id do exame:
+     salvar/abrir de novo ATUALIZA o mesmo lançamento, nunca
+     duplica; depois de baixado (status 'pago'), o lançamento é do
+     Financeiro e a ponte não toca mais nele. */
+  function wizExamTotal(entry) {
+    if (!entry) return 0;
+    const b = entry.billing || {};
+    const charges = entry.charges !== undefined && entry.charges !== null ? entry.charges : b.charges;
+    const findings = Number(entry.findingsTotal) || 0;
+    const treat = (charges !== '' && charges !== undefined && charges !== null) ? (Number(charges) || 0) : findings;
+    const callout = Number(entry.callout !== undefined && entry.callout !== null ? entry.callout : b.callout) || 0;
+    const tax = Number(entry.taxRate !== undefined && entry.taxRate !== null ? entry.taxRate : b.taxRate) || 0;
+    const subtotal = treat + callout;
+    return Math.round((subtotal + subtotal * tax / 100) * 100) / 100;
+  }
+
+  function vtVolanteReceberSync(data, patient, entry) {
+    if (!data || !patient || !entry || !entry.id || !entry.volante) return null;
+    const fin = data.fin || { tx: [] };
+    const txs = fin.tx || [];
+    const payer = entry.parceiraNome || patient.parceiraNome || patient.owner || '';
+    const total = wizExamTotal(entry);
+    const idx = txs.findIndex((t) => t && t.volanteExamId === entry.id);
+    const atual = idx >= 0 ? txs[idx] : null;
+    if (atual && atual.status === 'pago') return null; // baixado: é do Financeiro
+    if (!(total > 0)) {
+      // sem valor: não cria; se a ponte tinha criado e ainda está
+      // pendente, retira o lançamento dela (nunca um baixado).
+      if (atual) { const nt = txs.slice(); nt.splice(idx, 1); return { ...fin, tx: nt }; }
+      return null;
+    }
+    const dateISO = /^\d{4}-\d{2}-\d{2}/.test(entry.date || '') ? String(entry.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const desc = 'Odontograma — ' + (entry.patientName || patient.name || '') + ' (volante · ' + payer + ')';
+    if (atual) {
+      if (Number(atual.value) === total && atual.desc === desc && atual.date === dateISO && atual.patient === payer) return null;
+      const nt = txs.slice();
+      nt[idx] = { ...atual, value: total, desc, date: dateISO, patient: payer, patientId: patient.id };
+      return { ...fin, tx: nt };
+    }
+    const novo = {
+      id: 'TV-' + entry.id, kind: 'receita', cat: 'Procedimento',
+      desc, patient: payer, patientId: patient.id,
+      value: total, date: dateISO, status: 'pendente', paidAt: null,
+      origem: 'volante', volanteExamId: entry.id,
+      parceiraId: entry.parceiraId || patient.parceiraId || '',
+    };
+    return { ...fin, tx: [novo, ...txs] };
+  }
+
+  function vtVolanteReceberReconciliar(data) {
+    if (!data) return null;
+    let fin = null;
+    (data.patients || []).filter((p) => p && p.volante).forEach((p) => {
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + p.id) || '[]'); } catch (e) { hist = []; }
+      (Array.isArray(hist) ? hist : []).forEach((entry) => {
+        const r = vtVolanteReceberSync(fin ? { ...data, fin } : data, p, entry);
+        if (r) fin = r;
+      });
+    });
+    return fin;
+  }
+
+  /* Aplica a ponte na store (salvar/abrir exame no wizard e
+     reconciliação do Financeiro). Devolve true se algo mudou. */
+  function vtVolanteReceberAplicar(patientId, entry) {
+    if (!window.VtStore || !patientId || !entry) return false;
+    const d = window.VtStore.getData() || {};
+    const patient = (d.patients || []).find((p) => p.id === patientId);
+    if (!patient) return false;
+    const fin = vtVolanteReceberSync(d, patient, entry);
+    if (!fin) return false;
+    window.VtStore.setData({ fin });
+    return true;
+  }
+
   function Step1Patient({ wiz, setW, onNext }) {
     const [selectedOwner, setSelectedOwner] = useState(wiz.ownerName || null);
     const [ownerQuery, setOwnerQuery] = useState('');
@@ -2219,6 +2300,15 @@
     const setW = (patch) => setWizRaw(p => ({ ...p, ...patch }));
     const wizWithDate = { ...wiz, date };
 
+    /* p30 — reabrir um exame volante já salvo reconcilia o
+       lançamento a receber dele: exames salvos antes da ponte
+       (o primeiro uso real) ganham o recebimento ao abrir, sem
+       refazer nada. Idempotente — abrir de novo não duplica. */
+    useEffect(() => {
+      if (initialData && initialData.volante) vtVolanteReceberAplicar(initialPatientId || wiz.patientId, initialData);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const captureStep3 = async () => {
       const equiFrame = document.querySelector('iframe[data-equi-chart="true"]');
       if (equiFrame && equiFrame.contentWindow) {
@@ -2318,6 +2408,10 @@
         }
       }
       localStorage.setItem(key, JSON.stringify(hist));
+      /* p30 — ponte volante: o valor do exame volante vira Contas a
+         Receber com a clínica parceira como pagadora (idempotente
+         por exame; ver vtVolanteReceberSync). */
+      if (entry.volante) vtVolanteReceberAplicar(wiz.patientId, entry);
       window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: wiz.patientId } }));
       window.vtToast && window.vtToast('Exame salvo com sucesso!', 'ok');
       onClose && onClose();
@@ -2354,5 +2448,5 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar });
 })();

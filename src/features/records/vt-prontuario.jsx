@@ -493,6 +493,14 @@ function PrHistorico({ history }) {
                     {e.value && <span className="vt-at-val">{e.value}</span>}
                   </div>
                   {e.notes && <div className="vt-at-notes">{e.notes}</div>}
+                  {e.odontoRef && e.odontoRef.source === 'wizard' && (
+                    <button className="vt-link" style={{ marginTop: 4, padding: 0 }} onClick={() => {
+                      let entry = null;
+                      try { entry = (JSON.parse(localStorage.getItem('vt-odonto-hist:' + e.odontoRef.patientId) || '[]') || []).find((h) => h.id === e.odontoRef.entryId) || null; } catch (err) { entry = null; }
+                      if (entry && window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(e.odontoRef.patientId, entry.id, entry);
+                      else window.vtToast('Não foi possível abrir o laudo deste odontograma.', 'err');
+                    }}>Ver laudo</button>
+                  )}
                 </div>
               </div>
             ))}
@@ -1308,6 +1316,39 @@ function buildHistory(patient, weights) {
     });
   });
   (((d.vaccines || {})[patient.id]) || []).forEach((v) => pushVac(v, undefined));
+  /* Rodada Ponte Volante (Parte A): os exames de odontograma salvos
+     pelo wizard/módulo vivem em localStorage 'vt-odonto-hist:<id>' e
+     NUNCA viravam eventos — o histórico clínico não mostrava o
+     odontograma realizado (paciente volante nem atendimento tem).
+     Agora cada exame salvo vira evento, lendo a chave que já existe
+     (exame antigo aparece sem refazer nada). Sem `value` de
+     propósito: o valor já entra pelo atendimento e contar de novo
+     inflaria o "Total gasto pelo tutor" — e no volante o pagador
+     é a clínica, não o tutor. `odontoRef` deixa o PrHistorico
+     abrir o laudo do exame salvo. */
+  try {
+    const odoHist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + patient.id) || '[]');
+    (Array.isArray(odoHist) ? odoHist : []).forEach((e) => {
+      if (!e || typeof e !== 'object') return;
+      const dt = /^\d{4}-\d{2}-\d{2}/.test(e.date || '')
+        ? (String(e.date).slice(8, 10) + '/' + String(e.date).slice(5, 7) + '/' + String(e.date).slice(0, 4))
+        : (e.date || '');
+      const trat = (e.treatments || []).map((t) => t && t.name).filter(Boolean);
+      const desc = e.source === 'wizard'
+        ? (trat.length ? trat.join(' · ') : ('Exame odontológico' + (e.species ? ' — ' + e.species : '')))
+        : (e.summary || 'Odontograma');
+      events.push({
+        date: dt, title: 'Odontograma', desc, vet: (e.vet || '').replace('M.V. ', ''),
+        color: '#14a8a0', cat: 'Procedimentos',
+        notes: [
+          (e.volante && e.parceiraNome) ? ('Volante · ' + e.parceiraNome) : null,
+          (e.anorm !== undefined && e.anorm !== null) ? (e.anorm + ' alterações') : null,
+          (e.tratados) ? (e.tratados + ' tratamentos') : null,
+        ].filter(Boolean).join(' · ') || undefined,
+        odontoRef: { patientId: patient.id, entryId: e.id || null, source: e.source || '' },
+      });
+    });
+  } catch (err) { /* histórico local indisponível — os demais eventos seguem */ }
   return events.sort((a, b) => parseBR(b.date) - parseBR(a.date));
 }
 

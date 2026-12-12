@@ -807,6 +807,15 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const lastExame = exList[0] || null;
   const atProc = history.find((a) => (a.procedimentos || []).length) || null;
   const lastProc = atProc ? atProc.procedimentos[atProc.procedimentos.length - 1] : null;
+  /* Rodada Ponte Volante (Parte A): os odontogramas salvos pelo
+     wizard vivem no histórico local do paciente
+     ('vt-odonto-hist:<id>') — a ficha não os lia em nenhum card
+     (só no modal da aba Odontograma). O mais recente entra em
+     "Últimos registros", como vacina/exame/procedimento. */
+  const odoHist = (() => { try { const h = JSON.parse(localStorage.getItem('vt-odonto-hist:' + p.id) || '[]'); return Array.isArray(h) ? h : []; } catch (e) { return []; } })();
+  const lastOdo = odoHist[0] || null;
+  const lastOdoData = lastOdo ? (/^\d{4}-\d{2}-\d{2}/.test(lastOdo.date || '') ? (String(lastOdo.date).slice(8, 10) + '/' + String(lastOdo.date).slice(5, 7) + '/' + String(lastOdo.date).slice(0, 4)) : (lastOdo.date || '—')) : '';
+  const lastOdoDesc = lastOdo ? ((lastOdo.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || lastOdo.summary || 'Exame odontológico') : '';
   const proximaConsulta = (() => {
     const d = window.VtStore && window.VtStore.getData();
     const ag = ((d && d.agendaAppts) || []).filter((a) => a.patient === p.name && a.status !== 'Cancelado').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -1018,13 +1027,14 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                     : anamneseRows.map(([l, v], i) => <p key={i}><b>{l}:</b> {v}</p>)}
                 </div>
               </div>
-              {(lastVac || lastExame || lastProc) && (
+              {(lastVac || lastExame || lastProc || lastOdo) && (
                 <div className="vt-card pf-ocard">
                   <div className="pf-ocard-hd teal"><VtIcon name="syringe" size={18} /> <b>Últimos registros</b></div>
                   <div className="pf-proc">
                     {lastVac && <div className="pf-proc-row"><span className="pf-proc-date">{lastVac.aplicacao || lastVac.data || '—'}</span><b>Vacina: {lastVac.tipo || lastVac.nome || 'Vacina'}</b>{lastVac.proxima ? <span style={{ color: 'var(--muted)' }}>próx. {lastVac.proxima}</span> : null}</div>}
                     {lastExame && <div className="pf-proc-row"><span className="pf-proc-date">{lastExame.data || '—'}</span><b>Exame: {lastExame.nome}</b>{lastExame.status ? <span style={{ color: 'var(--muted)' }}>{lastExame.status}</span> : null}{lastExame.resultado ? <span style={{ color: 'var(--muted)' }}>Resultado: {lastExame.resultado}</span> : null}</div>}
                     {lastProc && <div className="pf-proc-row"><span className="pf-proc-date">{atProc.date || '—'}</span><b>Procedimento: {lastProc.nome || 'Procedimento'}</b></div>}
+                    {lastOdo && <div className="pf-proc-row"><span className="pf-proc-date">{lastOdoData}</span><b>Odontograma: {lastOdoDesc}</b>{lastOdo.volante && lastOdo.parceiraNome ? <span style={{ color: 'var(--muted)' }}>volante · {lastOdo.parceiraNome}</span> : null}</div>}
                   </div>
                 </div>
               )}

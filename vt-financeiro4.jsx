@@ -601,6 +601,24 @@ function FluxoCaixaPrevistoReal({ fin }) {
   );
 }
 
+/* Rodada Ponte Volante (Parte C): partição do A Receber por mês.
+   A visão corrente mostra os pendentes do mês corrente (e futuros);
+   o que virou o mês em aberto vai para o Histórico de meses
+   passados — continua baixável, só muda de lugar. A data é a do
+   lançamento (t.date, a mesma exibida na linha: "lançado …");
+   lançamento de receita não tem campo de vencimento. Sem data
+   válida, o item fica na visão corrente (nada some). */
+function f4SplitReceber(pend, hojeISO) {
+  const mkAtual = String(hojeISO || f4Today()).slice(0, 7);
+  const atuais = [], historico = [];
+  (pend || []).forEach((t) => {
+    const mk = (t && t.date ? String(t.date) : '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(mk) && mk < mkAtual) historico.push(t); else atuais.push(t);
+  });
+  return { atuais, historico };
+}
+window.vtSplitReceber = f4SplitReceber;
+
 /* ============================================================
    Aba: A Receber (recepção/caixa — P1)
    Pendentes agrupados por paciente (nome, itens, total, forma,
@@ -611,6 +629,15 @@ function FluxoCaixaPrevistoReal({ fin }) {
 function AReceberV4() {
   const [fin, setFin] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
+    /* Rodada Ponte Volante (Parte B): ao abrir o A Receber,
+       reconcilia a ponte dos exames volantes — exame volante salvo
+       com valor (inclusive os salvos antes da ponte existir) ganha
+       o lançamento a receber com a clínica como pagadora, sem
+       duplicar. Idempotente: sem nada a reconciliar, nada muda. */
+    if (d && window.vtVolanteReceberReconciliar) {
+      const rec = window.vtVolanteReceberReconciliar(d);
+      if (rec) { if (window.VtStore) window.VtStore.setData({ fin: rec }); return rec; }
+    }
     return (d && d.fin) || { tx: [] };
   });
   const [modal, setModal] = vtUseState(null);
@@ -620,11 +647,37 @@ function AReceberV4() {
 
   const tx = (fin && fin.tx) || [];
   const pend = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && t.status === 'pendente');
-  const totalPend = pend.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  /* Rodada Ponte Volante (Parte C): visão corrente = mês corrente;
+     meses passados em aberto vão para o Histórico. Os totais da
+     visão corrente somam só o mês corrente. */
+  const splitReceber = f4SplitReceber(pend, f4Today());
+  const pendAtual = splitReceber.atuais;
+  const pendHist = splitReceber.historico;
+  const totalPend = pendAtual.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  const totalHist = pendHist.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
   const recebidoHoje = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && (t.status === 'pago' || t.status === 'recebido') && (t.paidAt || '').slice(0, 10) === f4Today()).reduce((s, t) => s + Number(t.value || t.val || 0), 0);
   const patientOf = (t) => t.patient || (((t.desc || '').split('—')[1] || '').trim()) || 'Sem paciente';
-  const groups = {};
-  pend.forEach((t) => { const k = patientOf(t); (groups[k] = groups[k] || []).push(t); });
+  const groupPend = (items) => { const g = {}; items.forEach((t) => { const k = patientOf(t); (g[k] = g[k] || []).push(t); }); return g; };
+  const groups = groupPend(pendAtual);
+  const groupsHist = groupPend(pendHist);
+  /* Lista agrupada por pagador — a MESMA para a visão corrente e
+     para o Histórico (a baixa é o mesmo openModal/vtDarBaixaFin). */
+  const renderGroups = (groupsMap) => Object.entries(groupsMap).map(([pac, items]) => (
+    <div key={pac} style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 2px 4px', borderBottom: '1px solid var(--line)' }}>
+        <b style={{ fontSize: 14 }}>{pac}</b>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{f4Money(items.reduce((s, t) => s + Number(t.value || t.val || 0), 0))} · {items.length} {items.length === 1 ? 'item' : 'itens'}</span>
+      </div>
+      {items.map((t) => (
+        <div key={t.id} className="fin-item">
+          <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {f4Fmt((t.date || '').slice(0, 10))}{t.parcelas ? ` · ${t.parcelas}x` : ''}{t.method ? ` · ${methodLabel(t)}` : ''}</i></span>
+          <span className="fin-tagm pend">Pendente</span>
+          <span className="fin-amt down">{f4Money(t.value || t.val || 0)}</span>
+          <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
+        </div>
+      ))}
+    </div>
+  ));
   const methodLabel = (t) => {
     const m = window.vtNormalizeMethod ? window.vtNormalizeMethod(t.method) : t.method;
     const found = (window.vtPayCfg ? window.vtPayCfg().methods : []).find((x) => x.id === m);
@@ -645,32 +698,26 @@ function AReceberV4() {
   return (
     <div>
       <div className="fin-row3">
-        <div className="fin-kpi"><div className="lbl">Total a receber</div><div className="val down">{f4Money(totalPend)}</div><div className="sub">{pend.length} pendência(s) · {Object.keys(groups).length} paciente(s)</div></div>
+        <div className="fin-kpi"><div className="lbl">Total a receber</div><div className="val down">{f4Money(totalPend)}</div><div className="sub">{pendAtual.length} pendência(s) · {Object.keys(groups).length} paciente(s){pendHist.length ? ` · +${pendHist.length} no histórico` : ''}</div></div>
         <div className="fin-kpi"><div className="lbl">Recebido hoje</div><div className="val up">{f4Money(recebidoHoje)}</div></div>
         <div className="fin-kpi"><div className="lbl">Caixa</div><div className="val">{(fin.caixa && fin.caixa.open) ? 'Aberto' : 'Fechado'}</div></div>
       </div>
       <div className="vt-card vt-sec">
         <h3 className="vt-sec-title">A receber · por paciente</h3>
         <div className="fin-list">
-          {pend.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>Nenhuma conta pendente. 🎉</p>}
-          {Object.entries(groups).map(([pac, items]) => (
-            <div key={pac} style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 2px 4px', borderBottom: '1px solid var(--line)' }}>
-                <b style={{ fontSize: 14 }}>{pac}</b>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>{f4Money(items.reduce((s, t) => s + Number(t.value || t.val || 0), 0))} · {items.length} {items.length === 1 ? 'item' : 'itens'}</span>
-              </div>
-              {items.map((t) => (
-                <div key={t.id} className="fin-item">
-                  <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {f4Fmt((t.date || '').slice(0, 10))}{t.parcelas ? ` · ${t.parcelas}x` : ''}{t.method ? ` · ${methodLabel(t)}` : ''}</i></span>
-                  <span className="fin-tagm pend">Pendente</span>
-                  <span className="fin-amt down">{f4Money(t.value || t.val || 0)}</span>
-                  <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
-                </div>
-              ))}
-            </div>
-          ))}
+          {pendAtual.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>{pendHist.length ? 'Nenhuma conta pendente neste mês — as de meses passados estão no Histórico abaixo.' : 'Nenhuma conta pendente. 🎉'}</p>}
+          {renderGroups(groups)}
         </div>
       </div>
+      {pendHist.length > 0 && (
+        <div className="vt-card vt-sec">
+          <h3 className="vt-sec-title">Histórico · meses passados</h3>
+          <p className="vt-muted" style={{ fontSize: 12, marginTop: -6 }}>Pendências lançadas em meses anteriores e ainda não recebidas — continuam aqui até a baixa, que é feita pelo mesmo botão. Total: {f4Money(totalHist)} · {pendHist.length} pendência(s).</p>
+          <div className="fin-list">
+            {renderGroups(groupsHist)}
+          </div>
+        </div>
+      )}
       <div className="vt-card vt-sec">
         <h3 className="vt-sec-title">Recebidos recentes · recibo interno</h3>
         <p className="vt-muted" style={{ fontSize: 12, marginTop: -6 }}>Recibo interno da clínica — não é nota fiscal (NFSe). Para nota fiscal é necessário provedor e certificado.</p>
