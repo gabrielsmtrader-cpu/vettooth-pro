@@ -439,8 +439,6 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const [layout, setLayout] = vtUseState('cards');
   const [filterVet, setFilterVet] = vtUseState('Todos');
   const [heroQ, setHeroQ] = vtUseState('');
-  // ITEM 3 — paciente aguardando a escolha do tipo no walk-in ("Atender agora")
-  const [walkIn, setWalkIn] = vtUseState(null);
 
   const findPatient = (id) => patients.find((p) => p.id === id);
   const persistAgenda = (next) => { setAgenda(next); if (store) store.setData({ agendaAppts: next }); };
@@ -491,37 +489,28 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     // Item 1: backTo da visão do prontuário ('list' ou 'ficha:<patientId>')
     const backTo = opts.backTo || 'list';
     const p = findPatient(at.patientId); if (!p) return;
-    // AB2 (B2): atendimento ATIVO (agendado/confirmado/aguardando/em
-    // andamento) de modelo odonto abre na visão do odontograma — a
-    // mesma decisão do iniciarAt. Antes, abrir pelo card, pela ficha ou
-    // pela busca caía sempre no prontuário clínico, qualquer que fosse
-    // o modelo. Atendimento concluído continua abrindo o prontuário,
-    // para leitura do registro.
-    const _m = at.consultModel || (window.vtModelForType ? window.vtModelForType(at.type) : 'geral');
-    if (_m === 'odonto' && openOdonto && vtIsAgendado(at.status) && !at.fechamento) { openOdonto(at.patientId, opts.odontoFrom || (backTo.indexOf('ficha:') === 0 ? { module: 'pacientes', patientId: at.patientId } : { module: 'atendimentos', patientId: at.patientId, atendimentoId: at.id, via: 'list' })); return; }
+    // Rodada Fluxo de Consulta (2026-12-11): abrir um atendimento —
+    // ativo ou concluído, de qualquer modelo — cai SEMPRE no
+    // prontuário. O desvio da AB2 (B2), que mandava atendimento ativo
+    // de modelo odonto direto para o odontograma, foi removido a
+    // pedido do Gabriel: "Odontograma é diferente de consulta." O
+    // gráfico é acessado pela pílula Odontograma do prontuário.
     const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
     setView({ mode: 'pront', patient: p, at: merged, backTo });
   };
-  // ITEM 1+3 (merge) — openNew unificado: o 2º argumento pode ser o backTo
-  // (string 'list' | 'ficha:<id>', vindo do foco do Item 1) ou o modelo dos
-  // chips do walk-in (objeto { id, label }, Item 3). Sem modelo, o prBlank
-  // nasce Clínica Geral como sempre; com modelo, a escolha vai como base ao
-  // prBlank. Walk-in de Odontologia persiste e abre direto no odontograma
-  // (mesmo desvio do openExisting), registrando a origem p/ o voltar.
+  // Rodada Fluxo de Consulta (2026-12-11): openNew NÃO pergunta mais o
+  // modelo na criação — os chips de modelo do walk-in (Item 3) foram
+  // removidos a pedido do Gabriel ("deixa só a seleção interna da ficha
+  // do paciente"). O atendimento nasce pelo prBlank padrão, sem modelo
+  // travado, e abre o prontuário; o modelo é escolhido na aba Consulta.
+  // O 2º argumento é só o backTo (string 'list' | 'ficha:<id>', vindo do
+  // foco do Item 1; objeto com backTo segue tolerado). Também saiu o
+  // desvio que abria o odontograma ao criar atendimento odonto.
   const openNew = (p, arg) => {
-    let backTo = 'list'; let model = null;
+    let backTo = 'list';
     if (typeof arg === 'string') backTo = arg;
-    else if (arg && typeof arg === 'object') { model = arg; if (arg.backTo) backTo = arg.backTo; }
-    const ensured = window.prEnsure(window.prBlank(p, model ? { type: model.label, consultModel: model.id } : undefined), p);
-    if ((ensured.consultModel || 'geral') === 'odonto' && openOdonto) {
-      const nextAtList = [ensured, ...atend];
-      setAtend(nextAtList);
-      if (store) store.setData({ atendimentos: nextAtList });
-      openOdonto(p.id, backTo.indexOf('ficha:') === 0
-        ? { module: 'pacientes', patientId: p.id }
-        : { module: 'atendimentos', via: 'prontuario', patientId: p.id, atendimentoId: ensured.id, backTo });
-      return;
-    }
+    else if (arg && typeof arg === 'object' && arg.backTo) backTo = arg.backTo;
+    const ensured = window.prEnsure(window.prBlank(p), p);
     setView({ mode: 'pront', patient: p, at: ensured, backTo });
   };
   // Item 1: reabrir o prontuário DIRETO (sem o desvio para o odontograma
@@ -553,19 +542,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
         const newAt = window.prBlank ? window.prBlank(p, base) : {};
         const ensured = window.prEnsure ? window.prEnsure(newAt, p) : newAt;
-        // AB2 (B2): "Iniciar Atendimento" vindo da Agenda com modelo
-        // odonto abre o odontograma, como o iniciarAt da lista — antes
-        // caía sempre no prontuário clínico. O atendimento é persistido
-        // antes de sair (no caminho do prontuário, quem grava é o
-        // autosave do shell).
-        if ((ensured.consultModel || 'geral') === 'odonto' && openOdonto) {
-          const nextAtList = [ensured, ...atend];
-          setAtend(nextAtList);
-          if (store) store.setData({ atendimentos: nextAtList });
-          openOdonto(p.id, { module: 'atendimentos', patientId: p.id, via: 'list' });
-        } else {
-          setView({ mode: 'pront', patient: p, at: ensured, backTo: 'list' });
-        }
+        // Rodada Fluxo de Consulta (2026-12-11): "Iniciar Atendimento"
+        // vindo da Agenda abre SEMPRE o prontuário, qualquer que seja o
+        // modelo — saiu o desvio da AB2 (B2) que abria o odontograma
+        // para modelo odonto. Quem grava o atendimento é o autosave do
+        // shell (commit inclui registro novo na lista).
+        setView({ mode: 'pront', patient: p, at: ensured, backTo: 'list' });
       } else {
         window.vtToast('Paciente "' + (appt.patient || '') + '" não encontrado no cadastro.', 'err');
       }
@@ -871,24 +853,18 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     setFecharMesOpen(false); setTab('historico');
     window.vtToast(mesAtualLabel + ' arquivado com sucesso!', 'ok');
   };
-  // iniciar: Agendado → Em andamento + abre o PRONTUÁRIO CLÍNICO, não o
-  // odontograma (auditoria §1) — exceto quando o MODELO do tipo é 'odonto',
-  // que mantém o caminho existente para o odontograma (arquivos de odonto
-  // não mexidos). A decisão agora é pelo modelo do tipo
-  // (vtModelForType/consultModel); a regex existe só como fallback dentro
-  // de vtModelForType para tipo sem model.
+  // iniciar: Agendado → Em andamento + abre o PRONTUÁRIO CLÍNICO —
+  // para TODOS os modelos. Rodada Fluxo de Consulta (2026-12-11):
+  // saiu a exceção da AB2 que mandava o modelo 'odonto' para o
+  // odontograma (e gravava o consultModel derivado no registro): o
+  // Gabriel separou as coisas — "Odontograma é diferente de
+  // consulta" — e o modelo passa a ser escolhido só dentro da ficha.
   const iniciarAt = (a) => {
-    const model = a.consultModel || (window.vtModelForType ? window.vtModelForType(a.type) : 'geral');
-    const next = { ...a, status: 'em_andamento', ...(a.consultModel ? {} : { consultModel: model }) };
+    const next = { ...a, status: 'em_andamento' };
     const nextAt = atend.map((x) => x.id === a.id ? next : x);
     setAtend(nextAt); if (store) store.setData({ atendimentos: nextAt });
-    if (model === 'odonto') {
-      window.vtToast('Atendimento iniciado. Abrindo odontograma…', 'ok');
-      if (openOdonto) openOdonto(a.patientId, { module: 'atendimentos', patientId: a.patientId, atendimentoId: a.id, via: 'list' });
-    } else {
-      window.vtToast('Atendimento iniciado. Abrindo prontuário clínico…', 'ok');
-      openExisting(next);
-    }
+    window.vtToast('Atendimento iniciado. Abrindo prontuário clínico…', 'ok');
+    openExisting(next);
   };
   // finalizar: Em andamento → Concluído + cria lançamento no Financeiro
   // finalizar: Em andamento → Concluído + cria lançamento no Financeiro
@@ -925,10 +901,9 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     window.vtToast('Atendimento cancelado.', 'ok');
   };
   const retornoAt = (a) => { window.vtToast('Abra a Agenda para marcar o retorno de ' + a.patientName + '.', 'ok'); };
-  // ITEM 3 — modelos dos chips do walk-in: a MESMA lista do seletor de
-  // especialidade do prontuário (PrConsulta, vt-prontuario-exam.jsx):
-  // window.vtConsultModels() com fallback em window.PR.consultModels.
-  const walkModels = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels) || [];
+  // Rodada Fluxo de Consulta: os chips de modelo do walk-in (Item 3)
+  // foram removidos — "Atender agora" cria o atendimento direto, sem
+  // perguntar o modelo; a escolha é só dentro da ficha (PrConsulta).
   const heroResults = patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(heroQ.toLowerCase()) || (p.owner || '').toLowerCase().includes(heroQ.toLowerCase())));
 
   // ----- listas por aba (Bloco 3) -----
@@ -1056,22 +1031,11 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
               <div key={p.id} className="pr-pick-row" style={{ cursor: 'default' }}>
                 <PetAvatar p={p} />
                 <span style={{ flex: 1 }}><b>{p.name}</b><i>{[p.species, p.breed, p.owner].filter(Boolean).join(' · ')}</i></span>
-                <button className="vt-btn-primary" onClick={() => setWalkIn(walkIn && walkIn.id === p.id ? null : p)}>Atender agora</button>
+                <button className="vt-btn-primary" onClick={() => { setHeroQ(''); openNew(p); }}>Atender agora</button>
                 <button className="vt-btn-ghost" onClick={() => openPatient && openPatient(p.id)}>Ver ficha</button>
               </div>
             ))}
             {heroResults.length === 0 && <p className="pr-empty" style={{ padding: '10px 4px' }}>Nenhum paciente encontrado para “{heroQ}”.</p>}
-          </div>
-        )}
-        {walkIn && (
-          <div className="vt-at-central-results">
-            <p style={{ margin: '4px 4px 8px', fontSize: 13 }}>Atender agora — <b>{walkIn.name}</b>: escolha o tipo da consulta</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '0 4px 4px' }}>
-              {walkModels.map((m) => (
-                <button key={m.id} className="vt-btn-ghost" onClick={() => { const p = walkIn; setWalkIn(null); setHeroQ(''); openNew(p, m); }}>{m.label}</button>
-              ))}
-              <button className="vt-btn-ghost" onClick={() => setWalkIn(null)}>Cancelar</button>
-            </div>
           </div>
         )}
       </div>

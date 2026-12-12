@@ -532,17 +532,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
       if (trocou) patchObj.itens = nextItens;
     }
     patch(patchObj);
-    /* AB2 (B2): escolher a especialidade Odontologia num atendimento
-       ATIVO abre o odontograma — o modelo odonto é definido aqui
-       dentro do shell (era o caminho do reteste, que caía no
-       formulário clínico). Atendimento concluído (com fechamento) ou
-       shell sem o callback: comportamento atual (formulário). */
-    const ativo = !at.fechamento && ['agendado', 'confirmado', 'aguardando', 'em_andamento'].includes(at.status || 'em_andamento');
-    if (m.id === 'odonto' && onPickOdonto && ativo) {
-      window.vtToast(`Especialidade "${m.label}" selecionada.${precoConsulta ? ' Valor: ' + precoConsulta : ''} Abrindo odontograma…`, 'ok');
-      onPickOdonto({ ...at, ...patchObj });
-      return;
-    }
+    /* Rodada Fluxo de Consulta (2026-12-11): escolher a especialidade
+       Odontologia mostra o FORMULÁRIO da consulta odontológica aqui
+       mesmo. O desvio da AB2 (B2) — que chamava onPickOdonto e abria o
+       odontograma ao escolher o modelo — foi removido a pedido do
+       Gabriel: "Odontograma é diferente de consulta." O gráfico segue
+       a um clique, na pílula Odontograma do cabeçalho do prontuário
+       (onOpenOdonto); o prop onPickOdonto deixa de ser usado. */
     setView('form');
     window.vtToast(`Especialidade "${m.label}" selecionada.${precoConsulta ? ' Valor: ' + precoConsulta : ''}`, 'ok');
   };
