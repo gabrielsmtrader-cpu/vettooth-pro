@@ -658,7 +658,62 @@ function PrProcedimentos({ at, patch }) {
 }
 
 /* ---------- Orçamento ---------- */
-const ORC_TIPOS = ['Procedimento', 'Exame', 'Medicamento', 'Material', 'Taxa'];
+const ORC_TIPOS = ['Procedimento', 'Exame', 'Medicamento', 'Vacina', 'Curativo', 'Material', 'Taxa'];
+/* Rodada Orçamento (2026-12-11) — montar o orçamento SELECIONANDO o
+   que já está configurado (Catálogo de Serviços e Estoque) e converter
+   de verdade em procedimento. Helpers PUROS (sem window/React) para a
+   lógica poder ser testada fora da tela:
+   - orcLinhaServico: linha do orçamento a partir de um serviço do
+     catálogo — valor = preço configurado; custo = custo do kit
+     calculado por quem chama (vtServiceCusto) ou o custo gravado;
+     a linha guarda svcId + snapshot dos insumos do kit.
+   - orcLinhaEstoque: linha a partir de um item do estoque — tipo pela
+     categoria (Medicamento/Vacina viram o tipo; o resto é Material);
+     custo = custo por unidade de uso calculado por quem chama
+     (custo da embalagem ÷ conteúdo); valor nasce 0: o estoque NÃO tem
+     preço de venda configurado, e pré-preencher com o custo exporia
+     custo como preço no documento do cliente.
+   - orcLinhasParaProcedimentos: a conversão — cada linha do orçamento
+     vira UMA linha de at.procedimentos com valor/custo TOTAIS
+     (unitário × qtd, que é o formato das linhas de procedimentos) e os
+     insumos escalados pela qtd. A linha NÃO baixa estoque aqui: quem
+     baixa é o finalizarAtendimento, a partir dos insumos da linha —
+     uma única vez, no fechamento (mesmo mecanismo dos itens do
+     atendimento). Linhas livres legadas (sem svcId/itemId) viram
+     linhas de dinheiro, sem insumos. */
+function orcRound2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function orcLinhaServico(sv, custoKit) {
+  return {
+    tipo: sv.tipo || 'Procedimento', nome: sv.nome || '', qtd: 1,
+    valor: Number(sv.preco) || 0,
+    custo: orcRound2(custoKit !== undefined && custoKit !== null ? custoKit : (Number(sv.custo) || 0)),
+    svcId: sv.id || null,
+    insumos: (sv.insumos || []).map((ins) => ({ itemId: ins.itemId, nome: ins.nome || ins.itemName || '', qty: Number(ins.qty) || 1, unit: ins.unit || 'un' })),
+  };
+}
+function orcLinhaEstoque(item, custoUnit) {
+  const tipo = item.categoria === 'Medicamento' ? 'Medicamento' : (item.categoria === 'Vacina' ? 'Vacina' : 'Material');
+  return {
+    tipo, nome: item.name || '', qtd: 1, valor: 0,
+    custo: orcRound2(custoUnit),
+    itemId: item.id || null,
+    insumos: [{ itemId: item.id, nome: item.name || '', qty: 1, unit: item.unit || 'un' }],
+  };
+}
+function orcLinhasParaProcedimentos(items, convId) {
+  return (items || []).filter((r) => (r.nome || '').trim() || r.svcId || r.itemId).map((r) => {
+    const qtd = Number(r.qtd) || 1;
+    return {
+      nome: r.nome || r.tipo || 'Item do orçamento',
+      valor: orcRound2((Number(r.valor) || 0) * qtd),
+      custo: orcRound2((Number(r.custo) || 0) * qtd),
+      tempo: '',
+      svcId: r.svcId || null,
+      deOrcamento: convId,
+      insumos: (r.insumos || []).map((ins) => ({ itemId: ins.itemId, nome: ins.nome || '', qty: (Number(ins.qty) || 1) * qtd, unit: ins.unit || 'un' })),
+    };
+  });
+}
 function PrOrcamento({ at, patch, patient }) {
   const o = at.orcamento;
   const setOrc = (patchO) => patch({ orcamento: { ...o, ...patchO } });
@@ -671,6 +726,53 @@ function PrOrcamento({ at, patch, patient }) {
   const total = Math.max(0, subtotal + (Number(o.taxa) || 0) - (Number(o.desconto) || 0));
   const lucro = total - custo;
   const margem = total > 0 ? (lucro / total) * 100 : 0;
+  /* Rodada Orçamento — seletores do que já está configurado e a
+     conversão REAL em procedimento (o botão era um toast falso).
+     Convertido, o orçamento vira snapshot: as linhas travam aqui e
+     passam a viver em at.procedimentos (com insumos); a baixa do
+     estoque acontece no fechamento, pelo finalizarAtendimento. */
+  const convertido = !!o.convertido;
+  const jaFechado = !!(at.fechamento && at.fechamento.atId === at.id);
+  const [estQ, setEstQ] = lUse('');
+  const svcAll = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
+  const invAll = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.inventory) || []; })();
+  const custoUnitEstoque = (item) => {
+    const cont = Number(String((item && item.conteudo) || '').replace(',', '.'));
+    const base = window.PR && window.PR.parseMoney ? window.PR.parseMoney(item.cost) : (Number(item.cost) || 0);
+    return base / (cont > 0 ? cont : 1);
+  };
+  const addServico = (sv) => {
+    const cKit = window.vtServiceCusto ? window.vtServiceCusto(sv) : 0;
+    setOrc({ items: [...items, orcLinhaServico(sv, cKit || Number(sv.custo) || 0)] });
+    window.vtToast(`"${sv.nome}" adicionado do catálogo.`, 'ok');
+  };
+  const addEstoque = (item) => {
+    setOrc({ items: [...items, orcLinhaEstoque(item, custoUnitEstoque(item))] });
+    setEstQ('');
+    window.vtToast(`"${item.name}" adicionado do estoque — defina o valor da linha.`, 'ok');
+  };
+  const estResultados = estQ.trim() ? invAll.filter((x) => (x.name || '').toLowerCase().includes(estQ.trim().toLowerCase())).slice(0, 8) : [];
+  const converter = () => {
+    if (!items.length) { window.vtToast('Adicione itens ao orçamento.', 'err'); return; }
+    if (convertido || jaFechado) return;
+    const convId = 'OC' + Date.now().toString(36);
+    const rows = orcLinhasParaProcedimentos(items, convId);
+    if (!rows.length) { window.vtToast('Dê nome a pelo menos um item antes de converter.', 'err'); return; }
+    patch({
+      procedimentos: [...(at.procedimentos || []), ...rows],
+      orcamento: { ...o, convertido: true, convertidoEm: window.PR.todayBR(), convId, aprovado: true },
+    });
+    persistOrc('aprovado');
+    window.vtToast(`Orçamento convertido: ${rows.length} item(ns) em Procedimentos. A baixa do estoque ocorre na finalização.`, 'ok');
+  };
+  const desfazerConversao = () => {
+    if (!convertido || jaFechado) return;
+    patch({
+      procedimentos: (at.procedimentos || []).filter((r) => r.deOrcamento !== o.convId),
+      orcamento: { ...o, convertido: false, convertidoEm: null, convId: null },
+    });
+    window.vtToast('Conversão desfeita — os itens saíram de Procedimentos e o orçamento voltou a ser editável.', 'ok');
+  };
   const persistOrc = (status) => {
     if (!items.length) { window.vtToast('Adicione itens ao orçamento.', 'err'); return; }
     const d = window.VtStore.getData() || {};
@@ -717,6 +819,7 @@ function PrOrcamento({ at, patch, patient }) {
       <div className="pr-sec-head">
         <div><h2 className="pr-h">Orçamento</h2><p className="pr-h-sub">Montado sem sair do atendimento</p></div>
         {o.aprovado && <span className="pr-status-pill finalizado" style={{ alignSelf: 'center' }}>Aprovado</span>}
+        {convertido && <span className="pr-status-pill" style={{ alignSelf: 'center', background: '#e0f2f1', color: 'var(--teal-d)' }}>Convertido em procedimento</span>}
       </div>
       <div className="pr-2col" style={{ gridTemplateColumns: '1.7fr 1fr', alignItems: 'start' }}>
         <div className="vt-card vt-sec">
@@ -726,18 +829,48 @@ function PrOrcamento({ at, patch, patient }) {
               <tbody>
                 {items.map((r, i) => (
                   <tr key={i}>
-                    <td><select value={r.tipo} onChange={(e) => upd(i, 'tipo', e.target.value)}>{ORC_TIPOS.map((t) => <option key={t}>{t}</option>)}</select></td>
-                    <td><input value={r.nome} onChange={(e) => upd(i, 'nome', e.target.value)} placeholder="Descrição" /></td>
-                    <td><input className="num" value={r.qtd} onChange={(e) => upd(i, 'qtd', e.target.value.replace(/\D/g, ''))} /></td>
-                    <td><input className="num" value={r.valor} onChange={(e) => upd(i, 'valor', e.target.value.replace(/\D/g, ''))} /></td>
+                    <td><select value={r.tipo} disabled={convertido} onChange={(e) => upd(i, 'tipo', e.target.value)}>{ORC_TIPOS.map((t) => <option key={t}>{t}</option>)}</select></td>
+                    <td><input value={r.nome} disabled={convertido} onChange={(e) => upd(i, 'nome', e.target.value)} placeholder="Descrição" /></td>
+                    <td><input className="num" value={r.qtd} disabled={convertido} onChange={(e) => upd(i, 'qtd', e.target.value.replace(/\D/g, ''))} /></td>
+                    <td><input className="num" value={r.valor} disabled={convertido} onChange={(e) => upd(i, 'valor', e.target.value.replace(/\D/g, ''))} /></td>
                     <td className="num" style={{ fontWeight: 700 }}>{window.PR.money((Number(r.valor) || 0) * (Number(r.qtd) || 1))}</td>
-                    <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
+                    <td>{!convertido && <button className="pr-del-btn" onClick={() => del(i)}>✕</button>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-          <button className="pr-addrow" onClick={add}><VtIcon name="plus" size={14} /> Adicionar item</button>
+          {!convertido && <button className="pr-addrow" onClick={add}><VtIcon name="plus" size={14} /> Adicionar item</button>}
+          {convertido ? (
+            <p className="vt-muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>Orçamento convertido em {o.convertidoEm || ''} — os itens estão em <b>Procedimentos</b> e este orçamento virou um retrato do que foi convertido. Para alterar os itens, desfaça a conversão (o atendimento ainda não foi finalizado).</p>
+          ) : (
+            <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+              {svcAll.length > 0 && (
+                <div style={{ marginBottom: 12 }}>
+                  <span style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, display: 'block' }}>Catálogo de serviços:</span>
+                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                    {svcAll.map((sv) => (
+                      <button key={sv.id} className="pr-quickpick-btn" style={prChipStyle(false)} onClick={() => addServico(sv)} title={`Tipo: ${sv.tipo} · Preço: R$ ${(Number(sv.preco) || 0).toFixed(2)}${sv.insumos && sv.insumos.length ? ' · Kit: ' + sv.insumos.length + ' insumo(s) (baixa na finalização)' : ''}`}>
+                        + {sv.nome} <span style={{ opacity: .7, fontSize: 11 }}>({window.PR.money(sv.preco || 0)})</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <span style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, display: 'block' }}>Estoque (insumos e medicamentos):</span>
+                <div style={{ position: 'relative', maxWidth: 430 }}>
+                  <input value={estQ} onChange={(e) => setEstQ(e.target.value)} placeholder="Buscar no estoque…" style={{ width: '100%', padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+                  {estResultados.length > 0 && (
+                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
+                      {estResultados.map((x) => <button key={x.id} onClick={() => addEstoque(x)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} <span style={{ opacity: .65 }}>({x.qty} {x.unit}{x.categoria ? ' · ' + x.categoria : ''})</span></button>)}
+                    </div>
+                  )}
+                </div>
+                <p className="vt-muted" style={{ fontSize: 12, margin: '6px 0 0' }}>Item do estoque entra com o <b>custo</b> configurado e o <b>valor em branco</b> — defina o preço na linha. Ao converter e finalizar, a quantidade baixa do estoque.</p>
+              </div>
+            </div>
+          )}
         </div>
         <div className="vt-stack">
           <div className="vt-card vt-sec">
@@ -754,7 +887,9 @@ function PrOrcamento({ at, patch, patient }) {
           <div className="vt-card vt-sec" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             <button className="vt-btn-primary" onClick={() => { persistOrc(); window.vtToast('Orçamento salvo em Finanças › Orçamentos.', 'ok'); }}><VtIcon name="plus" size={15} /> Salvar orçamento</button>
             <button className={o.aprovado ? 'vt-btn-ghost' : 'vt-btn-primary'} style={{ background: o.aprovado ? '' : 'var(--green)' }} onClick={() => { const na = !o.aprovado; setOrc({ aprovado: na }); persistOrc(na ? 'aprovado' : 'pendente'); window.vtToast(na ? 'Orçamento aprovado.' : 'Aprovação removida.', 'ok'); }}>{o.aprovado ? 'Cancelar aprovação' : '✓ Aprovar'}</button>
-            <button className="vt-btn-ghost" onClick={() => window.vtToast('Convertido em procedimento.', 'ok')}><VtIcon name="tooth" size={15} /> Converter em procedimento</button>
+            {!convertido
+              ? <button className="vt-btn-ghost" onClick={converter}><VtIcon name="tooth" size={15} /> Converter em procedimento</button>
+              : (!jaFechado && <button className="vt-btn-ghost" onClick={desfazerConversao}><VtIcon name="tooth" size={15} /> Desfazer conversão</button>)}
             <button className="vt-btn-ghost" onClick={sendWa}>💬 Enviar por WhatsApp</button>
             <button className="vt-btn-ghost" onClick={openDocEditor}><VtIcon name="receipt" size={15} /> Gerar PDF</button>
           </div>

@@ -637,7 +637,10 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   const custo = items.reduce((s, i) => s + pmVal(i.custo), 0);
   const lucro = total - custo;
 
-  const orcAprovado = at.orcamento && at.orcamento.aprovado && (at.orcamento.items || []).length > 0;
+  // Rodada Orçamento: orçamento CONVERTIDO não soma o agregado aqui —
+  // as linhas dele já estão nos itens via at.procedimentos (com
+  // insumos); somar o agregado cobraria em dobro.
+  const orcAprovado = at.orcamento && at.orcamento.aprovado && !at.orcamento.convertido && (at.orcamento.items || []).length > 0;
   const orcTotal = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0) : 0;
   const orcCusto = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.custo) || 0) * (Number(i.qtd) || 1), 0) : 0;
   // Orçamento aprovado é SOMADO ao total e cobrado neste fechamento, como

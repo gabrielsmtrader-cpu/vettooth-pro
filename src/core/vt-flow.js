@@ -354,9 +354,13 @@
       });
     }
     // Orçamento aprovado: 1 item agregado, somado ao total — e só 1.
+    // Rodada Orçamento (2026-12-11): orçamento CONVERTIDO não gera o
+    // agregado — as linhas dele já viraram linhas de at.procedimentos
+    // (com insumos) na conversão e entram pelo bloco de procedimentos;
+    // somar o agregado também cobraria tudo em dobro.
     var orc = at.orcamento || {};
     var temProc = (at.procedimentos || []).length > 0;
-    if (opts.incluirOrcamento !== false && orc.aprovado && (orc.items || []).length &&
+    if (opts.incluirOrcamento !== false && orc.aprovado && !orc.convertido && (orc.items || []).length &&
         !(opts.orcamentoSomenteSemProcedimentos && temProc)) {
       var orcTotal = round2((orc.items || []).reduce(function (s, it) {
         return s + parseMoney(it.valor) * (Number(it.qtd) || 1);
