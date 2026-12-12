@@ -1182,6 +1182,32 @@ function buildHistory(patient, weights) {
       cat: 'Exames',
     });
   });
+  /* Rodada Anexos: os anexos do paciente viram eventos 'Documentos'
+     do histórico clínico. O filtro Documentos existia em PR_HIST_CATS,
+     mas nenhum evento recebia essa categoria — nem os anexos dos
+     atendimentos (at.anexos) apareciam na linha do tempo. Sem `value`
+     de propósito: o valor já está no evento do atendimento e contar
+     de novo inflaria o "Total gasto pelo tutor" do Resumo. */
+  ((pFresco && pFresco.anexos) || []).forEach((r) => {
+    if (!r || !r.nome) return;
+    events.push({
+      date: r.data || '', title: 'Documento — ' + (r.titulo || r.nome), desc: r.nome,
+      vet: r.autor || '', color: '#64748b',
+      notes: (r.titulo && r.titulo !== r.nome) ? r.titulo : (r.kind === 'img' ? 'Foto anexada na ficha do paciente' : 'Documento anexado na ficha do paciente'),
+      cat: 'Documentos',
+    });
+  });
+  ats.forEach((a) => {
+    (a.anexos || []).forEach((f) => {
+      if (!f || !f.nome) return;
+      events.push({
+        date: a.date, title: 'Anexo — ' + f.nome, desc: f.nome,
+        vet: (a.vet || '').replace('M.V. ', ''), color: '#64748b',
+        notes: f.preview ? 'Arquivo anexado no atendimento' : 'Anexo sem conteúdo salvo (anterior à correção de anexos)',
+        cat: 'Documentos',
+      });
+    });
+  });
   (((d.vaccines || {})[patient.id]) || []).forEach((v) => pushVac(v, undefined));
   return events.sort((a, b) => parseBR(b.date) - parseBR(a.date));
 }

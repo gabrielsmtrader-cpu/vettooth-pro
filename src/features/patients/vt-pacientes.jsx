@@ -468,6 +468,109 @@ window.vtAddExamResult = function (patientId, dados) {
   window.VtStore.setData({ patients: list });
   return entry;
 };
+/* Rodada Anexos: anexos diretos da FICHA do paciente
+   (patient.anexos) — documentos e fotos que não pertencem a um
+   atendimento específico, COM identificação (título do que é o
+   arquivo), data e autor. O arquivo usa o mesmo formato dos anexos
+   da rodada P0: {nome, kind, size, preview} (preview = data URL),
+   achatado na entrada junto de titulo/data/autor. Antes desta
+   rodada a ficha não tinha NENHUM envio de arquivo de uso geral:
+   as abas Fotos/Arquivos só mostravam, em modo leitura, os anexos
+   vindos dos atendimentos. */
+window.vtAnexoKind = function (name, type) {
+  if (/pdf/i.test(type || '') || /\.pdf$/i.test(name || '')) return 'pdf';
+  if (/image/i.test(type || '')) return 'img';
+  if (/\.(docx?|txt|rtf)$/i.test(name || '')) return 'doc';
+  return 'other';
+};
+window.vtAnexoFmtSize = function (bytes) {
+  return bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+};
+window.vtAddPatientAnexo = function (patientId, dados) {
+  const arquivo = (dados && dados.arquivo) || null;
+  if (!patientId || !arquivo || !arquivo.preview) return null;
+  const d = window.VtStore && window.VtStore.getData();
+  if (!d) return null;
+  const list = (d.patients || []).slice();
+  const idx = list.findIndex((x) => x.id === patientId);
+  if (idx < 0) return null;
+  const entry = {
+    id: 'AN' + Date.now().toString(36),
+    titulo: String((dados && dados.titulo) || '').trim() || arquivo.nome || 'Anexo',
+    nome: arquivo.nome || 'arquivo', kind: arquivo.kind || 'other',
+    size: arquivo.size || '', preview: arquivo.preview,
+    data: (dados && dados.data) || (window.PR ? window.PR.todayBR() : ''),
+    autor: window.vtAutorAtual ? window.vtAutorAtual() : '',
+  };
+  const np = { ...list[idx] };
+  np.anexos = [...(np.anexos || []), entry];
+  list[idx] = np;
+  window.VtStore.setData({ patients: list });
+  return entry;
+};
+/* Abre um arquivo salvo ({preview} em data URL) numa nova aba, via
+   blob — o mesmo comportamento do openAnexo do PrAnexos (P0) e do
+   abrirArquivo da aba Exames, agora num lugar só. */
+window.vtAbrirAnexoFile = function (f) {
+  if (!f || !f.preview) { window.vtToast('Este arquivo foi salvo sem conteúdo — exclua o registro e envie o arquivo novamente.', 'err'); return; }
+  try {
+    const partes = String(f.preview).split(',');
+    const mime = ((partes[0] || '').match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+    const bin = atob(partes.slice(1).join(','));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { window.vtToast('Não foi possível abrir este arquivo.', 'err'); }
+};
+/* Prepara um arquivo escolhido pelo usuário para virar anexo
+   ({nome, kind, size, preview}), respeitando o teto de 4 MB por
+   arquivo do JSON único sincronizado (limite da rodada P0). Imagem
+   grande (foto de celular/iPad, que costuma passar de 4 MB) é
+   REDUZIDA e reencodada em JPEG no navegador (lado maior de até
+   1600 px) para caber no teto, em vez de ser recusada; HEIC vira
+   JPEG onde o navegador consegue decodificar (Safari). Se a imagem
+   não puder ser processada, vale o arquivo original até 4 MB.
+   Qualquer recusa chama done(null, mensagem) nomeando o arquivo —
+   falha nunca é silenciosa; quem chama exibe a mensagem no toast. */
+window.vtPrepAnexoFile = function (file, done) {
+  const MAX = 4 * 1024 * 1024;
+  if (!file) { done(null, 'Nenhum arquivo foi escolhido.'); return; }
+  const kind = window.vtAnexoKind(file.name, file.type);
+  const lerOriginal = () => {
+    if (file.size > MAX) { done(null, '"' + file.name + '" tem ' + window.vtAnexoFmtSize(file.size) + ' e passa do limite de 4 MB por arquivo — não foi anexado.'); return; }
+    const r = new FileReader();
+    r.onload = () => done({ nome: file.name, kind, size: window.vtAnexoFmtSize(file.size), preview: r.result });
+    r.onerror = () => done(null, 'Não foi possível ler "' + file.name + '".');
+    r.readAsDataURL(file);
+  };
+  if (kind !== 'img' || typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { lerOriginal(); return; }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const w0 = img.naturalWidth || img.width || 0;
+      const h0 = img.naturalHeight || img.height || 0;
+      const lado = Math.max(w0, h0);
+      if (!lado) { URL.revokeObjectURL(url); lerOriginal(); return; }
+      const escala = Math.min(1, 1600 / lado);
+      const heic = /heic|heif/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
+      if (escala >= 1 && file.size <= MAX && !heic) { URL.revokeObjectURL(url); lerOriginal(); return; }
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w0 * escala));
+      cv.height = Math.max(1, Math.round(h0 * escala));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      const dataUrl = cv.toDataURL('image/jpeg', 0.85);
+      const bytes = Math.round((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+      if (bytes > MAX) { done(null, '"' + file.name + '" continua acima do limite de 4 MB mesmo reduzida — não foi anexada.'); return; }
+      done({ nome: file.name, kind: 'img', size: window.vtAnexoFmtSize(bytes), preview: dataUrl });
+    } catch (e) { try { URL.revokeObjectURL(url); } catch (e2) {} lerOriginal(); }
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); lerOriginal(); };
+  img.src = url;
+};
 window.vtPatientVitals = function (patient) {
   if (!patient) return [];
   const out = [];
@@ -514,6 +617,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const [vitalForm, setVitalForm] = vtUseState(null);
   const [vTick, setVTick] = vtUseState(0);
   const [exResForm, setExResForm] = vtUseState(null);
+  const [anxForm, setAnxForm] = vtUseState(null);
   const history = (atendimentos || []).filter((a) => a.patientId === p.id).sort((a, b) => parseBR(b.date) - parseBR(a.date));
   const isAdmin = window.vtIsAdmin ? window.vtIsAdmin() : true;
   const canTransfer = window.vtIsSecretaria ? window.vtIsSecretaria() : true;
@@ -624,7 +728,11 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const [tab, setTab] = vtUseState('geral');
   const [odoHistOpen, setOdoHistOpen] = vtUseState(false);
   const TABS = [['geral', 'Visão Geral'], ['odonto', 'Odontograma'], ['tratamentos', 'Tratamentos'], ['exames', 'Exames'], ['fotos', 'Fotos'], ['arquivos', 'Arquivos'], ['notas', 'Notas']];
-  const anexos = (last.anexos || []);
+  /* Rodada Anexos: o card de anexos da Visão Geral mostra os anexos
+     da FICHA (patient.anexos, lidos frescos da store) junto aos do
+     último atendimento — antes eram só os do último atendimento. */
+  const pFrescoCard = ((pfStore.patients || []).find((x) => x.id === p.id)) || p;
+  const anexos = [...(((pFrescoCard && pFrescoCard.anexos) || [])).slice().reverse(), ...(last.anexos || [])];
   return (
     <div>
       {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={onOpenOdonto} />}
@@ -893,7 +1001,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       <div key={i} className="pf-anexo">
                         {/* Rodada P0 (item 2): preview agora existe também p/ PDF/doc — só imagem vira <img>; os demais mostram o selo do tipo. */}
                         {a.kind === 'img' && a.preview ? <img src={a.preview} alt="" /> : <div className="pf-anexo-ph">{(a.kind || 'FILE').toUpperCase().slice(0, 3)}</div>}
-                        <span>{a.nome}</span>
+                        <span>{a.titulo || a.nome}</span>
                       </div>
                     ))}
                   </div>
@@ -920,29 +1028,19 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                     const dNow2 = (window.VtStore && window.VtStore.getData()) || {};
                     const pNow2 = (dNow2.patients || []).find((x) => x.id === p.id) || p;
                     const resultados = [...((pNow2 && pNow2.examResults) || [])].sort((a, b) => parseBR(b.data) - parseBR(a.data));
-                    const abrirArquivo = (f) => {
-                      if (!f || !f.preview) { window.vtToast('Este arquivo foi salvo sem conteúdo — exclua o registro e insira o resultado novamente.', 'err'); return; }
-                      try {
-                        const partes = String(f.preview).split(',');
-                        const mime = ((partes[0] || '').match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
-                        const bin = atob(partes.slice(1).join(','));
-                        const bytes = new Uint8Array(bin.length);
-                        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-                        window.open(url, '_blank', 'noopener');
-                        setTimeout(() => URL.revokeObjectURL(url), 60000);
-                      } catch (e) { window.vtToast('Não foi possível abrir este arquivo.', 'err'); }
-                    };
+                    const abrirArquivo = (f) => { if (window.vtAbrirAnexoFile) window.vtAbrirAnexoFile(f); };
                     const onArquivo = (ev) => {
                       const file = ev.target.files && ev.target.files[0];
                       ev.target.value = '';
                       if (!file) return;
-                      if (file.size > 4 * 1024 * 1024) { window.vtToast('"' + file.name + '" passa do limite de 4 MB por arquivo — não foi anexado.', 'err'); return; }
-                      const kind = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? 'pdf' : ((file.type || '').indexOf('image/') === 0 ? 'img' : 'other');
-                      const size = file.size >= 1048576 ? (file.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB';
-                      const rd = new FileReader();
-                      rd.onload = () => setExResForm((f) => ({ ...(f || {}), arquivo: { nome: file.name, kind, size, preview: rd.result } }));
-                      rd.readAsDataURL(file);
+                      /* Rodada Anexos: preparo compartilhado com os
+                         anexos da ficha — foto grande entra reduzida
+                         (JPEG) em vez de ser recusada; a recusa,
+                         quando acontece, vem com a mensagem pronta. */
+                      window.vtPrepAnexoFile(file, (arquivo, erro) => {
+                        if (!arquivo) { window.vtToast(erro || 'Não foi possível anexar o arquivo.', 'err'); return; }
+                        setExResForm((f) => ({ ...(f || {}), arquivo }));
+                      });
                     };
                     const salvarResultado = () => {
                       const f = exResForm || {};
@@ -1009,8 +1107,87 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                   })()}
                 </div>
               )}
-              {tab === 'fotos' && <div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{history.flatMap((h) => (h.anexos || []).filter((a) => a.preview && a.kind === 'img')).map((a, i) => <div key={i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{history.every((h) => !(h.anexos || []).some((a) => a.preview && a.kind === 'img')) && <p className="pf-empty">Nenhuma foto.</p>}</div>}
-              {tab === 'arquivos' && <div><h3 className="vt-sec-title">Arquivos</h3>{history.flatMap((h) => (h.anexos || [])).map((a, i) => <div key={i} className="vt-clin-row"><span>{a.nome}</span><span className="vt-muted">{a.size || ''}</span></div>)}{history.every((h) => !(h.anexos || []).length) && <p className="pf-empty">Nenhum arquivo.</p>}</div>}
+              {tab === 'fotos' && (() => {
+                void vTick;
+                const dFt = (window.VtStore && window.VtStore.getData()) || {};
+                const pFt = (dFt.patients || []).find((x) => x.id === p.id) || p;
+                const daFicha = ((pFt.anexos || []).filter((a) => a.preview && a.kind === 'img'));
+                const dosAtend = history.flatMap((h) => (h.anexos || []).filter((a) => a.preview && a.kind === 'img'));
+                return (<div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{daFicha.map((a) => <div key={a.id} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.titulo || a.nome}</span></div>)}{dosAtend.map((a, i) => <div key={'at' + i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{daFicha.length === 0 && dosAtend.length === 0 && <p className="pf-empty">Nenhuma foto.</p>}</div>);
+              })()}
+              {tab === 'arquivos' && (() => {
+                void vTick;
+                const dAr = (window.VtStore && window.VtStore.getData()) || {};
+                const pAr = (dAr.patients || []).find((x) => x.id === p.id) || p;
+                const daFicha = [...((pAr.anexos) || [])].reverse();
+                const dosAtend = history.flatMap((h) => (h.anexos || []));
+                const onArqNovo = (ev) => {
+                  const file = ev.target.files && ev.target.files[0];
+                  ev.target.value = '';
+                  if (!file) return;
+                  window.vtPrepAnexoFile(file, (arquivo, erro) => {
+                    if (!arquivo) { window.vtToast(erro || 'Não foi possível anexar o arquivo.', 'err'); return; }
+                    setAnxForm((f) => ({ ...(f || {}), arquivo }));
+                  });
+                };
+                const salvarAnexo = () => {
+                  const f = anxForm || {};
+                  const entry = window.vtAddPatientAnexo ? window.vtAddPatientAnexo(p.id, { titulo: f.titulo, arquivo: f.arquivo || null }) : null;
+                  if (!entry) { window.vtToast('Escolha um arquivo para anexar à ficha.', 'err'); return; }
+                  window.vtToast('Anexo salvo na ficha do paciente.', 'ok');
+                  setAnxForm(null); setVTick((t) => t + 1);
+                };
+                const excluirAnexo = async (id) => {
+                  if (window.vtConfirm && !(await window.vtConfirm('Excluir este anexo da ficha do paciente?', { title: 'Excluir anexo', confirmLabel: 'Excluir' }))) return;
+                  const d3 = (window.VtStore && window.VtStore.getData()) || {};
+                  const list3 = (d3.patients || []).slice();
+                  const ix = list3.findIndex((x) => x.id === p.id);
+                  if (ix < 0) return;
+                  const np3 = { ...list3[ix] };
+                  np3.anexos = (np3.anexos || []).filter((r) => r.id !== id);
+                  list3[ix] = np3;
+                  if (window.VtStore) window.VtStore.setData({ patients: list3 });
+                  setVTick((t) => t + 1);
+                };
+                const inpA = { fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px', background: '#fff', boxSizing: 'border-box' };
+                return (
+                  <div>
+                    <h3 className="vt-sec-title">Anexos da ficha</h3>
+                    {daFicha.length === 0 && <p className="pf-empty">Nenhum anexo direto na ficha.</p>}
+                    {daFicha.map((a) => (
+                      <div key={a.id} className="vt-clin-row" style={{ alignItems: 'flex-start' }}>
+                        <span>
+                          <b>{a.titulo || a.nome}</b>
+                          {a.autor ? <span className="vt-muted"> · por {a.autor}</span> : null}
+                          <span style={{ display: 'block', marginTop: 3 }}><button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => window.vtAbrirAnexoFile && window.vtAbrirAnexoFile(a)}>Abrir arquivo — {a.nome}</button></span>
+                        </span>
+                        <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+                          <span className="vt-muted">{a.data || ''}</span>
+                          <button className="vt-btn-ghost" style={{ padding: '2px 8px', fontSize: 12 }} title="Excluir anexo" onClick={() => excluirAnexo(a.id)}>✕</button>
+                        </span>
+                      </div>
+                    ))}
+                    <div style={{ margin: '10px 0 18px' }}>
+                      {anxForm === null ? (
+                        <button className="vt-btn-ghost" onClick={() => setAnxForm({ titulo: '', arquivo: null })}>+ Adicionar anexo</button>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+                          <input style={inpA} value={anxForm.titulo || ''} onChange={(e) => setAnxForm({ ...anxForm, titulo: e.target.value })} placeholder="O que é este arquivo? (ex.: Raio-X de tórax, Etiqueta da vacina)" />
+                          <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Arquivo (documento ou foto, até 4 MB — foto grande é reduzida automaticamente)<input type="file" style={{ fontSize: 12.5 }} onChange={onArqNovo} /></label>
+                          {anxForm.arquivo ? <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Arquivo: <b>{anxForm.arquivo.nome}</b> ({anxForm.arquivo.size}) <button className="vt-btn-ghost" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => setAnxForm({ ...anxForm, arquivo: null })}>remover</button></span> : null}
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button className="vt-btn-primary" style={{ padding: '6px 16px', fontSize: 12.5 }} onClick={salvarAnexo}>Salvar anexo</button>
+                            <button className="vt-btn-ghost" onClick={() => setAnxForm(null)}>Cancelar</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <h3 className="vt-sec-title">Anexos dos atendimentos</h3>
+                    {dosAtend.map((a, i) => <div key={i} className="vt-clin-row"><span>{a.nome}</span><span className="vt-muted">{a.size || ''}</span></div>)}
+                    {dosAtend.length === 0 && <p className="pf-empty">Nenhum arquivo.</p>}
+                  </div>
+                );
+              })()}
               {tab === 'notas' && (
                 <div>
                   <h3 className="vt-sec-title">Observações do prontuário <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--teal-d)' }}>✅ Visível ao tutor</span></h3>
