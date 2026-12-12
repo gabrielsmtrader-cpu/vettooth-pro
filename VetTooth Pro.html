@@ -871,6 +871,9 @@ select.vtf-input { appearance: none; cursor: pointer; }
 .vt-at-cbtn.confirm:hover { background: #d8e5fb; border-color: #b7cdf5; }
 .vt-at-origin { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef3fb; color: #3a6fd8; letter-spacing: .01em; }
 .vt-at-origin.sistema { background: var(--teal-t); color: var(--teal-d); }
+/* Tela do Dia — marcação vermelha de atendimento NÃO finalizado */
+.vt-at-card.vt-at-nao-finalizado { border: 1.5px solid var(--red); box-shadow: 0 1px 3px rgba(224,83,60,.20); }
+.vt-at-naofin { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--red); color: #fff; letter-spacing: .01em; white-space: nowrap; }
 .pr-status-pill.agendado { color: #2f6fed; background: #e7eefc; }
 .pr-status-pill.cancelado { color: var(--muted); background: #eef1f5; }
 .vt-at-item { display: flex; gap: 14px; }
@@ -1790,7 +1793,7 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 <script type="text/babel" src="src/core/vt-auth.jsx?v=20260822c"></script>
   <script src="src/core/vt-flow.js?v=p12-20261211"></script>
 <script type="text/babel" src="src/features/auth/vt-login.jsx?v=5"></script>
-<script type="text/babel" src="src/features/appointments/vt-atendimentos.jsx?v=p12-20261211"></script>
+<script type="text/babel" src="src/features/appointments/vt-atendimentos.jsx?v=p14-20261211"></script>
 <script type="text/babel" src="src/features/patients/vt-pacientes.jsx?v=p11-20261211"></script>
 <script type="text/babel" src="src/features/patients/vt-racas.jsx"></script>
 <script type="text/babel" src="src/shared/vt-richtext.jsx"></script>
