@@ -589,10 +589,96 @@ window.vtPatientVitals = function (patient) {
     if (a.mucosas) values.mucosas = a.mucosas;
     if (a.hidratacao) values.hidratacao = a.hidratacao;
     if ((values.peso === undefined || values.peso === '') && a.weight) values.peso = a.weight;
-    if (Object.keys(values).length) out.push({ date: a.date || '', time: a.time || '', atId: a.id, values });
+    // Rodada Ficha Limpa: a medição derivada de um atendimento ganha
+    // AUTOR — o veterinário do atendimento (sem o prefixo 'M.V.'),
+    // para a ficha mostrar QUEM fez também nesses registros (antes a
+    // entrada derivada nascia sem autor, ao contrário das de vitals).
+    if (Object.keys(values).length) out.push({ date: a.date || '', time: a.time || '', atId: a.id, autor: (a.vet || '').replace(/^M\.V\.\s*/, ''), values });
   });
   out.sort((x, y) => (vtParseDateKey(y.date) - vtParseDateKey(x.date)) || String(y.time || '').localeCompare(String(x.time || '')));
   return out;
+};
+
+/* ── Série de pesagens do paciente (Rodada Ficha Limpa) ────────
+   O peso tem TRÊS lares legados: patient.vitals[] (values.peso —
+   cabeçalho do atendimento p16, VitalsRef, medição da ficha),
+   data.weights[patientId] (aba Peso & Escore) e o exame físico dos
+   atendimentos (at.exame.peso / at.weight). Cada tela lia um
+   subconjunto — pesagem registrada "sumia" do gráfico da ficha, que
+   ainda fabricava um ponto 'Atual' duplicado. vtPesoSerie funde os
+   três lares numa ÚNICA série cronológica de pesagens REAIS,
+   deduplicada por data+valor: é a fonte do gráfico de peso da
+   ficha, dos eventos de pesagem do histórico (buildHistory) e do
+   alerta de perda de peso. O peso do cadastro (patient.weight) NÃO
+   é ponto da série — é o valor atual exibido, espelho da última
+   pesagem. Funções puras sobre (patient, data): o harness testa
+   aqui, sem navegador. */
+function vtParsePesoKg(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return isFinite(v) && v > 0 ? v : null;
+  const s = String(v).trim().toLowerCase();
+  const m = s.match(/(\d+(?:[.,]\d+)?)/);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(',', '.'));
+  if (!isFinite(n) || n <= 0) return null;
+  if (/kg/.test(s)) return n;
+  if (/g/.test(s)) return n / 1000; // '850 g' (PesoModal) → 0,85 kg
+  return n; // sem unidade: já é kg (padrão do app)
+}
+window.vtPesoSerie = function (patient, data) {
+  if (!patient) return [];
+  const d = data || (window.VtStore && window.VtStore.getData()) || {};
+  const pts = [];
+  const push = (date, time, kg, extra) => {
+    if (!date || kg === null || !(kg > 0)) return;
+    pts.push({ date, time: time || '', kg, kgTxt: String(Math.round(kg * 100) / 100).replace('.', ',') + ' kg',
+      autor: (extra && extra.autor) || '', fonte: (extra && extra.fonte) || '',
+      score: extra ? extra.score : undefined, obs: (extra && extra.obs) || '', atId: (extra && extra.atId) || null });
+  };
+  (patient.vitals || []).forEach((v) => {
+    if (v && v.values && v.values.peso !== undefined && v.values.peso !== null && v.values.peso !== '')
+      push(v.date, v.time, vtParsePesoKg(v.values.peso), { autor: v.autor || '', fonte: 'vital', atId: v.atId || null });
+  });
+  (((d.weights || {})[patient.id]) || []).forEach((w) => {
+    if (!w || w.obs === 'Registro inicial') return; // sintético do weightsFor não é pesagem
+    push(w.date, '', vtParsePesoKg(w.weight), { fonte: 'peso', score: w.score, obs: w.obs || '' });
+  });
+  const vitAtIds = {};
+  (patient.vitals || []).forEach((v) => { if (v && v.atId && v.values && v.values.peso) vitAtIds[v.atId] = 1; });
+  (d.atendimentos || []).filter((a) => a.patientId === patient.id).forEach((a) => {
+    const autor = (a.vet || '').replace(/^M\.V\.\s*/, '');
+    const exP = a.exame && a.exame.peso ? a.exame.peso.v : undefined;
+    if (exP !== undefined && exP !== null && exP !== '') { push(a.date, a.time, vtParsePesoKg(exP), { autor, fonte: 'exame', atId: a.id }); return; }
+    // at.weight só entra sem exame.peso e sem lançamento de vitals do
+    // mesmo atendimento — senão duplicaria a pesagem do cabeçalho.
+    if (a.weight && !vitAtIds[a.id]) push(a.date, a.time, vtParsePesoKg(a.weight), { autor, fonte: 'atendimento', atId: a.id });
+  });
+  pts.sort((x, y) => (vtParseDateKey(x.date) - vtParseDateKey(y.date)) || String(x.time || '').localeCompare(String(y.time || '')));
+  const out = [];
+  pts.forEach((pt) => {
+    const prev = out[out.length - 1];
+    if (prev && prev.date === pt.date && Math.abs(prev.kg - pt.kg) < 0.005) {
+      if (!prev.autor && pt.autor) prev.autor = pt.autor;
+      return;
+    }
+    out.push(pt);
+  });
+  return out;
+};
+/* Alerta de perda de peso significativa: sobre as DUAS ÚLTIMAS
+   pesagens da série unificada — perda ≥ 5% dispara; perda menor ou
+   GANHO não alertam. Devolve os dois registros e os números para a
+   ficha exibir (pesos, datas e percentual). */
+window.vtAlertaPerdaPeso = function (patient, data) {
+  const s = window.vtPesoSerie(patient, data);
+  if (s.length < 2) return null;
+  const atual = s[s.length - 1];
+  const anterior = s[s.length - 2];
+  if (!(anterior.kg > 0) || atual.kg >= anterior.kg) return null;
+  const perdaKg = anterior.kg - atual.kg;
+  const perdaPct = (perdaKg / anterior.kg) * 100;
+  if (perdaPct < 5) return null;
+  return { anterior, atual, perdaKg, perdaPct };
 };
 
 function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer }) {
@@ -856,36 +942,50 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                   </div>
                 );
               })()}
-              {/* Histórico de peso com sparkline */}
+              {/* Histórico de peso com sparkline — Rodada Ficha Limpa:
+                  a série é a UNIFICADA (vtPesoSerie: vitals + weights[]
+                  + exame físico dos atendimentos, deduplicada). Sai o
+                  ponto sintético 'Atual' (peso do cadastro duplicando
+                  a última pesagem, com data falsa) e a ordenação por
+                  localeCompare de datas BR; a variação passa a ser vs.
+                  a pesagem ANTERIOR, e perda ≥ 5% mostra o ALERTA. */}
               {(() => {
-                const allAts = (((window.VtStore && window.VtStore.getData()) || {}).atendimentos || [])
-                  .filter(a => a.patientId === p.id && a.exame && a.exame.peso && a.exame.peso.v)
-                  .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-                // peso atual do cadastro
-                const pesoAtual = p.weight ? { date: 'Atual', v: parseFloat((p.weight || '').replace(',', '.')) } : null;
-                const pts = allAts.map(a => ({ date: a.date || '', v: parseFloat((a.exame.peso.v || '').replace(',', '.')) })).filter(x => !isNaN(x.v));
-                if (pesoAtual && !isNaN(pesoAtual.v)) pts.push(pesoAtual);
+                const dPeso = (window.VtStore && window.VtStore.getData()) || {};
+                const pPeso = (dPeso.patients || []).find((x) => x.id === p.id) || p;
+                const serie = window.vtPesoSerie ? window.vtPesoSerie(pPeso, dPeso) : [];
+                const pts = serie.map((pt) => ({ date: pt.date, v: pt.kg }));
                 if (pts.length === 0) return null;
+                const alerta = window.vtAlertaPerdaPeso ? window.vtAlertaPerdaPeso(pPeso, dPeso) : null;
                 const minV = Math.min(...pts.map(x => x.v));
                 const maxV = Math.max(...pts.map(x => x.v));
                 const range = maxV - minV || 1;
                 const W = 180, H = 50;
                 const toX = (i) => pts.length === 1 ? W/2 : (i / (pts.length - 1)) * W;
                 const toY = (v) => H - ((v - minV) / range) * (H - 8) - 4;
-                const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)},${toY(p.v).toFixed(1)}`).join(' ');
+                const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)},${toY(pt.v).toFixed(1)}`).join(' ');
                 const last2 = pts[pts.length - 1];
-                const first = pts[0];
-                const diff = last2.v - first.v;
+                const prev = pts.length > 1 ? pts[pts.length - 2] : null;
+                const diff = prev ? last2.v - prev.v : 0;
                 return (
                   <div className="vt-card pf-ocard" style={{ gridColumn: 'span 1' }}>
-                    <div className="pf-ocard-hd teal"><VtIcon name="chart" size={18} /> <div><b>Histórico de Peso</b><i>{pts.length} medição(ões)</i></div></div>
+                    <div className="pf-ocard-hd teal"><VtIcon name="chart" size={18} /> <div><b>Histórico de Peso</b><i>{pts.length} pesagem(ns)</i></div></div>
                     <div style={{ padding: '12px 16px 16px' }}>
+                      {alerta && (
+                        <div style={{ background: '#fef2f2', border: '1.5px solid var(--red)', borderRadius: 10, padding: '9px 12px', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                          <span style={{ fontSize: 16 }}>⚠️</span>
+                          <div style={{ fontSize: 12.5, color: 'var(--red)', fontWeight: 600, lineHeight: 1.45 }}>
+                            Perda de peso significativa: de {alerta.anterior.kg.toFixed(1)} kg ({alerta.anterior.date}) para {alerta.atual.kg.toFixed(1)} kg ({alerta.atual.date}) — perda de {alerta.perdaKg.toFixed(1)} kg ({alerta.perdaPct.toFixed(1).replace('.', ',')}%) desde a última pesagem.
+                          </div>
+                        </div>
+                      )}
                       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 10 }}>
                         <div>
                           <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--teal-d)', lineHeight: 1 }}>{last2.v.toFixed(1)} kg</div>
-                          <div style={{ fontSize: 12, color: diff > 0 ? 'var(--amber)' : diff < 0 ? 'var(--green)' : 'var(--muted)', marginTop: 3, fontWeight: 600 }}>
-                            {diff > 0 ? '▲' : diff < 0 ? '▼' : '—'} {Math.abs(diff).toFixed(1)} kg vs primeira medição
-                          </div>
+                          {prev ? (
+                            <div style={{ fontSize: 12, color: diff > 0 ? 'var(--amber)' : diff < 0 ? 'var(--green)' : 'var(--muted)', marginTop: 3, fontWeight: 600 }}>
+                              {diff > 0 ? '▲' : diff < 0 ? '▼' : '—'} {Math.abs(diff).toFixed(1)} kg vs pesagem anterior
+                            </div>
+                          ) : <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3, fontWeight: 600 }}>primeira pesagem registrada</div>}
                         </div>
                         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
                           <path d={pathD} fill="none" stroke="var(--teal)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -897,7 +997,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {pts.slice(-4).map((pt, i) => (
                           <div key={i} style={{ background: 'var(--bg)', borderRadius: 8, padding: '5px 10px', fontSize: 12 }}>
-                            <div style={{ color: 'var(--muted)' }}>{pt.date === 'Atual' ? 'Cadastro' : pt.date}</div>
+                            <div style={{ color: 'var(--muted)' }}>{pt.date}</div>
                             <div style={{ fontWeight: 700 }}>{pt.v.toFixed(1)} kg</div>
                           </div>
                         ))}
@@ -1258,6 +1358,14 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               // nos atendimentos (at.alergias / at.comorbidades).
               (p.diseases || []).forEach((a) => al.push(['Doença pré-existente', a]));
               if (p.asa && p.asa !== 'ASA I') al.push(['Risco anestésico', `${p.asa} · risco ${(p.risk || '').toLowerCase()}`]);
+              // Rodada Ficha Limpa: perda de peso significativa (≥ 5%
+              // entre as duas últimas pesagens da série unificada)
+              // entra nos Alertas da ficha — o mesmo alerta do card
+              // Histórico de Peso.
+              const dAl = (window.VtStore && window.VtStore.getData()) || {};
+              const pAl = (dAl.patients || []).find((x) => x.id === p.id) || p;
+              const alertaPeso = window.vtAlertaPerdaPeso ? window.vtAlertaPerdaPeso(pAl, dAl) : null;
+              if (alertaPeso) al.push(['Perda de peso', `De ${alertaPeso.anterior.kg.toFixed(1)} kg (${alertaPeso.anterior.date}) para ${alertaPeso.atual.kg.toFixed(1)} kg (${alertaPeso.atual.date}) — perda de ${alertaPeso.perdaPct.toFixed(1).replace('.', ',')}% desde a última pesagem.`]);
               (p.meds || []).forEach((m) => al.push(['Uso contínuo', m]));
               if (p.aggressive) al.push(['Paciente agressivo', 'Manejo com cautela.']);
               if (p.status === 'Óbito') al.push(['Óbito', 'Óbito registrado.']);
@@ -1424,7 +1532,10 @@ function NewPatientForm({ onBack, onSave, initial }) {
       lastVisit: 'Novo', plan: f.plan || '—', planNum: f.planNum || '', planExp: f.planExp || '', card: '',
       cpf: f.cpf || '', phone: f.phone || '', phone2: f.phone2 || '', email: f.email || '', whats: f.whats || '',
       address: { cep: f.cep, street: f.street, district: f.district, num: f.num, complement: f.complement, city: f.city, state: f.state },
-      odontograma: isHorse,
+      // Rodada Ficha Limpa: era `odontograma: isHorse` — todo cavalo
+      // nascia com o flag de odontograma TRUE sem nenhum odontograma
+      // realizado. Paciente novo nasce sem nada: false para todos.
+      odontograma: false,
       property: isHorse ? { name: f.propName, owner: f.propOwner, phone: f.propPhone, cep: f.propCep, street: f.propstreet, num: f.propNum, complement: f.propComplement, district: f.propdistrict, city: f.propcity, state: f.propstate } : null,
     };
     window.vtToast(`Paciente ${patient.name} salvo com sucesso.`, 'ok');

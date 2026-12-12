@@ -173,12 +173,15 @@ function prBlank(patient, base) {
 /* Garante que um atendimento legado (seed) tenha todos os campos */
 function prEnsure(at, patient) {
   const odonto = Object.assign({ flags: {}, obs: '', plano: '', charts: [] }, at.odonto || {});
-  // semeia um odontograma p/ atendimentos cujo MODELO do tipo é 'odonto'
-  // (decisão por vtModelForType/consultModel, não mais por regex no tipo)
-  const _model = at.consultModel || (window.vtModelForType ? window.vtModelForType(at.type) : 'geral');
-  if (!odonto.charts.length && _model === 'odonto') {
-    odonto.charts = [{ id: 'OG' + (at.id || ''), date: at.date || window.PR.todayBR(), vet: (at.vet || '').replace('M.V. ', '') || 'Equipe', summary: at.procedure || at.type || 'Odontograma' }];
-  }
+  // Rodada Ficha Limpa (2026-12-12): a SEMENTE de odontograma saiu.
+  // Ela fabricava um chart {id 'OG'+atId, date, vet, summary} para
+  // todo atendimento de modelo 'odonto' sem charts — um registro de
+  // odontograma que nunca foi realizado, persistido pelo autosave.
+  // Nenhum código lê at.odonto.charts (o odontograma real vive em
+  // localStorage 'vt-odonto-hist:<patientId>', lido por PrOdonto,
+  // OdoHistModal e vt-odonto.jsx): atendimento odonto agora nasce
+  // com charts vazio até o wizard salvar um odontograma de verdade.
+  // Charts reais já gravados são preservados pelo assign acima.
   return Object.assign(prBlank(patient), at, {
     anamnese: at.anamnese || {}, exame: at.exame || {}, sistemas: at.sistemas || {}, roteiro: at.roteiro || {},
     odonto: odonto,
@@ -1143,10 +1146,27 @@ function buildHistory(patient, weights) {
     // Os demais consumidores do histórico ignoram estes campos.
     isAtendimento: true, finalizado: prAtFinalizado(a), valorTotal: prAtValorTotal(a),
   }));
-  (weights || []).forEach((w) => events.push({
-    date: w.date, title: 'Pesagem', desc: `${w.weight} · ECC ${w.score}/9`, cat: 'Pesagens', color: '#1fa971',
-    notes: w.obs,
-  }));
+  /* Rodada Ficha Limpa: os eventos de pesagem nascem da SÉRIE
+     UNIFICADA de pesagens (window.vtPesoSerie — vitals + weights[] +
+     exame físico/atendimentos, deduplicada), não só da lista
+     `weights` recebida: pesagem lançada pelo cabeçalho ou pelo
+     VitalsRef (patient.vitals) também vira evento, e o ponto
+     sintético 'Registro inicial' do weightsFor (peso do cadastro,
+     com data emprestada) NÃO vira evento. Fallback sem o helper:
+     a lista recebida, sem o sintético, como antes. */
+  const pAtual = ((d.patients || []).find((x) => x.id === patient.id)) || patient;
+  const seriePeso = window.vtPesoSerie ? window.vtPesoSerie(pAtual, d) : null;
+  if (seriePeso && seriePeso.length) {
+    seriePeso.forEach((pt) => events.push({
+      date: pt.date, title: 'Pesagem', desc: pt.kgTxt + (pt.score ? ` · ECC ${pt.score}/9` : ''), cat: 'Pesagens', color: '#1fa971',
+      notes: [pt.autor ? ('por ' + pt.autor) : null, pt.obs || null].filter(Boolean).join(' · ') || undefined,
+    }));
+  } else {
+    (weights || []).filter((w) => w && w.obs !== 'Registro inicial').forEach((w) => events.push({
+      date: w.date, title: 'Pesagem', desc: `${w.weight} · ECC ${w.score}/9`, cat: 'Pesagens', color: '#1fa971',
+      notes: w.obs,
+    }));
+  }
   /* Rodada 2 (itens 3 e 4): exames, vacinas e procedimentos registrados
      DENTRO dos atendimentos viram eventos próprios do histórico. Antes só
      o tipo do atendimento era categorizado, então o exame/vacina de uma

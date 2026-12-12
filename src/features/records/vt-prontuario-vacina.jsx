@@ -173,6 +173,21 @@ function vacFromStockItem(item, svc) {
   if (valor > 0) out.valor = valor;
   return out;
 }
+/* Rodada Ficha Limpa (2026-12-12): evidência mínima de APLICAÇÃO.
+   Um registro novo de vacina só nasce com marca OU lote OU foto da
+   etiqueta — alguma evidência de que a vacina foi aplicada de
+   verdade. Sem a guarda, o formulário (que abre pré-preenchido com o
+   primeiro item do protocolo sugerido e a data de hoje) salvava um
+   registro "aplicado" completo sem nada digitado: foi assim que
+   nasceu, em 06/12/2026, a "Influenza equina" fantasma do paciente
+   P-1490 — formulário intocado salvo em paciente de teste. Vacina
+   puxada do estoque preenche marca/lote do item e passa; a foto da
+   etiqueta (fluxo da p20) também. Função pura — o harness testa aqui. */
+function vacEvidenciaOk(f) {
+  if (!f) return false;
+  return !!(String(f.marca || '').trim() || String(f.lote || '').trim() || String(f.foto || '').trim());
+}
+
 /* Vínculo de estoque de um registro de vacina: quais itens a baixa
    do FECHAMENTO deve debitar e o que versões anteriores já baixaram
    na aplicação (estoqueBaixado). A baixa é ÚNICA, no fechamento
@@ -366,6 +381,11 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
   };
   const submit = () => {
     if (!f.tipo) { window.vtToast('Selecione o tipo de vacina.', 'err'); return; }
+    // Rodada Ficha Limpa: registro NOVO exige evidência mínima de
+    // aplicação (marca, lote ou foto da etiqueta) — sem ela, o
+    // formulário default criaria uma vacina "aplicada" que nunca
+    // existiu. Edição de registro existente não é bloqueada.
+    if (!entry && !vacEvidenciaOk(f)) { window.vtToast('Para registrar uma vacina APLICADA, informe ao menos a marca, o lote ou a foto da etiqueta. Sem essa evidência o registro não é salvo.', 'err'); return; }
     // Serviço do Catálogo: com vacina do estoque selecionada, o
     // vínculo é pelo ITEM (serviço cujos insumos contêm o itemId);
     // sem seleção, casamento por NOME EXATO com o tipo (nunca
@@ -465,4 +485,4 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
   );
 }
 
-Object.assign(window, { VacinaTab, VacinaModal, vacSpeciesGroup, VAC_CATALOG, VAC_INTERVALS, vacStockOptions, vacFromStockItem, vacLinkEstoque, vacExpToVencimento });
+Object.assign(window, { VacinaTab, VacinaModal, vacSpeciesGroup, VAC_CATALOG, VAC_INTERVALS, vacStockOptions, vacFromStockItem, vacLinkEstoque, vacExpToVencimento, vacEvidenciaOk });

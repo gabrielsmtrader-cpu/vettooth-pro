@@ -30,20 +30,13 @@ function AtendimentoHistory({ list, onOpen }) {
   );
 }
 
-/* Exemplo clínico pré-preenchido — faz um atendimento parecer "real" */
-const PR_SAMPLES = {
-  A2: {
-    motivo: 'Avaliação odontológica e dor ao mastigar', queixa: 'Tutor relata halitose e dificuldade para se alimentar há cerca de uma semana.',
-    anamnese: { inicio: 'Há 1 semana', evolucao: 'Progressivo', alimentacao: 'Ração seca', hidrica: 'Normal', urina: 'Normal', fezes: 'Normais', vacinacao: 'Em dia', vermifugacao: 'Em dia', ectoparasita: 'Em dia', odonto: 'Profilaxia há 14 meses. Acúmulo de cálculo recorrente.' },
-    exame: { temp: { v: '38,6', s: 'normal' }, fc: { v: '160', s: 'normal' }, fr: { v: '28', s: 'normal' }, peso: { v: '4,8', s: 'normal' }, ecc: { v: '5', s: 'normal' }, mucosas: { v: 'Róseas', s: 'normal' }, tpc: { v: '< 2', s: 'normal' }, dor: { v: '4', s: 'alterado' } },
-    exameObs: 'Animal dócil. Dor à palpação da arcada superior direita.',
-    sistemas: { Oral: { s: 'alterado', desc: 'Gengivite moderada, cálculo em pré-molares e molares. Elemento 108 com fratura coronária e exposição pulpar.' }, Digestório: { s: 'normal', desc: '' } },
-    odonto: { flags: { 'Cálculo': true, 'Gengivite': true, 'Periodontite': true, 'Fraturas': true }, obs: 'Fratura com exposição pulpar do dente 108. Periodontite grau II generalizada.', plano: 'Profilaxia completa + exodontia do elemento 108. Controle em 6 meses.' },
-    diag: { principal: 'Doença periodontal grau II + fratura dentária com exposição pulpar (108)', diferencial: 'Reabsorção dentária', suspeitas: '', secundarios: 'Halitose', obs: '' },
-    prescricoes: [{ nome: 'Meloxicam 0,2%', dose: '0,1 mg/kg', via: 'VO', freq: '1x ao dia', tempo: '4 dias', qtd: '1', obs: 'Após alimentação' }, { nome: 'Amoxicilina + Clav.', dose: '20 mg/kg', via: 'VO', freq: '12/12h', tempo: '7 dias', qtd: '1', obs: '' }],
-    procedimentos: [{ nome: 'Profilaxia odontológica', valor: 350, custo: 95, tempo: '90 min' }, { nome: 'Exodontia cirúrgica', valor: 620, custo: 180, tempo: '120 min' }],
-  },
-};
+/* Rodada Ficha Limpa (2026-12-12): o PR_SAMPLES saiu — era um
+   "exemplo clínico pré-preenchido" (anamnese, exame físico, prescrições
+   e procedimentos de demonstração) mesclado sobre o atendimento ao
+   abri-lo, para "fazer um atendimento parecer real". Prontuário de
+   demonstração injetado sobre registro de verdade é exatamente a
+   classe de informação fantasma que esta rodada elimina: abrir um
+   atendimento agora mostra SÓ o que foi registrado nele. */
 
 /* ---------- helpers de mês (fechamento / histórico) ---------- */
 const VT_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -503,7 +496,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     // de modelo odonto direto para o odontograma, foi removido a
     // pedido do Gabriel: "Odontograma é diferente de consulta." O
     // gráfico é acessado pela pílula Odontograma do prontuário.
-    const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
+    const merged = window.prEnsure(Object.assign({}, at), p);
     setView({ mode: 'pront', patient: p, at: merged, backTo });
   };
   // Rodada Fluxo de Consulta (2026-12-11): openNew NÃO pergunta mais o
@@ -526,7 +519,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   // prontuário de onde foi chamado (foco com returnToPront).
   const openProntDirect = (at, backTo) => {
     const p = findPatient(at.patientId); if (!p) return;
-    const merged = window.prEnsure(Object.assign({}, at, PR_SAMPLES[at.id] || {}), p);
+    const merged = window.prEnsure(Object.assign({}, at), p);
     setView({ mode: 'pront', patient: p, at: merged, backTo: backTo || 'list' });
   };
 
