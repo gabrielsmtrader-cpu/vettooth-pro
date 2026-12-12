@@ -177,14 +177,6 @@ function PrExames({ at, patch, patient }) {
     const temValor = e.valor !== undefined && e.valor !== null && e.valor !== '' && Number(e.valor) !== 0;
     return { ...e, nome, valor: temValor ? e.valor : (window.vtExValorPadrao ? window.vtExValorPadrao(nome) : (e.valor || 0)), status: e.status || 'solicitado', resultado: e.resultado || '', data: e.data || data };
   });
-  const exPatchCampo = window.vtExPatchCampo || ((atAtual, patchFn, nome, campo, valorCampo) => {
-    const exames = (atAtual.exames || []).slice();
-    const idx = exames.findIndex((e) => exNome(e) === nome);
-    const novo = { nome, valor: window.vtExValorPadrao ? window.vtExValorPadrao(nome) : 0, status: 'solicitado', resultado: '', data: window.PR ? window.PR.todayBR() : '', [campo]: valorCampo };
-    if (idx >= 0) exames[idx] = (typeof exames[idx] === 'object' && exames[idx]) ? { ...exames[idx], [campo]: valorCampo } : novo;
-    else exames.push(novo);
-    patchFn({ exames });
-  });
   const selObjs = (at.exames || []).map((e) => exNormalizar(e)).filter(Boolean);
   const selNomes = selObjs.map((o) => o.nome);
   const sel = selNomes;
@@ -194,8 +186,6 @@ function PrExames({ at, patch, patient }) {
 
   const toggle = (n) => patch({ exames: selNomes.includes(n) ? selObjs.filter((o) => o.nome !== n) : [...selObjs, exNormalizar(n)] });
   const setExameObs = (nome, val) => patch({ exameObs: { ...examObs, [nome]: val } });
-  const setExameValor = (nome, valor) => exPatchCampo(at, patch, nome, 'valor', valor);
-  const setExameResultado = (nome, resultado) => exPatchCampo(at, patch, nome, 'resultado', resultado);
   const setMotivo = (i, val) => { const m = [...motivos]; m[i] = val; patch({ exameMotivos: m }); };
   const addMotivo = () => patch({ exameMotivos: [...motivos, ''] });
   const delMotivo = (i) => patch({ exameMotivos: motivos.filter((_, j) => j !== i) });
@@ -297,23 +287,22 @@ function PrExames({ at, patch, patient }) {
             </div>
             {sel.length > 0 && <div className="vt-chip-row" style={{ marginTop: 14 }}>{sel.map((s) => <span key={s} className="vt-tag teal" style={{ cursor: 'pointer' }} onClick={() => toggle(s)}>{s} ✕</span>)}</div>}
           </div>
-          {/* Selecionados — valor e resultado (Rodada 3, item 1):
-              mesmo padrão da rodada 2 — o input de valor guarda o
-              TEXTO cru digitado e grava esse texto via patch; quem lê
-              (buildChargeItems/montarItens) parseia com parseMoney.
-              Gravar via exPatchCampo atualiza o objeto em at.exames,
-              então valor/resultado persistem ao reabrir. */}
-          {selObjs.length > 0 && (
+          {/* Rodada Refinos (item 2): a área "Selecionados — valor e
+              resultado" SAIU — o Pedido de Exames é só a requisição
+              (decisão do Gabriel, 2026-12-11): valor de exame cobrado
+              entra por Orçamento/Procedimentos e resultado novo é
+              registrado na ficha do paciente (aba Exames). Resultados
+              digitados em versões anteriores NÃO são apagados: seguem
+              visíveis no prontuário (Histórico clínico) e na ficha, e
+              aparecem aqui somente-leitura enquanto estiverem no
+              atendimento. */}
+          {selObjs.some((ex) => ex.resultado) && (
             <div className="pr-block" style={{ marginTop: 12 }}>
-              <p className="pr-block-title">Selecionados — valor e resultado</p>
-              {selObjs.map((ex) => (
-                <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
-                  <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
-                  <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => setExameValor(ex.nome, e.target.value)} placeholder="0,00" /></label>
-                  <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ ...inputStyle, width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável)" /></label>
-                </div>
+              <p className="pr-block-title">Resultados registrados (somente leitura)</p>
+              {selObjs.filter((ex) => ex.resultado).map((ex) => (
+                <p key={ex.nome} style={{ margin: '0 0 6px', fontSize: 13, color: 'var(--ink-2)' }}><b style={{ color: 'var(--ink)' }}>{ex.nome}:</b> {ex.resultado}</p>
               ))}
-              <p className="vt-muted" style={{ fontSize: 12, margin: '4px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário e na ficha do paciente.</p>
+              <p className="vt-muted" style={{ fontSize: 12, margin: '4px 0 0' }}>Resultados novos são registrados na ficha do paciente, aba Exames.</p>
             </div>
           )}
           {/* Instruções / Observações gerais */}

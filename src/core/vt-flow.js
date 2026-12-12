@@ -238,16 +238,20 @@
      Monta atendimento.itens[] no modelo §13b a partir do atendimento.
      Fontes (as mesmas do antigo buildChargeItems, agora com vínculo):
        consulta (at.value) · procedimentos · medicamentos · cirurgias ·
-       internações · exames (objeto {nome,valor,...} ou string -> R$ 0) ·
+       internações · exames (sempre R$ 0 — Rodada Refinos: o pedido de
+       exames é só requisição e não carrega valor) ·
        vacinas DESTE atendimento (ver abaixo) · vendas (só com
        opts.incluirVendas) · orçamento aprovado (1 item agregado, só 1).
      VACINA: entram SÓ as vacinas com v.atId === at.id. Vacinas
      antigas sem atId NÃO entram (é o que impedia cobrar a mesma
      vacina em dois atendimentos — auditoria §3). A aba Vacinar
      carimba atId ao salvar (vt-prontuario-vacina.jsx).
-     EXAME EM STRING: cobra R$ 0 — só o objeto de solicitação
-     {nome, valor, status, resultado, data} (vt-prontuario-exam.jsx)
-     tem valor. Não inventar preço de exame.
+     EXAME: cobra R$ 0 sempre (Rodada Refinos) — o objeto de
+     solicitação {nome, valor, status, resultado, data} pode trazer um
+     `valor` gravado por versões anteriores, mas ele é ignorado em
+     fechamentos novos; o dado gravado não é apagado e os itens
+     congelados de fechamentos antigos seguem valendo. Não inventar
+     preço de exame.
      ORÇAMENTO: 1 item agregado com o total aprovado. Só entra quando
      at.orcamento.aprovado e opts.incluirOrcamento !== false; com
      opts.orcamentoSomenteSemProcedimentos, só quando não há
@@ -321,10 +325,15 @@
     (at.exames || []).forEach(function (e, i) {
       var nome = typeof e === 'string' ? e : e.nome;
       if (!nome) return;
-      // Exame em string não tem valor (R$ 0); com objeto, usa o valor da solicitação.
+      // Rodada Refinos (2026-12-11): exame NUNCA entra com valor vindo do
+      // pedido — o Pedido de Exames é só requisição (decisão do Gabriel).
+      // O item continua listado a R$ 0 (como já era o exame em string);
+      // valor de exame cobrado entra por Orçamento/Procedimentos.
+      // Um `valor` gravado em at.exames por versões anteriores é ignorado
+      // aqui; fechamentos antigos não passam por este caminho (itens
+      // congelados em at.itens são a fonte — ver o retorno antecipado).
       add({ id: 'ex' + i, tipo: 'Exame', refId: (e && e.refId) || null, nome: nome,
-        valorUnit: typeof e === 'object' ? parseMoney(e.valor) : 0,
-        valor: typeof e === 'object' ? parseMoney(e.valor) : 0, custo: 0 });
+        valorUnit: 0, valor: 0, custo: 0 });
     });
     // Vacinas: SÓ as aplicadas NESTE atendimento (v.atId === at.id).
     var vacinas = opts.vaccines || at.vacinas || [];

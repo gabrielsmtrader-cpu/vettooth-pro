@@ -223,9 +223,41 @@ const PR_CIR_SUBS = [
 ];
 const PR_TABS = [];
 
+/* ---------- Peso pelo cabeçalho (Rodada Refinos, item 1) ----------
+   Grava o peso editado no cabeçalho DIRETO na ficha do paciente:
+   atualiza patient.weight e lança a medição no histórico de sinais
+   vitais (patient.vitals) com data, hora, autor (usuário logado via
+   window.vtAutorAtual) e origem 'atendimento' — mesmo lar e formato
+   das medições do VitalsRef (vt-prontuario-exam.jsx). Devolve o
+   lançamento criado, ou null se nada foi gravado. */
+function prSalvarPesoPaciente(patientId, atId, valor) {
+  const v = String(valor || '').trim();
+  if (!v || !patientId) return null;
+  const d = window.VtStore && window.VtStore.getData();
+  if (!d) return null;
+  const list = (d.patients || []).slice();
+  const idx = list.findIndex((x) => x.id === patientId);
+  if (idx < 0) return null;
+  const entry = {
+    id: 'VT' + Date.now().toString(36),
+    date: window.PR ? window.PR.todayBR() : '',
+    time: window.PR ? window.PR.nowHM() : '',
+    atId: atId || null, origem: 'atendimento',
+    autor: window.vtAutorAtual ? window.vtAutorAtual() : '',
+    values: { peso: v },
+  };
+  const np = { ...list[idx] };
+  np.vitals = [...(np.vitals || []), entry];
+  np.weight = v;
+  list[idx] = np;
+  window.VtStore.setData({ patients: list });
+  return entry;
+}
+
 /* ---------- Cabeçalho ---------- */
-function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel }) {
+function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, onEditPeso }) {
   const [metaExpanded, setMetaExpanded] = pUse(false);
+  const [pesoEdit, setPesoEdit] = pUse(null);
   const p = patient;
   const alerts = [];
   if (p.allergies && p.allergies.length) alerts.push(['red', 'Alergia: ' + p.allergies.join(', ')]);
@@ -238,6 +270,15 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel })
   // PACOTE — chips de identificação rápida (espécie · raça · sexo) + pill de peso
   const idChips = [p.species, p.breed, p.sex + (p.neutered ? ' · castrado' : '')].filter(Boolean);
   const pesoAtual = at.weight || p.weight || '';
+  // Rodada Refinos (item 1): clicar no peso (pílula ou célula "Peso
+  // atual") abre o editor inline; salvar grava no atendimento e na
+  // ficha do paciente, com histórico datado e autor (onEditPeso).
+  const abrirPeso = () => { if (onEditPeso) setPesoEdit(pesoAtual || ''); };
+  const salvarPeso = () => {
+    const v = String(pesoEdit || '').trim();
+    if (v && onEditPeso) onEditPeso(v);
+    setPesoEdit(null);
+  };
 
   // Dados do responsável
   const ownerData = (() => {
@@ -271,10 +312,22 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel })
       <div className="pr-head-top">
         <PetAvatar p={p} lg />
         <div className="pr-id">
-          <div className="pr-name">{p.name} <StatusPill status={p.status} /> {pesoAtual ? <span className="pr-wpill">{pesoAtual}</span> : null} <span className="pr-prot">Prontuário {p.id}</span></div>
+          <div className="pr-name">{p.name} <StatusPill status={p.status} /> {pesoEdit !== null ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, verticalAlign: 'middle' }}>
+              <input autoFocus value={pesoEdit} onChange={(e) => setPesoEdit(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') salvarPeso(); if (e.key === 'Escape') setPesoEdit(null); }}
+                placeholder="0,0 kg" style={{ width: 88, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--teal)', borderRadius: 7, padding: '3px 8px' }} />
+              <button onClick={salvarPeso} title="Salvar peso na ficha do paciente" style={{ border: 'none', background: 'var(--teal)', color: '#fff', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontWeight: 700, fontSize: 13 }}>✓</button>
+              <button onClick={() => setPesoEdit(null)} title="Cancelar" style={{ border: '1px solid var(--line)', background: '#fff', color: 'var(--ink-2)', borderRadius: 7, padding: '3px 9px', cursor: 'pointer', fontSize: 13 }}>✕</button>
+            </span>
+          ) : (
+            <span className="pr-wpill" onClick={abrirPeso} title="Clique para atualizar o peso" style={onEditPeso ? { cursor: 'pointer' } : null}>{pesoAtual ? <>{pesoAtual} ✎</> : '+ peso'}</span>
+          )} <span className="pr-prot">Prontuário {p.id}</span></div>
           <div className="pr-idchips">{idChips.map((c, i) => <span key={i} className="pr-idchip">{c}</span>)}</div>
           <div className="pr-metarow" style={metaExpanded ? {} : { maxHeight: '2.4em', overflow: 'hidden', maskImage: 'linear-gradient(to right, black 70%, transparent 100%)' }}>
-            {meta.map(([l, v], i) => <span key={i} className="pr-meta"><i>{l}</i><b>{v || '—'}</b></span>)}
+            {meta.map(([l, v], i) => l === 'Peso atual'
+              ? <span key={i} className="pr-meta"><i>{l}</i><b onClick={abrirPeso} title="Clique para atualizar o peso" style={onEditPeso ? { cursor: 'pointer', textDecoration: 'underline dotted' } : null}>{v || '—'}</b></span>
+              : <span key={i} className="pr-meta"><i>{l}</i><b>{v || '—'}</b></span>)}
           </div>
           <button onClick={() => setMetaExpanded((o) => !o)} style={{ fontSize: 11, color: 'var(--teal-d)', background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0 0', fontWeight: 600, textDecoration: 'underline' }}>
             {metaExpanded ? '▲ menos' : '▼ ver detalhes do paciente'}
@@ -456,8 +509,9 @@ const FIN_TIPO_COLOR ={ 'Consulta': '#2563eb', 'Procedimento': '#7c3aed', 'Medic
    - cobra SÓ as vacinas aplicadas NESTE atendimento (v.atId === at.id);
      vacinas antigas sem atId não entram — antes, TODAS as vacinas do
      paciente eram cobradas a cada finalização (duplicata);
-   - exame em string cobra R$ 0 — só a solicitação {nome, valor, status,
-     resultado, data} (vt-prontuario-exam.jsx) tem valor;
+   - exame cobra R$ 0 sempre (Rodada Refinos): o pedido de exames é só
+     requisição; um `valor` gravado na solicitação por versões anteriores
+     é ignorado em fechamentos novos (itens congelados não passam aqui);
    - preço sempre número; formatação só na tela. */
 function buildChargeItems(at, vaccines) {
   if (window.vtFlow && window.vtFlow.montarItens) {
@@ -495,7 +549,10 @@ function buildChargeItems(at, vaccines) {
   (at.exames || []).forEach((e, i) => {
     const nome = typeof e === 'string' ? e : e.nome;
     if (!nome) return;
-    add({ id: 'ex' + i, tipo: 'Exame', refId: (e && e.refId) || null, nome, valor: typeof e === 'object' ? pm(e.valor) : 0, custo: 0 });
+    // Rodada Refinos: exame sempre R$ 0 neste fallback também — mesma
+    // regra do núcleo (vt-flow.montarItens). Valor gravado em at.exames
+    // por versões anteriores é ignorado em fechamentos novos.
+    add({ id: 'ex' + i, tipo: 'Exame', refId: (e && e.refId) || null, nome, valor: 0, custo: 0 });
   });
   (vaccines || []).forEach((v, i) => {
     if (!v.tipo || v.atId !== at.id) return;
@@ -843,6 +900,13 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   }, [at]);
 
   const patch = (obj) => setAt((p) => ({ ...p, ...obj }));
+  // Rodada Refinos (item 1): peso editado no cabeçalho — atualiza o
+  // peso DESTE atendimento (patch/autosave) e o da ficha do paciente,
+  // com lançamento no histórico de sinais vitais (data/hora/autor).
+  const handleEditPeso = (novoPeso) => {
+    patch({ weight: novoPeso });
+    if (prSalvarPesoPaciente(patient.id, at.id, novoPeso)) window.vtToast('Peso atualizado na ficha do paciente.', 'ok');
+  };
   // Vacinas: vaccines[patientId] continua sendo a fonte; espelha em
   // at.vacinas SÓ os tipos aplicados NESTE atendimento (o alerta de
   // vencimento do Dashboard lê a.vacinas — auditoria §2). O patch entra
@@ -895,7 +959,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   return (
     <div className="pr">
       <div className="pr-top">
-        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} />
+        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} onEditPeso={handleEditPeso} />
         {/* módulos do atendimento: pílulas compactas no cabeçalho fixo
             (Visão Geral/Histórico clínico ficam na linha de ações do PrHeader) */}
         <div className="pr-modbar">
@@ -1100,8 +1164,23 @@ function buildHistory(patient, weights) {
       events.push({ date: a.date, title: nome, desc: nome, vet: (a.vet || '').replace('M.V. ', ''), color: '#7c3aed', cat: 'Procedimentos' });
     });
   });
+  /* Rodada Refinos (item 3): resultados de exames registrados direto na
+     FICHA do paciente (patient.examResults — nome + texto e/ou laudo em
+     PDF, com data e autor) viram eventos do histórico clínico, para
+     aparecerem aqui e no tile "Último exame" do Resumo. Lê o paciente
+     fresco da store (o prop pode ser um retrato anterior ao registro). */
+  const pFresco = ((d.patients || []).find((x) => x.id === patient.id)) || patient;
+  ((pFresco && pFresco.examResults) || []).forEach((r) => {
+    if (!r || !r.nome) return;
+    events.push({
+      date: r.data || '', title: 'Resultado de exame — ' + r.nome, desc: r.nome,
+      vet: r.autor || '', color: '#059669',
+      notes: r.texto ? ('Resultado: ' + r.texto) : (r.arquivo ? ('Laudo anexado na ficha do paciente (' + (r.arquivo.nome || 'arquivo') + ')') : undefined),
+      cat: 'Exames',
+    });
+  });
   (((d.vaccines || {})[patient.id]) || []).forEach((v) => pushVac(v, undefined));
   return events.sort((a, b) => parseBR(b.date) - parseBR(a.date));
 }
 
-Object.assign(window, { Prontuario, prBlank, prEnsure, PR_TABS, buildHistory, prChipStyle });
+Object.assign(window, { Prontuario, prBlank, prEnsure, PR_TABS, buildHistory, prChipStyle, prSalvarPesoPaciente });

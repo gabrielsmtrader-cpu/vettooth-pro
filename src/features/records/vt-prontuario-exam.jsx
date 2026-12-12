@@ -81,9 +81,11 @@ function vtExLinhas(at) {
   });
   return linhas;
 }
-/* Grava valor/resultado na solicitação: cria o objeto se o exame só
-   existia como string (legado da aba Pedido de Exames) ou só em
-   examesComp — é isso que faz o resultado SALVAR e reaparecer. */
+/* Grava um campo na solicitação: cria o objeto se o exame só existia
+   como string (legado da aba Pedido de Exames) ou só em examesComp.
+   Rodada Refinos: os campos 'valor'/'resultado' não são mais editados
+   em nenhuma tela (o pedido é só requisição); o helper segue em uso
+   pelo "Adicionar exame" da consulta genérica, com valor 0. */
 function vtExPatchCampo(at, patch, nome, campo, valorCampo) {
   const exames = (at.exames || []).slice();
   const idx = exames.findIndex((e) => (typeof e === 'string' ? e : (e && e.nome)) === nome);
@@ -381,7 +383,7 @@ function VitalsRef({ at, patient }) {
     const list = (d.patients || []).slice();
     const idx = list.findIndex((x) => x.id === patient.id);
     if (idx < 0) { window.vtToast('Paciente não encontrado.', 'err'); return; }
-    const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : '', time: window.PR ? window.PR.nowHM() : '', atId: at ? at.id : null, values };
+    const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : '', time: window.PR ? window.PR.nowHM() : '', atId: at ? at.id : null, autor: window.vtAutorAtual ? window.vtAutorAtual() : '', values };
     const p = { ...list[idx] };
     p.vitals = [...(p.vitals || []), entry];
     if (values.peso) p.weight = values.peso;
@@ -591,9 +593,9 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <label className="pr-field"><span>Motivo da consulta</span>
               <input value={at.motivo} onChange={(e) => patch({ motivo: e.target.value })} placeholder="Ex.: Avaliação de rotina" />
             </label>
-            <label className="pr-field"><span>Peso atual</span>
-              <input value={at.weight || ''} onChange={(e) => patch({ weight: e.target.value })} placeholder="0,0 kg" />
-            </label>
+            {/* Rodada Refinos (adição ao item 1): o campo "Peso atual"
+                saiu daqui — na consulta o peso só é lançado no registro
+                de Sinais Vitais (histórico datado, com autor). */}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>É retorno?</span>
@@ -689,6 +691,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([l, v, u]) => `${l}: ${v}${u ? ' ' + u : ''}`);
     if (legVit.length) legacyRows.push(['Exame físico (modelo anterior)', legVit.join(' · ')]);
+    // Rodada Refinos (adição ao item 1): peso gravado pelo campo
+    // "Peso atual" da anamnese (removido nesta rodada) continua
+    // visível aqui — e segue no histórico de sinais vitais da ficha
+    // via vtPatientVitals (que lê at.weight dos atendimentos).
+    if (at.weight) legacyRows.push(['Peso registrado na consulta (campo antigo)', at.weight]);
     if (at.diagDiferenciais) legacyRows.push(['Diagnósticos diferenciais', at.diagDiferenciais]);
     if (at.diagPresuntivo) legacyRows.push(['Diagnóstico presuntivo', at.diagPresuntivo]);
     if (at.conduta) legacyRows.push(['Conduta / tratamento', at.conduta]);
@@ -697,15 +704,10 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     if ((at.examesComp || []).length) legacyRows.push(['Exames complementares (modelo anterior)', at.examesComp.join(', ')]);
     // Solicitações de exame: objetos em at.exames (fluxo da aba
     // Exames) + nomes legados de at.examesComp, via vtExLinhas.
+    // Rodada Refinos (item 2): valor e resultado NÃO são mais editados
+    // aqui — o pedido de exames é só requisição; resultado legado
+    // gravado em at.exames aparece somente-leitura na seção 5 abaixo.
     const exSol = vtExLinhas(at);
-    // Valor guarda o TEXTO cru digitado (item 7: parsear a cada tecla
-    // destruía a vírgula — '180,00' virava 18000); quem lê
-    // (montarItens/buildChargeItems) usa o parseMoney único.
-    // vtExPatchCampo cria o objeto de solicitação quando o exame só
-    // existia como string/em examesComp — sem isso, valor e resultado
-    // editados não salvavam (map não encontrava objeto com esse nome).
-    const setExameValor = (nome, valor) => vtExPatchCampo(at, patch, nome, 'valor', valor);
-    const setExameResultado = (nome, resultado) => vtExPatchCampo(at, patch, nome, 'resultado', resultado);
 
     return (
       <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--line)', boxShadow: '0 2px 14px rgba(0,0,0,0.07)', background: 'var(--card)' }}>
@@ -733,9 +735,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           {showF('fichaAnamnese', hasFichaAnamnese) && (<>
           <SLabel color={odC} first>Anamnese</SLabel>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 14, flexWrap: 'wrap' }}>
-            <label className="pr-field" style={{ flex: '0 0 160px' }}><span>Peso atual</span>
-              <input value={at.weight || ''} onChange={(e) => patch({ weight: e.target.value })} placeholder="0,0 kg" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', width: '100%', boxSizing: 'border-box' }} />
-            </label>
+            {/* Rodada Refinos (adição ao item 1): o campo "Peso atual"
+                que ficava aqui, no topo da Anamnese, SAIU — era o peso
+                duplicado que o Gabriel apontou (dava para lançar aqui e
+                em Sinais Vitais). Na consulta, peso só no registro de
+                Sinais Vitais (VitalsRef, acima) ou pelo cabeçalho do
+                atendimento; peso antigo gravado neste campo continua
+                visível em "Registros do modelo anterior". */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>É retorno?</span>
               {['Sim', 'Não'].map((opt) => {
@@ -898,17 +904,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <label className="pr-field" style={{ marginTop: 14, display: 'block' }}><span>Outros exames</span>
               <input value={F.examesOutros || ''} onChange={(e) => setExamesOutros(e.target.value)} placeholder="Exames fora da lista…" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
             </label>
-            {exSol.length > 0 && (
+            {exSol.some((ex) => ex.resultado) && (
               <div style={{ marginTop: 14 }}>
-                <p style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Exames solicitados — valor e resultado</p>
-                {exSol.map((ex) => (
-                  <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
-                    <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
-                    <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => setExameValor(ex.nome, e.target.value)} placeholder="0,00" /></label>
-                    <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
-                  </div>
+                <p style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Resultados registrados (somente leitura)</p>
+                {exSol.filter((ex) => ex.resultado).map((ex) => (
+                  <p key={ex.nome} style={{ margin: '0 0 6px', fontSize: 13, color: 'var(--ink-2)' }}><b style={{ color: 'var(--ink)' }}>{ex.nome}:</b> {ex.resultado}</p>
                 ))}
-                <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>Os exames marcados entram no pedido da aba Exames e no fechamento do atendimento.</p>
+                <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>Os exames marcados entram no pedido da aba Exames. Resultados novos são registrados na ficha do paciente, aba Exames.</p>
               </div>
             )}
           </div>
@@ -1024,9 +1026,9 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <label className="pr-field"><span>Motivo da consulta</span>
               <input value={at.motivo} onChange={(e) => patch({ motivo: e.target.value })} placeholder="Ex.: Avaliação odontológica de rotina" />
             </label>
-            <label className="pr-field"><span>Peso atual</span>
-              <input value={at.weight || ''} onChange={(e) => patch({ weight: e.target.value })} placeholder="0,0 kg" />
-            </label>
+            {/* Rodada Refinos (adição ao item 1): o campo "Peso atual"
+                saiu daqui também — peso na consulta só em Sinais
+                Vitais (histórico datado, com autor). */}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>É retorno?</span>
@@ -1138,6 +1140,22 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
               {examParams.map((p, idx) => {
                 const val = exData[p.k] || {};
+                // Rodada Refinos (adição ao item 1): a linha do PESO
+                // nesta grade é somente-leitura — na consulta o peso
+                // só é lançado no registro de Sinais Vitais (histórico
+                // datado, com autor). Um peso legado em at.exame.peso
+                // continua visível aqui e no histórico da ficha.
+                if (p.k === 'peso') {
+                  return (
+                    <div key={p.k} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px', borderBottom: idx < examParams.length - 1 ? '1px solid var(--line)' : 'none', flexWrap: 'wrap' }}>
+                      <span style={{ flex: 1, minWidth: 100, fontSize: 13, color: 'var(--ink)', fontWeight: 500 }}>
+                        {p.l}{p.u ? <i style={{ color: 'var(--muted)', fontStyle: 'normal', marginLeft: 4, fontSize: 11 }}>{p.u}</i> : null}
+                      </span>
+                      <b style={{ fontSize: 13, color: 'var(--ink)', minWidth: 68, textAlign: 'center' }}>{val.v || '—'}</b>
+                      <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>lançado em Sinais Vitais</span>
+                    </div>
+                  );
+                }
                 return (
                   <div key={p.k} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px', borderBottom: idx < examParams.length - 1 ? '1px solid var(--line)' : 'none', flexWrap: 'wrap' }}>
                     <span style={{ flex: 1, minWidth: 100, fontSize: 13, color: 'var(--ink)', fontWeight: 500 }}>
@@ -1201,30 +1219,32 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             </div>
           </div>
 
-          {/* ─── 6b. EXAMES SOLICITADOS — valor e resultado (rodada 2, item 3) ───
-              Antes este bloco só existia no formulário de Odontologia:
-              nas demais especialidades (Clínica Geral, Cardiologia…)
-              não havia campo de resultado em lugar nenhum e exame
-              pedido como string nascia R$ 0,00. As linhas vêm de
-              vtExLinhas (objetos + strings + examesComp); editar valor
-              ou resultado cria/atualiza o objeto de solicitação via
-              patch (autosave) — salva e reaparece ao reabrir. */}
-          <SLabel color={activeC}>Exames Solicitados — Valor e Resultado</SLabel>
+          {/* ─── 6b. EXAMES SOLICITADOS (rodada 2, item 3; Rodada Refinos, item 2) ───
+              As linhas vêm de vtExLinhas (objetos + strings +
+              examesComp). A Rodada Refinos TIROU os campos de valor e
+              resultado daqui também: o pedido de exames é só requisição
+              (decisão do Gabriel) — valor de exame cobrado entra por
+              Orçamento/Procedimentos e resultado novo é registrado na
+              ficha do paciente (aba Exames). Um resultado gravado em
+              at.exames por versões anteriores aparece somente-leitura,
+              sem perder o dado. Adicionar exame continua: cria a
+              solicitação com valor 0 (não resolve mais preço de
+              catálogo). */}
+          <SLabel color={activeC}>Exames Solicitados</SLabel>
           <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px' }}>
             {vtExLinhas(at).length === 0 && <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--muted)' }}>Nenhum exame solicitado neste atendimento.</p>}
             {vtExLinhas(at).map((ex) => (
               <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
                 <span style={{ flex: '1 1 160px', fontSize: 13, fontWeight: 600 }}>{ex.nome} <span className="vt-tag teal" style={{ marginLeft: 6 }}>{ex.status || 'solicitado'}</span></span>
-                <label style={{ fontSize: 12, color: 'var(--muted)' }}>Valor R$ <input className="num" style={{ width: 90 }} value={ex.valor === null || ex.valor === undefined ? '' : ex.valor} onChange={(e) => vtExPatchCampo(at, patch, ex.nome, 'valor', e.target.value)} placeholder="0,00" /></label>
-                <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => vtExPatchCampo(at, patch, ex.nome, 'resultado', e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
+                {ex.resultado ? <span style={{ flex: '2 1 200px', fontSize: 12.5, color: 'var(--ink-2)' }}>Resultado registrado: {ex.resultado}</span> : null}
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
               <input value={novoExame} onChange={(e) => setNovoExame(e.target.value)} placeholder="Nome do exame (ex.: Hemograma)" style={{ flex: '1 1 220px', fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 11px', background: '#fff', boxSizing: 'border-box' }} />
-              <button onClick={() => { const nome = novoExame.trim(); if (!nome) return; vtExPatchCampo(at, patch, nome, 'valor', vtExValorPadrao(nome)); if (!(at.examesComp || []).includes(nome)) patch({ examesComp: [...(at.examesComp || []), nome] }); setNovoExame(''); }}
+              <button onClick={() => { const nome = novoExame.trim(); if (!nome) return; vtExPatchCampo(at, patch, nome, 'valor', 0); if (!(at.examesComp || []).includes(nome)) patch({ examesComp: [...(at.examesComp || []), nome] }); setNovoExame(''); }}
                 style={{ padding: '8px 16px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Adicionar exame</button>
             </div>
-            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário.</p>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' }}>Os exames solicitados entram no pedido da aba Exames. Resultados são registrados na ficha do paciente, aba Exames.</p>
           </div>
 
           {/* ─── 7. TRATAMENTO ─── */}

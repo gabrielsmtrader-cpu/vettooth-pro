@@ -431,11 +431,48 @@ function vtParseDateKey(d) {
   const t = Date.parse(d || '');
   return isNaN(t) ? 0 : t;
 }
+/* Rodada Refinos: autor dos lançamentos clínicos = usuário logado
+   (VtStore.currentUser — nome; fallback: e-mail). Usado pelo histórico
+   de sinais vitais/peso e pelos resultados de exames da ficha, para
+   registrar QUEM lançou cada registro. */
+window.vtAutorAtual = function () {
+  try {
+    const u = window.VtStore && window.VtStore.currentUser ? window.VtStore.currentUser() : null;
+    return (u && (u.name || u.email)) || '';
+  } catch (e) { return ''; }
+};
+/* Rodada Refinos (item 3): registra um resultado de exame direto na
+   FICHA do paciente (patient.examResults) — nome do exame + data +
+   resultado digitado e/ou laudo anexado ({nome, kind, size, preview},
+   mesmo formato/limite dos anexos da rodada P0) + autor. Devolve o
+   registro criado, ou null se inválido/paciente não encontrado. */
+window.vtAddExamResult = function (patientId, dados) {
+  const nome = String((dados && dados.nome) || '').trim();
+  const texto = String((dados && dados.texto) || '').trim();
+  const arquivo = (dados && dados.arquivo) || null;
+  if (!patientId || !nome || (!texto && !arquivo)) return null;
+  const d = window.VtStore && window.VtStore.getData();
+  if (!d) return null;
+  const list = (d.patients || []).slice();
+  const idx = list.findIndex((x) => x.id === patientId);
+  if (idx < 0) return null;
+  const entry = {
+    id: 'EX' + Date.now().toString(36), nome,
+    data: (dados && dados.data) || (window.PR ? window.PR.todayBR() : ''),
+    texto, arquivo,
+    autor: window.vtAutorAtual ? window.vtAutorAtual() : '',
+  };
+  const np = { ...list[idx] };
+  np.examResults = [...(np.examResults || []), entry];
+  list[idx] = np;
+  window.VtStore.setData({ patients: list });
+  return entry;
+};
 window.vtPatientVitals = function (patient) {
   if (!patient) return [];
   const out = [];
   (patient.vitals || []).forEach((v) => {
-    if (v && v.values && Object.keys(v.values).length) out.push({ date: v.date || '', time: v.time || '', atId: v.atId || null, values: { ...v.values } });
+    if (v && v.values && Object.keys(v.values).length) out.push({ date: v.date || '', time: v.time || '', atId: v.atId || null, autor: v.autor || '', origem: v.origem || '', values: { ...v.values } });
   });
   const d = (window.VtStore && window.VtStore.getData()) || {};
   (d.atendimentos || []).filter((a) => a.patientId === patient.id).forEach((a) => {
@@ -476,6 +513,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const [xfer, setXfer] = vtUseState(false);
   const [vitalForm, setVitalForm] = vtUseState(null);
   const [vTick, setVTick] = vtUseState(0);
+  const [exResForm, setExResForm] = vtUseState(null);
   const history = (atendimentos || []).filter((a) => a.patientId === p.id).sort((a, b) => parseBR(b.date) - parseBR(a.date));
   const isAdmin = window.vtIsAdmin ? window.vtIsAdmin() : true;
   const canTransfer = window.vtIsSecretaria ? window.vtIsSecretaria() : true;
@@ -660,7 +698,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                   const list = (dNow.patients || []).slice();
                   const idx = list.findIndex((x) => x.id === p.id);
                   if (idx < 0) return;
-                  const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : new Date().toLocaleDateString('pt-BR'), time: window.PR ? window.PR.nowHM() : '', atId: null, values };
+                  const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : new Date().toLocaleDateString('pt-BR'), time: window.PR ? window.PR.nowHM() : '', atId: null, autor: window.vtAutorAtual ? window.vtAutorAtual() : '', values };
                   const np = { ...list[idx] };
                   np.vitals = [...(np.vitals || []), entry];
                   if (values.peso) np.weight = values.peso;
@@ -671,7 +709,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 };
                 return (
                   <div className="vt-card pf-ocard">
-                    <div className="pf-ocard-hd teal"><VtIcon name="spark" size={18} /> <div><b>Sinais Vitais</b><i>Última medição: {lastE ? (lastE.date || '—') : '—'}</i></div></div>
+                    <div className="pf-ocard-hd teal"><VtIcon name="spark" size={18} /> <div><b>Sinais Vitais</b><i>Última medição: {lastE ? (lastE.date || '—') : '—'}{lastE && lastE.autor ? ' · por ' + lastE.autor : ''}</i></div></div>
                     {lastE ? (
                       <div className="pf-vitals">
                         {Object.keys(lastE.values).filter((k) => lastE.values[k] !== '' && lastE.values[k] !== null && lastE.values[k] !== undefined).map((k) => (
@@ -683,7 +721,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       <div style={{ padding: '2px 16px 10px' }}>
                         <p style={{ margin: '6px 0', fontSize: 11, fontWeight: 800, color: 'var(--muted)', letterSpacing: 0.8, textTransform: 'uppercase' }}>Histórico de medições</p>
                         {entries.slice(1, 6).map((e, i) => (
-                          <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-2)', padding: '4px 0', borderTop: '1px solid var(--line)' }}><b>{e.date || '—'}</b>{e.time ? ` · ${e.time}` : ''} — {fmtVals(e.values)}</div>
+                          <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-2)', padding: '4px 0', borderTop: '1px solid var(--line)' }}><b>{e.date || '—'}</b>{e.time ? ` · ${e.time}` : ''} — {fmtVals(e.values)}{e.autor ? ` · por ${e.autor}` : ''}</div>
                         ))}
                       </div>
                     )}
@@ -875,7 +913,102 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
           {tab !== 'geral' && tab !== 'odonto' && (
             <div className="vt-card vt-sec">
               {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3><AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
-              {tab === 'exames' && <div><h3 className="vt-sec-title">Exames</h3>{history.flatMap((h) => (h.exames || []).map((e, i) => { const nome = typeof e === 'string' ? e : ((e && e.nome) || 'Exame'); const data = (typeof e === 'object' && e && e.data) || h.date || ''; const status = typeof e === 'object' && e ? (e.status || '') : ''; const resultado = typeof e === 'object' && e ? (e.resultado || '') : ''; return <div key={h.id + i} className="vt-clin-row"><span>{nome}{status ? <span className="vt-muted"> · {status}</span> : null}{resultado ? <span className="vt-muted"> · Resultado: {resultado}</span> : null}</span><span className="vt-muted">{data}</span></div>; }))}{history.every((h) => !(h.exames || []).length) && <p className="pf-empty">Nenhum exame solicitado.</p>}</div>}
+              {tab === 'exames' && (
+                <div>
+                  {(() => {
+                    void vTick;
+                    const dNow2 = (window.VtStore && window.VtStore.getData()) || {};
+                    const pNow2 = (dNow2.patients || []).find((x) => x.id === p.id) || p;
+                    const resultados = [...((pNow2 && pNow2.examResults) || [])].sort((a, b) => parseBR(b.data) - parseBR(a.data));
+                    const abrirArquivo = (f) => {
+                      if (!f || !f.preview) { window.vtToast('Este arquivo foi salvo sem conteúdo — exclua o registro e insira o resultado novamente.', 'err'); return; }
+                      try {
+                        const partes = String(f.preview).split(',');
+                        const mime = ((partes[0] || '').match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+                        const bin = atob(partes.slice(1).join(','));
+                        const bytes = new Uint8Array(bin.length);
+                        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+                        window.open(url, '_blank', 'noopener');
+                        setTimeout(() => URL.revokeObjectURL(url), 60000);
+                      } catch (e) { window.vtToast('Não foi possível abrir este arquivo.', 'err'); }
+                    };
+                    const onArquivo = (ev) => {
+                      const file = ev.target.files && ev.target.files[0];
+                      ev.target.value = '';
+                      if (!file) return;
+                      if (file.size > 4 * 1024 * 1024) { window.vtToast('"' + file.name + '" passa do limite de 4 MB por arquivo — não foi anexado.', 'err'); return; }
+                      const kind = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? 'pdf' : ((file.type || '').indexOf('image/') === 0 ? 'img' : 'other');
+                      const size = file.size >= 1048576 ? (file.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB';
+                      const rd = new FileReader();
+                      rd.onload = () => setExResForm((f) => ({ ...(f || {}), arquivo: { nome: file.name, kind, size, preview: rd.result } }));
+                      rd.readAsDataURL(file);
+                    };
+                    const salvarResultado = () => {
+                      const f = exResForm || {};
+                      const entry = window.vtAddExamResult ? window.vtAddExamResult(p.id, { nome: f.nome, data: f.data, texto: f.texto, arquivo: f.arquivo || null }) : null;
+                      if (!entry) { window.vtToast('Informe o nome do exame e o resultado (digitado ou arquivo).', 'err'); return; }
+                      window.vtToast('Resultado registrado na ficha do paciente.', 'ok');
+                      setExResForm(null); setVTick((t) => t + 1);
+                    };
+                    const excluirResultado = async (id) => {
+                      if (window.vtConfirm && !(await window.vtConfirm('Excluir este resultado de exame da ficha do paciente?', { title: 'Excluir resultado', confirmLabel: 'Excluir' }))) return;
+                      const d3 = (window.VtStore && window.VtStore.getData()) || {};
+                      const list3 = (d3.patients || []).slice();
+                      const ix = list3.findIndex((x) => x.id === p.id);
+                      if (ix < 0) return;
+                      const np3 = { ...list3[ix] };
+                      np3.examResults = (np3.examResults || []).filter((r) => r.id !== id);
+                      list3[ix] = np3;
+                      if (window.VtStore) window.VtStore.setData({ patients: list3 });
+                      setVTick((t) => t + 1);
+                    };
+                    const inp = { fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px', background: '#fff', boxSizing: 'border-box' };
+                    return (
+                      <div>
+                        <h3 className="vt-sec-title">Resultados de exames</h3>
+                        {resultados.length === 0 && <p className="pf-empty">Nenhum resultado registrado na ficha.</p>}
+                        {resultados.map((r) => (
+                          <div key={r.id} className="vt-clin-row" style={{ alignItems: 'flex-start' }}>
+                            <span>
+                              <b>{r.nome}</b>
+                              {r.autor ? <span className="vt-muted"> · por {r.autor}</span> : null}
+                              {r.texto ? <span style={{ display: 'block', marginTop: 2 }}>{r.texto}</span> : null}
+                              {r.arquivo ? <span style={{ display: 'block', marginTop: 3 }}><button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => abrirArquivo(r.arquivo)}>Abrir arquivo — {r.arquivo.nome}</button></span> : null}
+                            </span>
+                            <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+                              <span className="vt-muted">{r.data || ''}</span>
+                              <button className="vt-btn-ghost" style={{ padding: '2px 8px', fontSize: 12 }} title="Excluir resultado" onClick={() => excluirResultado(r.id)}>✕</button>
+                            </span>
+                          </div>
+                        ))}
+                        <div style={{ margin: '10px 0 18px' }}>
+                          {exResForm === null ? (
+                            <button className="vt-btn-ghost" onClick={() => setExResForm({ nome: '', data: window.PR ? window.PR.todayBR() : '', texto: '', arquivo: null })}>+ Inserir resultado</button>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+                              <input style={inp} value={exResForm.nome || ''} onChange={(e) => setExResForm({ ...exResForm, nome: e.target.value })} placeholder="Nome do exame (ex.: Hemograma completo)" />
+                              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Data<input style={{ ...inp, width: 130 }} value={exResForm.data || ''} onChange={(e) => setExResForm({ ...exResForm, data: e.target.value })} placeholder="dd/mm/aaaa" /></label>
+                                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Laudo (PDF ou imagem, até 4 MB)<input type="file" style={{ fontSize: 12.5 }} onChange={onArquivo} /></label>
+                              </div>
+                              {exResForm.arquivo ? <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Arquivo: <b>{exResForm.arquivo.nome}</b> ({exResForm.arquivo.size}) <button className="vt-btn-ghost" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => setExResForm({ ...exResForm, arquivo: null })}>remover</button></span> : null}
+                              <textarea style={{ ...inp, minHeight: 64 }} value={exResForm.texto || ''} onChange={(e) => setExResForm({ ...exResForm, texto: e.target.value })} placeholder="Resultado digitado (opcional se anexar o laudo)" />
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <button className="vt-btn-primary" style={{ padding: '6px 16px', fontSize: 12.5 }} onClick={salvarResultado}>Salvar resultado</button>
+                                <button className="vt-btn-ghost" onClick={() => setExResForm(null)}>Cancelar</button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <h3 className="vt-sec-title">Solicitados nos atendimentos</h3>
+                        {history.flatMap((h) => (h.exames || []).map((e, i) => { const nome = typeof e === 'string' ? e : ((e && e.nome) || 'Exame'); const data = (typeof e === 'object' && e && e.data) || h.date || ''; const status = typeof e === 'object' && e ? (e.status || '') : ''; const resultado = typeof e === 'object' && e ? (e.resultado || '') : ''; return <div key={h.id + i} className="vt-clin-row"><span>{nome}{status ? <span className="vt-muted"> · {status}</span> : null}{resultado ? <span className="vt-muted"> · Resultado: {resultado}</span> : null}</span><span className="vt-muted">{data}</span></div>; }))}
+                        {history.every((h) => !(h.exames || []).length) && <p className="pf-empty">Nenhum exame solicitado.</p>}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
               {tab === 'fotos' && <div><h3 className="vt-sec-title">Fotos</h3><div className="pf-anexos">{history.flatMap((h) => (h.anexos || []).filter((a) => a.preview && a.kind === 'img')).map((a, i) => <div key={i} className="pf-anexo"><img src={a.preview} alt="" /><span>{a.nome}</span></div>)}</div>{history.every((h) => !(h.anexos || []).some((a) => a.preview && a.kind === 'img')) && <p className="pf-empty">Nenhuma foto.</p>}</div>}
               {tab === 'arquivos' && <div><h3 className="vt-sec-title">Arquivos</h3>{history.flatMap((h) => (h.anexos || [])).map((a, i) => <div key={i} className="vt-clin-row"><span>{a.nome}</span><span className="vt-muted">{a.size || ''}</span></div>)}{history.every((h) => !(h.anexos || []).length) && <p className="pf-empty">Nenhum arquivo.</p>}</div>}
               {tab === 'notas' && (
