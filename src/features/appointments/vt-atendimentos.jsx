@@ -6,26 +6,53 @@
 function AtendimentoHistory({ list, onOpen }) {
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   if (!list || list.length === 0) return <p className="vt-empty" style={{ padding: '8px 0' }}>Nenhum atendimento registrado ainda.</p>;
+  /* Rodada Ficha Completa (Parte B): cada atendimento mostra o valor
+     TOTAL e o status de pagamento — antes exibia a.value cru (o valor
+     original da consulta, sem formato: "310") e nenhum status. Valor
+     pela MESMA regra do Resumo do prontuário (fechamento.total →
+     Σ itens → value); pagamento pelas tx de receita vinculadas por
+     atId (a leitura do Financeiro), com fallback p/ fechamento.pago
+     em fechamentos sem lançamento. Tipo resolvido como na ficha. */
+  const dH = (window.VtStore && window.VtStore.getData()) || {};
+  const txsH = (dH.fin && dH.fin.tx) || [];
+  const pmH = (v) => (window.vtFlow && window.vtFlow.parseMoney) ? window.vtFlow.parseMoney(v) : (Number(String(v == null ? '' : v).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0);
+  const valorTotalH = (a) => {
+    if (a.fechamento && a.fechamento.total !== null && a.fechamento.total !== undefined && a.fechamento.total !== '') return pmH(a.fechamento.total);
+    if (Array.isArray(a.itens) && a.itens.length) return a.itens.reduce((s, it) => s + pmH(it && (it.valor !== null && it.valor !== undefined ? it.valor : it.valorUnit)), 0);
+    return pmH(a.value);
+  };
+  const pagtoH = (a) => {
+    const txs = txsH.filter((t) => t && t.atId === a.id && t.kind === 'receita');
+    if (txs.length) return txs.some((t) => t.status === 'pendente') ? 'pendente' : 'pago';
+    if (a.fechamento) return a.fechamento.pago ? 'pago' : 'pendente';
+    return null;
+  };
   return (
     <div className="vt-at-timeline">
-      {list.map((a) => (
+      {list.map((a) => {
+        const vTot = valorTotalH(a);
+        const pg = pagtoH(a);
+        return (
         <div key={a.id} className={`vt-at-item${onOpen ? ' clickable' : ''}`} onClick={onOpen ? () => onOpen(a) : undefined}>
           <span className="vt-at-line"><span className="vt-at-bullet" style={{ background: a.vetColor || '#14a8a0' }} /></span>
           <div className="vt-at-body">
             <div className="vt-at-top">
-              <span className="vt-at-type">{a.type}</span>
+              <span className="vt-at-type">{window.vtTipoConsulta ? window.vtTipoConsulta(a, dH.consultTypes || []) : a.type}</span>
               <span className="vt-at-date">{fmtDate(a.date)}{onOpen ? <VtIcon name="chevron" size={14} /> : null}</span>
             </div>
             <div className="vt-at-proc">{a.procedure}</div>
             <div className="vt-at-meta">
               <span style={{ color: a.vetColor }}>● {a.vet}</span>
               {a.weight && a.weight !== '—' && <span>· {a.weight}</span>}
-              <span className="vt-at-val">{a.value}</span>
+              {vTot > 0 && <span className="vt-at-val">{window.vtMoney ? window.vtMoney(vTot) : ('R$ ' + vTot.toFixed(2).replace('.', ','))}</span>}
+              {pg === 'pago' && <span className="pf-proc-ok">Pago</span>}
+              {pg === 'pendente' && <span className="pf-proc-pend">Pendente</span>}
             </div>
             {a.notes && <div className="vt-at-notes">{a.notes}</div>}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

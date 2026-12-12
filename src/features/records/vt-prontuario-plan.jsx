@@ -802,6 +802,19 @@ function PrOrcamento({ at, patch, patient }) {
     patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: 'Orçamento', date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
     setDocEditor(false);
   };
+  /* Rodada Ficha Completa (Parte D): com orçamento SALVO (savedId) ou
+     documento já EMITIDO, o módulo expõe "Ver PDF do orçamento" —
+     abre o documento emitido como foi emitido (savedDoc) ou o editor
+     do orçamento salvo. Antes, salvo o orçamento, não havia caminho
+     do atendimento p/ o PDF dele (só o "Gerar PDF" de um orçamento
+     em edição). */
+  const [docSalvo, setDocSalvo] = lUse(false);
+  const orcDocEmitido = (at.documentos || []).find((dc) => /orçamento/i.test(dc.tipo || '')) || null;
+  const saveOrcDocSalvo = (body) => {
+    if (orcDocEmitido) patch({ documentos: (at.documentos || []).map((dc) => dc.id === orcDocEmitido.id ? { ...dc, body } : dc) });
+    else patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: 'Orçamento', date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
+    setDocSalvo(false);
+  };
   /* "Enviar por WhatsApp" REAL, no padrão dos envios manuais do app
      (vtWaLink + window.open, como no modal de WhatsApp do prontuário):
      abre o wa.me com o resumo do orçamento (itens e total, sem custos
@@ -898,10 +911,12 @@ function PrOrcamento({ at, patch, patient }) {
               : (!jaFechado && <button className="vt-btn-ghost" onClick={desfazerConversao}><VtIcon name="tooth" size={15} /> Desfazer conversão</button>)}
             <button className="vt-btn-ghost" onClick={sendWa}>💬 Enviar por WhatsApp</button>
             <button className="vt-btn-ghost" onClick={openDocEditor}><VtIcon name="receipt" size={15} /> Gerar PDF</button>
+            {(o.savedId || orcDocEmitido) && <button className="vt-btn-ghost" onClick={() => setDocSalvo(true)}><VtIcon name="receipt" size={15} /> Ver PDF do orçamento</button>}
           </div>
         </div>
       </div>
       {docEditor && <DocEditor tipo="Orçamento" patient={patient} at={at} onClose={() => setDocEditor(false)} onSave={saveOrcDoc} />}
+      {docSalvo && <DocEditor tipo="Orçamento" patient={patient} at={at} initialBody={orcDocEmitido ? orcDocEmitido.body : undefined} savedDoc={!!orcDocEmitido} onClose={() => setDocSalvo(false)} onSave={saveOrcDocSalvo} />}
     </div>
   );
 }

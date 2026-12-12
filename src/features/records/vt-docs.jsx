@@ -730,6 +730,7 @@ function vtProntuarioDocHTML(patient, history) {
         <div style="font-size:12.5px"><b>${vtDocEsc(h.date || '—')}</b> · <span style="color:${teal};font-weight:700">${vtDocEsc(h.cat || 'Registro')}</span> · <b>${vtDocEsc(h.title || '')}</b>${h.vet ? ` <span style="color:#666">— ${vtDocEsc(h.vet)}</span>` : ''}</div>
         ${h.desc && h.desc !== h.title ? `<div style="font-size:12.5px;margin-top:2px">${vtDocEsc(h.desc)}</div>` : ''}
         ${h.notes ? `<div style="font-size:12px;color:#444;margin-top:2px">${vtDocEsc(h.notes)}</div>` : ''}
+        ${h.relatorio ? `<div style="font-size:12px;color:#333;margin-top:4px;white-space:pre-wrap">${vtDocEsc(h.relatorio)}</div>` : ''}
       </div>`).join('') : '<p style="font-size:12.5px;color:#777">Nenhum registro clínico até o momento.</p>';
   const now = new Date().toLocaleString('pt-BR');
   return `

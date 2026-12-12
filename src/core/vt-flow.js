@@ -256,6 +256,23 @@
      at.orcamento.aprovado e opts.incluirOrcamento !== false; com
      opts.orcamentoSomenteSemProcedimentos, só quando não há
      procedimentos (regra legada do Faturar). */
+  /* Rodada Ficha Completa (Parte F): total do ORÇAMENTO em fonte
+     única — bruto (Σ itens), taxa, desconto e LÍQUIDO, na mesma
+     fórmula do módulo Orçamento (PrOrcamento) e do texto do documento
+     (vtDocOrcamentoTotal): líquido = max(0, subtotal + taxa − desconto).
+     O desconto do orçamento pertence AO ORÇAMENTO: reduz só o item
+     agregado dele no fechamento — nunca vira desconto global (ver
+     finalizarAtendimento). */
+  function orcamentoLiquido(orc) {
+    orc = orc || {};
+    var itens = orc.items || [];
+    var subtotal = round2(itens.reduce(function (s, it) { return s + parseMoney(it && it.valor) * (Number(it && it.qtd) || 1); }, 0));
+    var custo = round2(itens.reduce(function (s, it) { return s + parseMoney(it && it.custo) * (Number(it && it.qtd) || 1); }, 0));
+    var taxa = parseMoney(orc.taxa);
+    var desconto = parseMoney(orc.desconto);
+    return { bruto: subtotal, taxa: taxa, desconto: desconto, custo: custo, liquido: Math.max(0, round2(subtotal + taxa - desconto)) };
+  }
+
   function montarItens(at, opts) {
     opts = opts || {};
     at = at || {};
@@ -373,15 +390,14 @@
     var temProc = (at.procedimentos || []).length > 0;
     if (opts.incluirOrcamento !== false && orc.aprovado && !orc.convertido && (orc.items || []).length &&
         !(opts.orcamentoSomenteSemProcedimentos && temProc)) {
-      var orcTotal = round2((orc.items || []).reduce(function (s, it) {
-        return s + parseMoney(it.valor) * (Number(it.qtd) || 1);
-      }, 0));
-      var orcCusto = round2((orc.items || []).reduce(function (s, it) {
-        return s + parseMoney(it.custo) * (Number(it.qtd) || 1);
-      }, 0));
-      if (orcTotal > 0) {
+      var orcLiq = orcamentoLiquido(orc);
+      if (orcLiq.liquido > 0) {
+        // Rodada Ficha Completa (Parte F): o agregado entra pelo
+        // LÍQUIDO do orçamento (subtotal + taxa − desconto dele);
+        // bruto e desconto ficam registrados no item p/ auditoria.
         add({ id: 'it-orc', tipo: 'Orçamento', nome: 'Orçamento aprovado',
-          valorUnit: orcTotal, valor: orcTotal, custo: orcCusto, insumos: [] });
+          valorUnit: round2(orcLiq.bruto + orcLiq.taxa), desconto: orcLiq.desconto,
+          valor: orcLiq.liquido, custo: orcLiq.custo, insumos: [] });
       }
     }
     return itens;
@@ -886,7 +902,17 @@
         custo: sed.custo, insumos: sed.insumos, status: 'realizado', sintetico: 'sedacao',
       });
     }
-    var descontoGlobal = parseMoney(opts.desconto !== undefined ? opts.desconto : (at.orcamento ? at.orcamento.desconto : 0));
+    /* Rodada Ficha Completa (Parte F — causa raiz): o desconto global
+       do fechamento é SÓ o desconto explícito do fechamento
+       (opts.desconto). A versão anterior caía para
+       `at.orcamento.desconto` quando o chamador não passava desconto —
+       e nenhum chamador passa: o desconto de um orçamento NÃO aprovado
+       (ex.: abatimento combinado p/ o procedimento futuro) zerava o
+       total de uma consulta paga e NENHUM lançamento nascia
+       (caso Flock, 12/12/2026: itens 380 − desconto 380 = 0).
+       O desconto do orçamento reduz apenas o item agregado do próprio
+       orçamento (montarItens/orcamentoLiquido). */
+    var descontoGlobal = parseMoney(opts.desconto !== undefined ? opts.desconto : 0);
     var total = Math.max(0, round2(items.reduce(function (s, it) { return s + parseMoney(it.valor); }, 0) - descontoGlobal));
 
     var forma = normalizarMethod(opts.forma !== undefined ? opts.forma : (at.formaPagamento || null));
@@ -939,7 +965,7 @@
             taxaDistribuida = round2(taxaDistribuida + taxaIt);
           }
           novosTx.push({
-            id: uid('T'), atId: at.id, itemIds: [it.id], kind: 'receita',
+            id: uid('T'), atId: at.id, patientId: at.patientId || null, itemIds: [it.id], kind: 'receita',
             cat: catDe(it.tipo), desc: (it.nome || it.tipo) + ' — ' + patientName,
             patient: patientName, value: vIt, desconto: parseMoney(it.desconto),
             taxaMaquininha: taxaIt, valorLiquido: round2(vIt - taxaIt),
@@ -951,7 +977,7 @@
         var primeiro = items.filter(function (it) { return parseMoney(it.valor) > 0; })[0];
         if (primeiro) catAgreg = catDe(primeiro.tipo);
         novosTx.push({
-          id: uid('T'), atId: at.id, itemIds: items.map(function (it) { return it.id; }),
+          id: uid('T'), atId: at.id, patientId: at.patientId || null, itemIds: items.map(function (it) { return it.id; }),
           kind: 'receita', cat: catAgreg, desc: (at.type || 'Atendimento') + ' — ' + patientName,
           patient: patientName, value: total, desconto: descontoGlobal,
           taxaMaquininha: pago ? taxaVal : 0, valorLiquido: round2(total - (pago ? taxaVal : 0)),
@@ -1117,6 +1143,7 @@
     normalizarMethod: normalizarMethod,
     calcularTotais: calcularTotaisDispatch,
     montarItens: montarItens,
+    orcamentoLiquido: orcamentoLiquido,
     viagemParams: viagemParams,
     custoDeslocamento: custoDeslocamento,
     custoAluguel: custoAluguel,

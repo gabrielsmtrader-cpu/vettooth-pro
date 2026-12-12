@@ -708,6 +708,25 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const [vTick, setVTick] = vtUseState(0);
   const [exResForm, setExResForm] = vtUseState(null);
   const [anxForm, setAnxForm] = vtUseState(null);
+  /* Rodada Ficha Completa (Parte D): hub de documentos da ficha —
+     documento aberto no DocEditor (emitido ou gerado do atendimento). */
+  const [docHub, setDocHub] = vtUseState(null);
+  const saveDocHub = (body) => {
+    if (!docHub) return;
+    const d2 = (window.VtStore && window.VtStore.getData()) || {};
+    const list2 = (d2.atendimentos || []).slice();
+    const ix = list2.findIndex((x) => x.id === docHub.atId);
+    if (ix >= 0) {
+      const at2 = { ...list2[ix] };
+      const docs2 = (at2.documentos || []).slice();
+      if (docHub.docId) { const di = docs2.findIndex((x) => x.id === docHub.docId); if (di >= 0) docs2[di] = { ...docs2[di], body }; }
+      else docs2.unshift({ id: 'DC' + Date.now().toString(36), tipo: docHub.tipo, date: window.PR ? window.PR.todayBR() : '', body });
+      at2.documentos = docs2;
+      list2[ix] = at2;
+      if (window.VtStore) window.VtStore.setData({ atendimentos: list2 });
+    }
+    setDocHub(null); setVTick((t) => t + 1);
+  };
   const history = (atendimentos || []).filter((a) => a.patientId === p.id).sort((a, b) => parseBR(b.date) - parseBR(a.date));
   const isAdmin = window.vtIsAdmin ? window.vtIsAdmin() : true;
   const canTransfer = window.vtIsSecretaria ? window.vtIsSecretaria() : true;
@@ -791,11 +810,19 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
     Object.keys(atAnamnese.anamnese || {}).forEach((k) => { const t = pfTexto((atAnamnese.anamnese || {})[k]); if (t) rows.push([labels[k] || k, t]); });
     return rows.slice(0, 6);
   })();
-  const atDiag = history.find((a) => pfTexto(a.diag && a.diag.principal) || pfTexto(a.diagPresuntivo) || pfTexto(a.diag && a.diag.obs)) || null;
-  const diagTexto = atDiag ? (pfTexto(atDiag.diag && atDiag.diag.principal) || pfTexto(atDiag.diagPresuntivo) || pfTexto(atDiag.diag && atDiag.diag.obs)) : '';
+  /* Rodada Ficha Completa (Partes A3/A5): diagnóstico e plano também
+     vivem na FICHA ODONTOLÓGICA (at.fichaOdonto.parecer /
+     tratamentoRecomendado — a ficha de papel da p11). Os finders não
+     a liam: com o diag genérico vazio, a Visão Geral mostrava "sem
+     diagnóstico" mesmo com o parecer registrado na consulta (caso
+     Flock: parecer "Tratamento periodontal grave"). */
+  const pfDiagDe = (a) => pfTexto(a.diag && a.diag.principal) || pfTexto(a.fichaOdonto && a.fichaOdonto.parecer) || pfTexto(a.diagPresuntivo) || pfTexto(a.diag && a.diag.obs);
+  const atDiag = history.find((a) => pfDiagDe(a)) || null;
+  const diagTexto = atDiag ? pfDiagDe(atDiag) : '';
   const diagExtra = atDiag ? (pfTexto(atDiag.diag && atDiag.diag.diferencial) || pfTexto(atDiag.diagDiferenciais)) : '';
-  const atPlano = history.find((a) => pfTexto(a.tratamento) || pfTexto(a.conduta) || pfTexto(a.odonto && a.odonto.plano)) || null;
-  const planoTexto = atPlano ? (pfTexto(atPlano.tratamento) || pfTexto(atPlano.conduta) || pfTexto(atPlano.odonto && atPlano.odonto.plano)) : '';
+  const pfPlanoDe = (a) => pfTexto(a.tratamento) || pfTexto(a.conduta) || pfTexto(a.fichaOdonto && a.fichaOdonto.tratamentoRecomendado) || pfTexto(a.odonto && a.odonto.plano);
+  const atPlano = history.find((a) => pfPlanoDe(a)) || null;
+  const planoTexto = atPlano ? pfPlanoDe(atPlano) : '';
   const pfStore = (window.VtStore && window.VtStore.getData()) || {};
   const vacList = ((pfStore.vaccines || {})[p.id] || []).slice();
   history.forEach((a) => (a.vacinas || []).forEach((v) => {
@@ -835,6 +862,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   return (
     <div>
       {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={onOpenOdonto} />}
+      {docHub && (() => { const dH2 = (window.VtStore && window.VtStore.getData()) || {}; const atH2 = (dH2.atendimentos || []).find((x) => x.id === docHub.atId); return atH2 ? <DocEditor tipo={docHub.tipo} patient={p} at={atH2} initialBody={docHub.body != null ? docHub.body : undefined} savedDoc={!!docHub.docId} onClose={() => setDocHub(null)} onSave={saveDocHub} /> : null; })()}
       <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}</div>
 
       <div className="pf-grid">
@@ -1074,7 +1102,16 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               {(() => {
                 const d = window.VtStore && window.VtStore.getData();
                 const agAll = (d && d.agendaAppts) || [];
-                const agPac = agAll.filter((a) => a.patient === p.name && a.status !== 'Cancelado').sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(0, 3);
+                /* Rodada Ficha Completa (Parte A4): "Próximos" é
+                   FUTURO de verdade — antes o card listava os 3
+                   primeiros por data (incl. o de hoje já realizado,
+                   espelhado de um atendimento finalizado) com selo
+                   verde fixo. Agora: só date >= hoje, fora cancelados
+                   e fora os já realizados; o selo mostra o status REAL
+                   do registro e o verde é só de "Confirmado". */
+                const hojeISO = new Date().toISOString().slice(0, 10);
+                const finIds = new Set(history.filter((h) => h.fechamento || h.status === 'finalizado').map((h) => h.id));
+                const agPac = agAll.filter((a) => a.patient === p.name && a.status !== 'Cancelado' && (a.date || '') >= hojeISO && !(a._mirroredAtId && finIds.has(a._mirroredAtId))).sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.start || '').localeCompare(String(b.start || ''))).slice(0, 3);
                 if (!agPac.length) return null;
                 return (
                   <div className="vt-card pf-ocard">
@@ -1085,7 +1122,9 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                           <span className="pf-proc-date">{fmtDate(a.date) || '—'}</span>
                           <b>{a.type || a.title || '—'}</b>
                           {a.start && <span style={{ color: 'var(--muted)' }}>{a.start}</span>}
-                          <span className="pf-proc-ok">{a.status || 'Agendado'}</span>
+                          {a.status === 'Confirmado'
+                            ? <span className="pf-proc-ok">Confirmado</span>
+                            : <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--muted)', background: 'var(--bg)', border: '1px solid var(--line)', padding: '2px 9px', borderRadius: 20 }}>{a.status || 'Agendado'}</span>}
                         </div>
                       ))}
                     </div>
@@ -1098,7 +1137,8 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                   {history.slice(0, 3).map((h) => (
                     <div key={h.id} className="pf-proc-row" onClick={() => openAtendimento(p.id, h.id, { module: 'pacientes', patientId: p.id })}>
                       <span className="pf-proc-date">{fmtDate(h.date)}</span>
-                      <b>{h.type}</b>
+                      {/* Rodada Ficha Completa (Parte A2): tipo RESOLVIDO do cadastro de tipos de consulta (h.type é o rótulo do modelo — "Odontologia" × "Consulta Odontológica"). */}
+                      <b>{window.vtTipoConsulta ? window.vtTipoConsulta(h, pfStore.consultTypes || []) : h.type}</b>
                       {h.status === 'finalizado' ? <span className="pf-proc-ok">Concluído</span> : <span className="pf-proc-pend">Em andamento</span>}
                       {h.vet && <i style={{ color: 'var(--muted)' }}>{(h.vet).replace('M.V. ', '').trim()}</i>}
                     </div>
@@ -1125,10 +1165,15 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 <div className="pf-ocard-hd"><VtIcon name="receipt" size={18} /> <div><b>Diagnóstico</b>{atDiag && <i>Último registro: {atDiag.date || '—'}</i>}</div></div>
                 <div className="pf-text">{diagTexto ? <><p>{diagTexto}</p>{diagExtra ? <p><b>Diferenciais:</b> {diagExtra}</p> : null}</> : <p className="pf-empty">Sem diagnóstico registrado.</p>}</div>
               </div>
-              <div className="vt-card pf-ocard">
-                <div className="pf-ocard-hd teal"><VtIcon name="receipt" size={18} /> <b>Plano Terapêutico</b></div>
-                <div className="pf-text">{planoTexto ? <p>{planoTexto}</p> : <p className="pf-empty">Sem plano terapêutico registrado.</p>}</div>
-              </div>
+              {/* Rodada Ficha Completa (Parte A5): sem plano registrado
+                  em nenhuma fonte, o card NÃO aparece — nada de texto
+                  que o veterinário não reconheça. */}
+              {planoTexto ? (
+                <div className="vt-card pf-ocard">
+                  <div className="pf-ocard-hd teal"><VtIcon name="receipt" size={18} /> <b>Plano Terapêutico</b></div>
+                  <div className="pf-text"><p>{planoTexto}</p></div>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1266,7 +1311,53 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 const inpA = { fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '6px 9px', background: '#fff', boxSizing: 'border-box' };
                 return (
                   <div>
-                    <h3 className="vt-sec-title">Anexos da ficha</h3>
+                    {/* Rodada Ficha Completa (Parte D): HUB de documentos
+                        emitidos — todo documento de um atendimento
+                        (at.documentos[]: orçamento, pedido de exames,
+                        receituário, termos) + o orçamento SALVO
+                        (data.orcamentos) e o pedido de exames do
+                        atendimento, datados, com Abrir (DocEditor, o
+                        mesmo dos documentos) e Enviar (WhatsApp real). */}
+                    <h3 className="vt-sec-title">Documentos emitidos</h3>
+                    {(() => {
+                      const docsHub = [];
+                      const orcs = (dAr.orcamentos || []);
+                      [...history].sort((a, b) => parseBR(a.date) - parseBR(b.date)).forEach((atH) => {
+                        (atH.documentos || []).forEach((dc) => docsHub.push({ key: 'dc' + dc.id, tipo: dc.tipo || 'Documento', date: dc.date || atH.date || '', atId: atH.id, docId: dc.id, body: dc.body, salvo: true }));
+                        const temOrcDoc = (atH.documentos || []).some((dc) => /orçamento/i.test(dc.tipo || ''));
+                        const orcSalvo = orcs.find((o) => o.atId === atH.id) || ((atH.orcamento && atH.orcamento.savedId) ? { id: atH.orcamento.savedId, date: atH.date } : null);
+                        if (!temOrcDoc && orcSalvo && (atH.orcamento && (atH.orcamento.items || []).length)) docsHub.push({ key: 'orc' + atH.id, tipo: 'Orçamento', date: orcSalvo.date || atH.date || '', atId: atH.id, docId: null, body: null, salvo: false });
+                        const temExDoc = (atH.documentos || []).some((dc) => /solicita|exame/i.test(dc.tipo || ''));
+                        if (!temExDoc && (atH.exames || []).length) docsHub.push({ key: 'ex' + atH.id, tipo: 'Pedido de exames', tipoDoc: 'Solicitação de exames', date: atH.date || '', atId: atH.id, docId: null, body: null, salvo: false });
+                      });
+                      docsHub.sort((a, b) => parseBR(b.date) - parseBR(a.date));
+                      const atById = (id) => history.find((x) => x.id === id) || null;
+                      const enviarDoc = (e2) => {
+                        const atE = atById(e2.atId);
+                        const phone = ownerData.whats || p.whats || p.phone || '';
+                        if (!phone) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+                        let texto = e2.body || '';
+                        if (!texto && atE) {
+                          if (/orçamento/i.test(e2.tipo) && window.vtDocOrcamentoText) texto = window.vtDocOrcamentoText(atE);
+                          else if (/exame/i.test(e2.tipo) && window.vtDocExamesText) texto = 'Exames solicitados:\n' + window.vtDocExamesText(atE);
+                        }
+                        const msg = `Olá ${p.owner || ''}! Segue ${e2.tipo} de ${p.name} (${e2.date || ''}):\n\n${texto || e2.tipo}`;
+                        const link = window.vtWaLink ? window.vtWaLink(phone, msg) : null;
+                        if (link) window.open(link, '_blank', 'noopener'); else window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err');
+                      };
+                      if (!docsHub.length) return <p className="pf-empty">Nenhum documento emitido nos atendimentos.</p>;
+                      return docsHub.map((e2) => (
+                        <div key={e2.key} className="vt-clin-row" style={{ alignItems: 'center' }}>
+                          <span><b>{e2.tipo}</b>{e2.salvo ? null : <span className="vt-muted"> · gerado do atendimento — salvar no editor emite o documento na ficha</span>}</span>
+                          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+                            <span className="vt-muted">{e2.date || ''}</span>
+                            <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => { if (atById(e2.atId)) setDocHub({ tipo: e2.tipoDoc || e2.tipo, atId: e2.atId, docId: e2.docId, body: e2.body }); }}>Abrir / PDF</button>
+                            <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => enviarDoc(e2)}>Enviar</button>
+                          </span>
+                        </div>
+                      ));
+                    })()}
+                    <h3 className="vt-sec-title" style={{ marginTop: 18 }}>Anexos da ficha</h3>
                     {daFicha.length === 0 && <p className="pf-empty">Nenhum anexo direto na ficha.</p>}
                     {daFicha.map((a) => (
                       <div key={a.id} className="vt-clin-row" style={{ alignItems: 'flex-start' }}>

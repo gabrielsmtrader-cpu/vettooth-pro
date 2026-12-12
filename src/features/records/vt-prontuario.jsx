@@ -408,6 +408,25 @@ function PrResumo({ at, patient, history, weights, go }) {
           <div key={i} className="vt-card pr-tile"><span className="pr-tile-l">{l}</span><span className="pr-tile-v">{v}</span>{s ? <span className="pr-tile-s">{s}</span> : null}</div>
         ))}
       </div>
+      {/* Rodada Ficha Completa (Parte C): consultas anteriores do
+          paciente consultáveis de DENTRO deste atendimento (inclusive
+          um atendimento novo recém-aberto) — os relatórios compostos
+          pelo buildHistory, sem abrir a ficha. */}
+      {(() => {
+        const anteriores = history.filter((h) => h.isAtendimento && h.atId !== at.id && h.relatorio);
+        if (!anteriores.length) return null;
+        return (
+          <div className="vt-card vt-sec pr-block">
+            <h3 className="vt-sec-title">Consultas anteriores</h3>
+            {anteriores.slice(0, 5).map((h, i) => (
+              <details key={h.atId || i} style={{ borderTop: i ? '1px solid var(--line)' : 'none', padding: '8px 0' }}>
+                <summary style={{ cursor: 'pointer', fontSize: 13.5 }}><b>{h.tipoResolvido || h.title}</b> <span style={{ color: 'var(--muted)' }}>· {h.date}{h.vet ? ' · ' + h.vet : ''}</span></summary>
+                <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: 'var(--ink-2)', marginTop: 6 }}>{h.relatorio}</div>
+              </details>
+            ))}
+          </div>
+        );
+      })()}
       <div className="pr-2col">
         <div className="vt-card vt-sec">
           <h3 className="vt-sec-title">Alertas clínicos</h3>
@@ -493,6 +512,12 @@ function PrHistorico({ history }) {
                     {e.value && <span className="vt-at-val">{e.value}</span>}
                   </div>
                   {e.notes && <div className="vt-at-notes">{e.notes}</div>}
+                  {e.relatorio && (
+                    <details style={{ marginTop: 6 }}>
+                      <summary className="vt-link" style={{ cursor: 'pointer', padding: 0 }}>Relatório da consulta</summary>
+                      <div className="vt-at-notes" style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{e.relatorio}</div>
+                    </details>
+                  )}
                   {e.odontoRef && e.odontoRef.source === 'wizard' && (
                     <button className="vt-link" style={{ marginTop: 4, padding: 0 }} onClick={() => {
                       let entry = null;
@@ -670,7 +695,13 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // as linhas dele já estão nos itens via at.procedimentos (com
   // insumos); somar o agregado cobraria em dobro.
   const orcAprovado = at.orcamento && at.orcamento.aprovado && !at.orcamento.convertido && (at.orcamento.items || []).length > 0;
-  const orcTotal = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0) : 0;
+  /* Rodada Ficha Completa (Parte F): o agregado do orçamento entra
+     pelo LÍQUIDO dele (subtotal + taxa − desconto do próprio
+     orçamento) — mesma fonte do núcleo (vtFlow.orcamentoLiquido) e do
+     documento (vtDocOrcamentoTotal). Antes era o BRUTO, e o desconto
+     vazava como desconto global do fechamento no núcleo, zerando
+     consultas pagas com orçamento não aprovado. */
+  const orcTotal = orcAprovado ? (window.vtDocOrcamentoTotal ? window.vtDocOrcamentoTotal(at) : Math.max(0, (at.orcamento.items || []).reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0) + (Number(at.orcamento.taxa) || 0) - (Number(at.orcamento.desconto) || 0))) : 0;
   const orcCusto = orcAprovado ? (at.orcamento.items || []).reduce((s, i) => s + (Number(i.custo) || 0) * (Number(i.qtd) || 1), 0) : 0;
   // Orçamento aprovado é SOMADO ao total e cobrado neste fechamento, como
   // 1 item agregado (só 1 lançamento — P1-5). Antes, orcTotal era calculado
@@ -708,7 +739,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
     // Normaliza o texto cru dos valores para número ANTES de fechar.
     const itemsNorm = items.map((x) => ({ ...x, valorUnit: pmVal(x.valorUnit !== undefined ? x.valorUnit : x.valor), valor: pmVal(x.valor), custo: pmVal(x.custo), desconto: pmVal(x.desconto) }));
     const itemsFin = orcAprovado
-      ? [...itemsNorm, { id: 'it-orc', atId: at.id, patientId: at.patientId, tipo: 'Orçamento', refId: null, nome: 'Orçamento aprovado', qtd: 1, valorUnit: orcTotal, desconto: 0, valor: orcTotal, custo: orcCusto, insumos: [], status: 'realizado' }]
+      ? [...itemsNorm, { id: 'it-orc', atId: at.id, patientId: at.patientId, tipo: 'Orçamento', refId: null, nome: 'Orçamento aprovado', qtd: 1, valorUnit: Math.round(((Number(at.orcamento.taxa) || 0) + (at.orcamento.items || []).reduce((s, i) => s + (Number(i.valor) || 0) * (Number(i.qtd) || 1), 0)) * 100) / 100, desconto: Number(at.orcamento.desconto) || 0, valor: orcTotal, custo: orcCusto, insumos: [], status: 'realizado' }]
       : itemsNorm;
     const mPag = String(dataPag || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
     const paidAtISO = mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null;
@@ -1189,6 +1220,96 @@ function prAtValorTotal(a) {
   return base + procs;
 }
 
+/* Rodada Ficha Completa (Parte C): tipo de consulta RESOLVIDO —
+   at.type guarda o rótulo do modelo/especialidade ("Odontologia");
+   o tipo que o cliente conhece é o do cadastro de tipos de consulta
+   (data.consultTypes), casado por at.consultModel. Fonte única do
+   rótulo: ficha do paciente, histórico e relatório leem daqui. */
+function prTipoConsulta(at, consultTypes) {
+  if (!at) return '';
+  const cts = consultTypes || [];
+  if (at.consultModel) {
+    const ct = cts.find((c) => c && c.model === at.consultModel);
+    if (ct && ct.label) return ct.label;
+  }
+  if (at.consultTypeId) {
+    const ct2 = cts.find((c) => c && c.id === at.consultTypeId);
+    if (ct2 && ct2.label) return ct2.label;
+  }
+  return at.type || 'Consulta';
+}
+window.vtTipoConsulta = prTipoConsulta;
+
+/* Rodada Ficha Completa (Parte C): RELATÓRIO DA CONSULTA — texto
+   legível composto SOMENTE do que foi registrado no prontuário
+   (anamnese do modelo + anamnese da ficha odontológica da p11,
+   exame físico oral, diagnóstico, conduta/plano, exames, retorno).
+   Função pura: o Histórico clínico exibe, o PDF do prontuário
+   inclui e a Visão Geral de um atendimento novo lista os
+   relatórios anteriores — uma composição só, sem sistema paralelo. */
+function prRelatorioConsulta(at, patient, consultTypes) {
+  if (!at) return '';
+  const txt = (v) => { if (v == null) return ''; if (typeof v === 'object') return String(v.v || v.texto || v.valor || '').trim(); return String(v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); };
+  const L = [];
+  const tipo = prTipoConsulta(at, consultTypes);
+  L.push(tipo + (at.date ? ' — ' + at.date : '') + (at.time ? ' às ' + at.time : ''));
+  if (at.vet) L.push('Veterinário(a): ' + String(at.vet).replace('M.V. ', ''));
+  if (patient && patient.name) L.push('Paciente: ' + patient.name + (patient.owner ? ' · Tutor(a): ' + patient.owner : ''));
+  const sec = (titulo, linhas) => { const ls = (linhas || []).filter(Boolean); if (ls.length) { L.push(''); L.push(titulo); ls.forEach((x) => L.push('• ' + x)); } };
+  // Anamnese
+  const anam = [];
+  if (txt(at.queixa)) anam.push('Queixa principal: ' + txt(at.queixa));
+  if (txt(at.motivo) && txt(at.motivo) !== txt(at.queixa)) anam.push('Motivo: ' + txt(at.motivo));
+  if (txt(at.anamneseGeral)) anam.push(txt(at.anamneseGeral));
+  const labelsAnam = {};
+  ((window.PR && window.PR.anamnese) || []).forEach((q) => { labelsAnam[q.k] = q.q; });
+  Object.keys(at.anamnese || {}).forEach((k) => { const t = txt((at.anamnese || {})[k]); if (t) anam.push((labelsAnam[k] || k) + ': ' + t); });
+  const F = at.fichaOdonto || {};
+  if (txt(F.histDental)) anam.push('Histórico dental: ' + txt(F.histDental));
+  if (txt(F.histAnestesico)) anam.push('Histórico anestésico: ' + txt(F.histAnestesico));
+  if (txt(F.comorbidades)) anam.push('Comorbidades: ' + txt(F.comorbidades));
+  if (F.medicacoesSN === 'sim') anam.push('Medicações em uso: ' + (txt(at.medicacoesUso) || 'sim'));
+  else if (F.medicacoesSN === 'nao') anam.push('Medicações em uso: não');
+  if ((F.alimTipos || []).length) anam.push('Alimentação: ' + F.alimTipos.join(', ') + (txt(F.alimFrequencia) ? ' · ' + txt(F.alimFrequencia) : ''));
+  else if (txt(F.alimFrequencia)) anam.push('Alimentação — frequência: ' + txt(F.alimFrequencia));
+  if (txt(F.escovacao)) anam.push('Escovação: ' + txt(F.escovacao));
+  if (txt(F.ossosPetiscos)) anam.push('Ossos/petiscos: ' + txt(F.ossosPetiscos));
+  sec('Anamnese', anam);
+  // Exame físico oral (ficha odontológica)
+  const FE = F.exame || {};
+  const exLabels = { labios: 'Lábios', saliva: 'Saliva', mucosas: 'Mucosas', oclusao: 'Oclusão', linfonodo: 'Linfonodos', halito: 'Hálito', lingua: 'Língua', palato: 'Palato', gengiva: 'Gengiva' };
+  const exame = [];
+  Object.keys(FE).forEach((k) => {
+    const v = FE[k];
+    if (v === true) exame.push(exLabels[k] || k);
+    else if (typeof v === 'string' && v.trim()) exame.push((exLabels[k] || k) + ': ' + v.trim());
+  });
+  if (txt(FE.oclusaoOutras)) exame.push('Oclusão — outras: ' + txt(FE.oclusaoOutras));
+  sec('Exame físico oral', exame);
+  // Diagnóstico
+  const diag = [];
+  const dPrincipal = txt(at.diag && at.diag.principal) || txt(F.parecer) || txt(at.diagPresuntivo);
+  if (dPrincipal) diag.push(dPrincipal);
+  const dDif = txt(at.diag && at.diag.diferencial) || txt(at.diagDiferenciais);
+  if (dDif) diag.push('Diferenciais: ' + dDif);
+  if (txt(at.diag && at.diag.obs)) diag.push(txt(at.diag && at.diag.obs));
+  sec('Diagnóstico', diag);
+  // Conduta / plano
+  const plano = [];
+  const pMain = txt(at.tratamento) || txt(at.conduta) || txt(F.tratamentoRecomendado) || txt(at.odonto && at.odonto.plano);
+  if (pMain) plano.push(pMain);
+  if (txt(F.medicacaoPreOp)) plano.push('Medicação pré-operatória: ' + txt(F.medicacaoPreOp));
+  if (txt(at.proximosPassos)) plano.push('Próximos passos: ' + txt(at.proximosPassos));
+  if (txt(at.prognostico)) plano.push('Prognóstico: ' + txt(at.prognostico));
+  sec('Conduta / plano', plano);
+  // Exames solicitados
+  const exs = (at.exames || []).map((e) => (typeof e === 'string' ? e : (e && e.nome))).filter(Boolean);
+  if (exs.length) sec('Exames solicitados', [exs.join(', ')]);
+  if (txt(at.retorno)) sec('Retorno', [txt(at.retorno)]);
+  return L.join('\n');
+}
+window.vtRelatorioConsulta = prRelatorioConsulta;
+
 /* Constrói eventos de histórico a partir dos atendimentos + pesagens do paciente */
 function buildHistory(patient, weights) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
@@ -1210,6 +1331,11 @@ function buildHistory(patient, weights) {
     // regra (prAtValorTotal), nunca o a.value cru de um em andamento.
     // Os demais consumidores do histórico ignoram estes campos.
     isAtendimento: true, finalizado: prAtFinalizado(a), valorTotal: prAtValorTotal(a),
+    // Rodada Ficha Completa (Parte C): tipo resolvido (rótulo do tipo
+    // de consulta cadastrado) e o RELATÓRIO da consulta composto do
+    // prontuário — o Histórico clínico mostra o texto, o PDF inclui.
+    atId: a.id, tipoResolvido: prTipoConsulta(a, d.consultTypes),
+    relatorio: prAtFinalizado(a) ? prRelatorioConsulta(a, patient, d.consultTypes) : '',
   }));
   /* Rodada Ficha Limpa: os eventos de pesagem nascem da SÉRIE
      UNIFICADA de pesagens (window.vtPesoSerie — vitals + weights[] +

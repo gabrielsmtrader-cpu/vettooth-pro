@@ -1116,8 +1116,9 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     // Rodada 2, item 10: gasto/ticket/série mensal só de atendimentos
     // finalizados/concluídos — agendado/em andamento não é gasto.
     const visitsFin = visits.filter((a) => vtAtFinalizado(a));
-    const totalGasto = visitsFin.reduce((sum, a) => sum + valOf(a), 0);
-    const ticketMedio = visitsFin.length ? totalGasto / visitsFin.length : 0;
+    /* Rodada Ficha Completa (Parte E): totalGasto/ticketMedio nascem
+       dos LANÇAMENTOS (logo abaixo, totalPago) — a soma por
+       atendimentos era uma segunda fonte, divergente do Financeiro. */
     const ultimaVisita = visits.length ? visits[0].date : null;
     const petName = (a) => { const pp = pets.find((x) => x.id === a.patientId || x.name === a.patient); return pp ? pp.name : (a.patient || '—'); };
     const whatsNum = (profile.whats && profile.whats !== '—') ? profile.whats : '';
@@ -1127,10 +1128,23 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     // Transações financeiras pendentes vinculadas a este tutor
     const finData = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.fin) || {}; })();
     const allTx = finData.tx || [];
-    const clientTx = allTx.filter((t) => allPetIds.includes(t.patientId) || allPetNames.includes(t.patient) || t.owner === profile.name || t.clientId === profile.id);
-    const pendente = clientTx.filter((t) => !t.pago && (t.tipo === 'receita' || !t.tipo)).reduce((s, t) => s + (Number(t.valor) || 0), 0);
-    const totalPago = clientTx.filter((t) => t.pago).reduce((s, t) => s + (Number(t.valor) || 0), 0);
-    const txPendentes = clientTx.filter((t) => !t.pago && (t.tipo === 'receita' || !t.tipo));
+    /* Rodada Ficha Completa (Parte E — causa raiz): a leitura anterior
+       usava t.pago / t.tipo / t.valor — campos que NÃO existem em
+       fin.tx (o real é kind / status / value, com patient = nome do
+       paciente e atId/patientId de vínculo). pendente e totalPago eram
+       SEMPRE 0: "Saldo pendente" R$ 0 e selo "Em dia" vacuosos.
+       Agora a MESMA regra da ficha do paciente: receitas vinculadas
+       aos pets do tutor por nome, patientId ou atId. */
+    const allAtIds = visits.map((a) => a.id);
+    const isReceitaT = (t) => t && (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type));
+    const clientTx = allTx.filter((t) => isReceitaT(t) && (allPetIds.includes(t.patientId) || allPetNames.includes(t.patient) || (t.atId && allAtIds.includes(t.atId)) || t.owner === profile.name || t.clientId === profile.id));
+    const isPagoT = (t) => t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido';
+    const valT = (t) => Number(t.value != null ? t.value : t.valor) || 0;
+    const pendente = clientTx.filter((t) => !isPagoT(t)).reduce((s, t) => s + valT(t), 0);
+    const totalPago = clientTx.filter(isPagoT).reduce((s, t) => s + valT(t), 0);
+    const txPendentes = clientTx.filter((t) => !isPagoT(t));
+    const totalGasto = totalPago;
+    const ticketMedio = visitsFin.length ? totalGasto / visitsFin.length : 0;
 
     // Status financeiro
     const statusFin = pendente === 0 ? 'em-dia' : pendente > 500 ? 'inadimplente' : 'pendente';
@@ -1154,7 +1168,10 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
     const monthlySpend = Array.from({ length: 6 }, (_, i) => {
       const mo = new Date(now6.getFullYear(), now6.getMonth() - (5 - i), 1);
       const label = mo.toLocaleDateString('pt-BR', { month: 'short' });
-      const val = visitsFin.filter((v) => { const d = parseDate(v.date); return d && d.getFullYear() === mo.getFullYear() && d.getMonth() === mo.getMonth(); }).reduce((s, v) => s + valOf(v), 0);
+      /* Rodada Ficha Completa (Parte E): a série mensal soma os
+         RECEBIMENTOS dos mesmos lançamentos (pagos, por paidAt||date)
+         — uma fonte só com os cards acima. */
+      const val = clientTx.filter((t) => { if (!isPagoT(t)) return false; const ds = String(t.paidAt || t.date || ''); const mm = ds.match(/(\d{4})-(\d{2})/); if (mm) return +mm[1] === mo.getFullYear() && (+mm[2] - 1) === mo.getMonth(); const dd = parseDate(ds); return dd && dd.getFullYear() === mo.getFullYear() && dd.getMonth() === mo.getMonth(); }).reduce((s, t) => s + valT(t), 0);
       return { label, val };
     });
     const maxM = Math.max(...monthlySpend.map((m) => m.val), 1);
