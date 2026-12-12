@@ -23,7 +23,7 @@ window.vtActiveFINMethods = function () {
   });
 };
 const FIN_REV_CATS = ['Consulta', 'Procedimento', 'Exame', 'Odontograma', 'Venda', 'Cirurgia'];
-const FIN_COST_CATS = ['Insumos', 'Folha de pagamento', 'Aluguel', 'Luz', 'Água', 'Imposto', 'Manutenção', 'Outros'];
+const FIN_COST_CATS = ['Insumos', 'Folha de pagamento', 'Aluguel', 'Luz', 'Água', 'Imposto', 'Manutenção', 'Investimento', 'Outros'];
 const MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 /* ---- formas de pagamento + taxas (maquininha) + split de terceirizados ---- */

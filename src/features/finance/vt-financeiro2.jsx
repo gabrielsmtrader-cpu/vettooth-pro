@@ -15,7 +15,7 @@ function finDownloadCSV(filename, rows) {
 }
 const FIN_WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const FIN_FIXO_CATS = ['Aluguel', 'Funcionários', 'Folha de pagamento', 'Marketing', 'Luz', 'Água', 'Impostos', 'Imposto', 'Internet/Telefone', 'Software/Sistemas', 'Contador'];
-const DESP_CATS = ['Aluguel', 'Funcionários', 'Insumos', 'Marketing', 'Luz', 'Água', 'Impostos', 'Manutenção', 'Outros'];
+const DESP_CATS = ['Aluguel', 'Funcionários', 'Insumos', 'Marketing', 'Luz', 'Água', 'Impostos', 'Manutenção', 'Investimento', 'Outros'];
 function finDespesaTipo(t) { return t.tipo || (FIN_FIXO_CATS.includes(t.cat) ? 'fixo' : 'variavel'); }
 function finDespesaRecorr(t) { return t.recorrencia || (finDespesaTipo(t) === 'fixo' ? 'mensal' : 'pontual'); }
 function finStatusBadge(st) {

@@ -623,6 +623,13 @@ function Dashboard({ setActive }) {
   const aReceber = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
   const ticket = kpi.ticket;
 
+  // dívidas em aberto (Rodada Financeiro Anual, Parte B):
+  // pendentes que viraram o mês sem baixa. window.vtDividasAbertas
+  // (vt-financeiro4.jsx) lê a MESMA partição do A Receber
+  // (f4SplitReceber) — o alerta não tem lista própria.
+  const dividas = window.vtDividasAbertas ? window.vtDividasAbertas(txAll, today) : { qtd: 0, total: 0, maisAntiga: null, idadeDias: null };
+  const dividaPagador = dividas.maisAntiga ? (dividas.maisAntiga.patient || ((dividas.maisAntiga.desc || '').split('—')[1] || '').trim() || 'Sem pagador') : '';
+
   // estoque — suporta {stock} e {qty}; itens tipo Despesa (ex.:
   // "Aluguel consultório") ficam fora dos alertas, como na tela de
   // Estoque (vt-estoque3.jsx) — Rodada 2, item 9.
@@ -703,6 +710,17 @@ function Dashboard({ setActive }) {
           </button>
         ))}
       </div>
+
+      {dividas.qtd > 0 && (
+        <div className="vt-card vt-sec" style={{ marginBottom: 18, borderLeft: '3px solid var(--red)', cursor: 'pointer' }} onClick={() => { window.vtFinGoto = 'a_receber'; window.vtFinFoco = 'historico'; setActive('financas'); }}>
+          <h3 className="vt-sec-title" style={{ color: 'var(--red)' }}>🚨 Contas a receber vencidas — {dividas.qtd} {dividas.qtd === 1 ? 'item' : 'itens'} de meses passados sem baixa</h3>
+          <p style={{ fontSize: 13, margin: '4px 0 0' }}>
+            <b>{money(dividas.total)}</b> em aberto — atendimento feito e não recebido.
+            {dividas.maisAntiga && <> Mais antiga: <b>{dividaPagador}</b> · lançado {fmtDate((dividas.maisAntiga.date || '').slice(0, 10))}{dividas.idadeDias != null ? ` (há ${dividas.idadeDias} dias)` : ''}.</>}
+          </p>
+          <button className="vt-btn-ghost" style={{ marginTop: 10 }}>Ver quem não pagou →</button>
+        </div>
+      )}
 
       {/* Agenda de Hoje */}
       <div className="vt-card vt-sec" style={{ marginBottom: 18 }}>

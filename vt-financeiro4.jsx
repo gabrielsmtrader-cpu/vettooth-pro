@@ -436,24 +436,74 @@ function ContasPagarForm({ data, cats, onClose, onSave }) {
 }
 
 /* ============================================================
-   Aba: DRE por Competência
+   Aba: DRE · Visão anual (mês a mês)
+   Rodada Financeiro Anual (p31): a visão anual que já morava
+   nesta aba ganha as linhas que faltavam — Faturado (lançado)
+   separado de Recebido (baixado) e Investimento — SEM uma
+   segunda contabilidade: TODAS as linhas saem da função pura
+   f4AnoLinhas, nas bases que as outras telas já usam:
+   - Faturado  = receitas com date no mês, todos os status
+     (= VtFlow.calcularTotais.fatMes do mês);
+   - Recebido  = receitas pago/recebido (competência: bucket
+     por date = fatMesPago; caixa: bucket paidAt||date, a base
+     que esta DRE sempre usou no regime de caixa);
+   - Custos    = competência: custos com date no mês, todos os
+     status (= custoMes); caixa: só pagos, bucket paidAt||date
+     (a "Despesas" desta DRE no regime de caixa);
+   - Investimento = parte dos Custos com categoria Investimento
+     (linha-memo: está DENTRO dos custos, não soma de novo);
+   - Lucro     = competência: Faturado − Custos; caixa:
+     Recebido − Custos — o "Resultado líquido" que esta DRE
+     sempre mostrou, nos dois regimes.
    ============================================================ */
+function f4R2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function f4IsReceita(t) { return !!(t && (t.kind === 'receita' || t.type === 'entrada')); }
+function f4IsCusto(t) { return !!(t && (t.kind === 'custo' || t.type === 'saida')); }
+function f4MesBucket(t, caixa) {
+  const iso = (caixa ? (t.paidAt || t.date || '') : (t.date || t.paidAt || '')).slice(0, 10);
+  return /^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : '';
+}
+function f4EhInvestimento(t) {
+  const c = String((t && t.cat) || '').trim().toLowerCase();
+  return c === 'investimento' || c === 'investimentos';
+}
+function f4AnoLinhas(tx, ano, regime) {
+  const caixa = regime === 'caixa';
+  const linhas = [];
+  for (let m = 0; m < 12; m++) {
+    const mk = String(ano) + '-' + String(m + 1).padStart(2, '0');
+    let faturado = 0, recebido = 0, custo = 0, investimento = 0;
+    (tx || []).forEach((t) => {
+      if (!t) return;
+      const v = Number(t.value || t.val || 0);
+      if (f4IsReceita(t)) {
+        if (f4MesBucket(t, false) === mk) {
+          faturado += v;
+          if ((t.status === 'pago' || t.status === 'recebido') && f4MesBucket(t, caixa) === mk) recebido += v;
+        } else if (caixa && (t.status === 'pago' || t.status === 'recebido') && f4MesBucket(t, true) === mk) {
+          recebido += v;
+        }
+      } else if (f4IsCusto(t)) {
+        const pago = t.status === 'pago' || t.status === 'recebido';
+        const entra = caixa ? (pago && f4MesBucket(t, true) === mk) : (f4MesBucket(t, false) === mk);
+        if (entra) { custo += v; if (f4EhInvestimento(t)) investimento += v; }
+      }
+    });
+    linhas.push({
+      mes: m, faturado: f4R2(faturado), recebido: f4R2(recebido),
+      custo: f4R2(custo), investimento: f4R2(investimento),
+      lucro: f4R2((caixa ? recebido : faturado) - custo),
+    });
+  }
+  return linhas;
+}
+window.vtAnoLinhas = f4AnoLinhas;
+
 function DRECompetencia({ fin }) {
   const [regime, setRegime] = vtUseState('caixa');
   const [ano, setAno] = vtUseState(new Date().getFullYear());
   const tx = (fin && fin.tx) || [];
-
-  const txByMonth = (kind, m) => {
-    return tx.filter(t => {
-      const iso = regime === 'caixa'
-        ? (t.paidAt || t.date || '').slice(0, 10)
-        : (t.date || t.paidAt || '').slice(0, 10);
-      if (iso.slice(0, 4) !== String(ano)) return false;
-      if (parseInt(iso.slice(5, 7), 10) - 1 !== m) return false;
-      if (regime === 'caixa' && t.status !== 'pago' && t.status !== 'recebido') return false;
-      return kind === 'receita' ? (t.kind === 'receita' || t.type === 'entrada') : (t.kind === 'custo' || t.type === 'saida');
-    }).reduce((s, t) => s + Number(t.value || t.val || 0), 0);
-  };
+  const anoLinhas = f4AnoLinhas(tx, ano, regime);
 
   return (
     <div>
@@ -483,18 +533,14 @@ function DRECompetencia({ fin }) {
           </thead>
           <tbody>
             {[
-              { label: 'Receita bruta', kind: 'receita', isTotal: false, color: 'var(--green)' },
-              { label: 'Despesas', kind: 'custo', isTotal: false, color: 'var(--red)', negate: true },
-              { label: 'Resultado líquido', isTotal: true, color: 'var(--navy)' },
+              { label: 'Faturado (lançado no mês)', key: 'faturado', isTotal: false, color: 'var(--green)' },
+              { label: 'Recebido (baixado)', key: 'recebido', isTotal: false, color: '#059669' },
+              { label: 'Custos', key: 'custo', isTotal: false, color: 'var(--red)', negate: true },
+              { label: '↳ Investimento (dentro dos custos)', key: 'investimento', isTotal: false, color: '#7c5cd6', negate: true, memo: true },
+              { label: 'Lucro', key: 'lucro', isTotal: true, color: 'var(--navy)' },
             ].map((row, ri) => {
-              const vals = f4Months.map((_, m) => {
-                if (row.isTotal) {
-                  return txByMonth('receita', m) - txByMonth('custo', m);
-                }
-                const v = txByMonth(row.kind, m);
-                return row.negate ? -v : v;
-              });
-              const total = vals.reduce((s, v) => s + v, 0);
+              const vals = anoLinhas.map((l) => row.negate ? -l[row.key] : l[row.key]);
+              const total = f4R2(vals.reduce((s, v) => s + v, 0));
               return (
                 <tr key={row.label} style={{ background: row.isTotal ? 'var(--teal-t)' : (ri % 2 === 0 ? 'var(--card)' : 'var(--bg)'), borderBottom: '1px solid var(--line-2)' }}>
                   <td style={{ padding: '10px 14px', fontWeight: row.isTotal ? 800 : 600, color: row.isTotal ? 'var(--teal-d)' : 'var(--ink)', position: 'sticky', left: 0, background: row.isTotal ? 'var(--teal-t)' : (ri % 2 === 0 ? 'var(--card)' : 'var(--bg)') }}>
@@ -516,7 +562,9 @@ function DRECompetencia({ fin }) {
       </div>
 
       <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>
-        {regime === 'caixa' ? '💡 Regime de caixa: considera apenas transações efetivamente recebidas/pagas.' : '💡 Regime de competência: considera todas as transações pela data de competência, independente do pagamento.'}
+        {regime === 'caixa'
+          ? '💡 Regime de caixa: Recebido e Custos contam só o que foi efetivamente recebido/pago no mês (pela data do pagamento); o Faturado mostra tudo o que foi lançado no mês. Lucro = Recebido − Custos. Investimento é a parte dos custos lançada na categoria Investimento — já está dentro dos Custos, não é somado de novo.'
+          : '💡 Regime de competência: Faturado, Recebido e Custos são agrupados pela data de lançamento do mês, independente do pagamento. Lucro = Faturado − Custos. Investimento é a parte dos custos lançada na categoria Investimento — já está dentro dos Custos, não é somado de novo.'}
       </p>
     </div>
   );
@@ -619,6 +667,47 @@ function f4SplitReceber(pend, hojeISO) {
 }
 window.vtSplitReceber = f4SplitReceber;
 
+/* Rodada Financeiro Anual (Parte B): DÍVIDAS em aberto = pendentes
+   de receita que viraram o mês sem baixa. É a MESMA partição do
+   A Receber (f4SplitReceber): dívida é o "historico" dela — o
+   alerta do Dashboard lê esta função, nunca uma segunda lista.
+   Pendente do mês corrente é fluxo normal e NÃO entra; baixado
+   não é pendente, logo também não entra. */
+function f4DividasAbertas(tx, hojeISO) {
+  const pend = (tx || []).filter((t) => f4IsReceita(t) && t.status === 'pendente');
+  const itens = f4SplitReceber(pend, hojeISO).historico;
+  const hoje = String(hojeISO || f4Today()).slice(0, 10);
+  let total = 0, maisAntiga = null;
+  itens.forEach((t) => {
+    total += Number(t.value || t.val || 0);
+    if (!maisAntiga || String(t.date || '') < String(maisAntiga.date || '')) maisAntiga = t;
+  });
+  let idadeDias = null;
+  if (maisAntiga && /^\d{4}-\d{2}-\d{2}/.test(String(maisAntiga.date || '')) && /^\d{4}-\d{2}-\d{2}/.test(hoje)) {
+    idadeDias = Math.max(0, Math.round((new Date(hoje + 'T00:00:00') - new Date(String(maisAntiga.date).slice(0, 10) + 'T00:00:00')) / 86400000));
+  }
+  return { itens, qtd: itens.length, total: f4R2(total), maisAntiga, idadeDias };
+}
+window.vtDividasAbertas = f4DividasAbertas;
+
+/* Rodada Financeiro Anual (Parte C): tipo do PAGADOR de um
+   lançamento a receber — 'clinica' (a clínica parceira é a
+   "cliente clínica" de quem faz volante) ou 'paciente' (tutor).
+   Critério, nesta ordem: (1) os campos que a ponte do volante
+   (p30) grava — origem 'volante' ou parceiraId; (2) o nome do
+   pagador igual ao nome de uma clínica de data.parceiras
+   (cobre lançamento manual antigo em nome da clínica);
+   (3) qualquer outro pagador é paciente. */
+function f4NormNome(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' '); }
+function f4PagadorTipo(t, parceiras) {
+  if (!t) return 'paciente';
+  if (t.origem === 'volante' || t.parceiraId) return 'clinica';
+  const nome = f4NormNome(t.patient || '');
+  if (nome && (parceiras || []).some((p) => p && f4NormNome(p.nome) === nome)) return 'clinica';
+  return 'paciente';
+}
+window.vtPagadorTipo = f4PagadorTipo;
+
 /* ============================================================
    Aba: A Receber (recepção/caixa — P1)
    Pendentes agrupados por paciente (nome, itens, total, forma,
@@ -643,7 +732,20 @@ function AReceberV4() {
   const [modal, setModal] = vtUseState(null);
   const [paidDate, setPaidDate] = vtUseState(f4Today());
   const [parcelas, setParcelas] = vtUseState(1);
+  /* Rodada Financeiro Anual (Parte C): filtro por tipo de pagador
+     (todos | paciente | clinica) — vale para a visão corrente E
+     para o Histórico. */
+  const [filtroPag, setFiltroPag] = vtUseState('todos');
   const saveFin = (next) => { setFin(next); if (window.VtStore) window.VtStore.setData({ fin: next }); };
+  /* Alerta do Dashboard (Parte B) chega com foco no Histórico:
+     rola até o card das dívidas de meses passados. */
+  vtUseEffect(() => {
+    if (window.vtFinFoco === 'historico') {
+      window.vtFinFoco = null;
+      const el = typeof document !== 'undefined' && document.getElementById('f4-areceber-historico');
+      if (el) setTimeout(() => { try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 80);
+    }
+  }, []);
 
   const tx = (fin && fin.tx) || [];
   const pend = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && t.status === 'pendente');
@@ -658,14 +760,25 @@ function AReceberV4() {
   const recebidoHoje = tx.filter((t) => (t.kind === 'receita' || t.type === 'entrada') && (t.status === 'pago' || t.status === 'recebido') && (t.paidAt || '').slice(0, 10) === f4Today()).reduce((s, t) => s + Number(t.value || t.val || 0), 0);
   const patientOf = (t) => t.patient || (((t.desc || '').split('—')[1] || '').trim()) || 'Sem paciente';
   const groupPend = (items) => { const g = {}; items.forEach((t) => { const k = patientOf(t); (g[k] = g[k] || []).push(t); }); return g; };
-  const groups = groupPend(pendAtual);
-  const groupsHist = groupPend(pendHist);
+  /* Rodada Financeiro Anual (Parte C): classificação do pagador e
+     listas filtradas. Sem filtro ('todos'), groups/groupsHist são
+     EXATAMENTE os da p30. */
+  const parceiras = window.vtParceiras ? window.vtParceiras() : [];
+  const tipoDe = (t) => f4PagadorTipo(t, parceiras);
+  const pendAtualF = filtroPag === 'todos' ? pendAtual : pendAtual.filter((t) => tipoDe(t) === filtroPag);
+  const pendHistF = filtroPag === 'todos' ? pendHist : pendHist.filter((t) => tipoDe(t) === filtroPag);
+  const groups = groupPend(pendAtualF);
+  const groupsHist = groupPend(pendHistF);
+  const totalAtualF = pendAtualF.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  const totalHistF = pendHistF.reduce((s, t) => s + Number(t.value || t.val || 0), 0);
+  const qtdTipo = (tipo) => pendAtual.concat(pendHist).filter((t) => tipoDe(t) === tipo).length;
+  const qtdPagadoresAtual = Object.keys(groupPend(pendAtual)).length;
   /* Lista agrupada por pagador — a MESMA para a visão corrente e
      para o Histórico (a baixa é o mesmo openModal/vtDarBaixaFin). */
   const renderGroups = (groupsMap) => Object.entries(groupsMap).map(([pac, items]) => (
     <div key={pac} style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '8px 2px 4px', borderBottom: '1px solid var(--line)' }}>
-        <b style={{ fontSize: 14 }}>{pac}</b>
+        <b style={{ fontSize: 14 }}>{pac}{tipoDe(items[0]) === 'clinica' && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--teal-d)', background: 'var(--teal-t)', borderRadius: 20, padding: '2px 8px', marginLeft: 8 }}>🏥 clínica parceira</span>}</b>
         <span style={{ fontSize: 13, fontWeight: 700 }}>{f4Money(items.reduce((s, t) => s + Number(t.value || t.val || 0), 0))} · {items.length} {items.length === 1 ? 'item' : 'itens'}</span>
       </div>
       {items.map((t) => (
@@ -698,22 +811,38 @@ function AReceberV4() {
   return (
     <div>
       <div className="fin-row3">
-        <div className="fin-kpi"><div className="lbl">Total a receber</div><div className="val down">{f4Money(totalPend)}</div><div className="sub">{pendAtual.length} pendência(s) · {Object.keys(groups).length} paciente(s){pendHist.length ? ` · +${pendHist.length} no histórico` : ''}</div></div>
+        <div className="fin-kpi"><div className="lbl">Total a receber</div><div className="val down">{f4Money(totalPend)}</div><div className="sub">{pendAtual.length} pendência(s) · {qtdPagadoresAtual} pagador(es){pendHist.length ? ` · +${pendHist.length} no histórico` : ''}</div></div>
         <div className="fin-kpi"><div className="lbl">Recebido hoje</div><div className="val up">{f4Money(recebidoHoje)}</div></div>
         <div className="fin-kpi"><div className="lbl">Caixa</div><div className="val">{(fin.caixa && fin.caixa.open) ? 'Aberto' : 'Fechado'}</div></div>
       </div>
+      {/* Rodada Financeiro Anual (Parte C): filtro por tipo de
+          pagador — paciente (tutor) × clínica parceira. */}
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+        {[['todos', 'Todos'], ['paciente', 'Pacientes'], ['clinica', 'Clínicas 🏥']].map(([id, label]) => (
+          <button key={id} onClick={() => setFiltroPag(id)}
+            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--line)', fontWeight: 600, fontSize: 12.5, cursor: 'pointer', background: filtroPag === id ? 'var(--navy)' : 'var(--card)', color: filtroPag === id ? '#fff' : 'var(--muted)' }}>
+            {label}{id !== 'todos' ? ` (${qtdTipo(id)})` : ''}
+          </button>
+        ))}
+        {filtroPag !== 'todos' && (
+          <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+            {filtroPag === 'clinica' ? 'Clínicas' : 'Pacientes'}: <b>{f4Money(totalAtualF + totalHistF)}</b> em aberto ({pendAtualF.length + pendHistF.length} {pendAtualF.length + pendHistF.length === 1 ? 'item' : 'itens'} · mês corrente {f4Money(totalAtualF)} · histórico {f4Money(totalHistF)})
+          </span>
+        )}
+      </div>
       <div className="vt-card vt-sec">
-        <h3 className="vt-sec-title">A receber · por paciente</h3>
+        <h3 className="vt-sec-title">A receber · por pagador</h3>
         <div className="fin-list">
-          {pendAtual.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>{pendHist.length ? 'Nenhuma conta pendente neste mês — as de meses passados estão no Histórico abaixo.' : 'Nenhuma conta pendente. 🎉'}</p>}
+          {pendAtualF.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>{pendAtual.length > 0 ? `Nenhuma pendência de ${filtroPag === 'clinica' ? 'clínicas' : 'pacientes'} neste mês.` : (pendHist.length ? 'Nenhuma conta pendente neste mês — as de meses passados estão no Histórico abaixo.' : 'Nenhuma conta pendente. 🎉')}</p>}
           {renderGroups(groups)}
         </div>
       </div>
       {pendHist.length > 0 && (
-        <div className="vt-card vt-sec">
+        <div className="vt-card vt-sec" id="f4-areceber-historico">
           <h3 className="vt-sec-title">Histórico · meses passados</h3>
-          <p className="vt-muted" style={{ fontSize: 12, marginTop: -6 }}>Pendências lançadas em meses anteriores e ainda não recebidas — continuam aqui até a baixa, que é feita pelo mesmo botão. Total: {f4Money(totalHist)} · {pendHist.length} pendência(s).</p>
+          <p className="vt-muted" style={{ fontSize: 12, marginTop: -6 }}>Pendências lançadas em meses anteriores e ainda não recebidas — continuam aqui até a baixa, que é feita pelo mesmo botão. {filtroPag === 'todos' ? <>Total: {f4Money(totalHist)} · {pendHist.length} pendência(s).</> : <>Mostrando só {filtroPag === 'clinica' ? 'clínicas' : 'pacientes'}: {f4Money(totalHistF)} · {pendHistF.length} pendência(s) — o histórico completo tem {f4Money(totalHist)} em {pendHist.length}.</>}</p>
           <div className="fin-list">
+            {pendHistF.length === 0 && <p className="vt-empty" style={{ padding: '14px 0' }}>Nenhuma pendência de {filtroPag === 'clinica' ? 'clínicas' : 'pacientes'} no histórico.</p>}
             {renderGroups(groupsHist)}
           </div>
         </div>
@@ -794,7 +923,13 @@ function AReceberV4() {
    ============================================================ */
 function FinancasModuleV4() {
   const FinancasModule = window.FinancasModule;
-  const [tab, setTab] = vtUseState('visao');
+  /* Rodada Financeiro Anual (Parte B): deep-link do alerta de
+     dívidas do Dashboard — window.vtFinGoto = 'a_receber' abre o
+     Financeiro direto na aba A Receber (consumido uma vez). */
+  const [tab, setTab] = vtUseState(() => {
+    const g = window.vtFinGoto; window.vtFinGoto = null;
+    return g === 'a_receber' ? 'a_receber' : 'visao';
+  });
   const [det, setDet] = vtUseState('dre');
   const [fin, setFin] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
@@ -817,7 +952,7 @@ function FinancasModuleV4() {
     { id: 'detalhes',     label: 'Detalhes ▾' },
   ];
   const DETALHES = [
-    { id: 'dre',          label: 'DRE' },
+    { id: 'dre',          label: 'DRE · Visão anual' },
     { id: 'conciliacao',  label: 'Conciliação' },
     { id: 'contas_banco', label: 'Contas e Cartões' },
     { id: 'projecoes',    label: 'Projeções' },
