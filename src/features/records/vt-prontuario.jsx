@@ -557,7 +557,13 @@ function buildChargeItems(at, vaccines) {
   (vaccines || []).forEach((v, i) => {
     if (!v.tipo || v.atId !== at.id) return;
     const nome = (v.tipoCustom || v.tipo) + (v.lote ? ' · lote ' + v.lote : '');
-    add({ id: 'vx' + i, tipo: 'Vacina', refId: v.svcId || null, nome, valor: pm(v.valor), custo: pm(v.custo), insumos: v.insumos || (v.itemId ? [{ itemId: v.itemId, qty: 1 }] : []) });
+    // Rodada Vacinação: mesma reconciliação do núcleo (vt-flow) —
+    // insumos já baixados na aplicação por versões anteriores
+    // (v.estoqueBaixado) não entram de novo no fechamento.
+    const jaBaixados = v.estoqueBaixado || [];
+    const insumos = (v.insumos || (v.itemId ? [{ itemId: v.itemId, qty: 1 }] : []))
+      .filter((ins) => !ins || !ins.itemId || jaBaixados.indexOf(ins.itemId) < 0);
+    add({ id: 'vx' + i, tipo: 'Vacina', refId: v.svcId || null, nome, valor: pm(v.valor), custo: pm(v.custo), insumos });
   });
   return items;
 }
@@ -1145,7 +1151,11 @@ function buildHistory(patient, weights) {
     if (seenVac[key]) return; seenVac[key] = 1;
     events.push({
       date: dt, title: 'Vacina — ' + nome, desc: nome, vet: (v.vet || '').replace('M.V. ', ''),
-      color: '#7c3aed', notes: v.proxima ? ('Próxima dose: ' + v.proxima) : undefined, cat: 'Vacinas',
+      color: '#7c3aed',
+      // Rodada Vacinação: o evento do histórico (filtro Vacinas)
+      // mostra também lote e a etiqueta anexada ao registro.
+      notes: [v.proxima ? ('Próxima dose: ' + v.proxima) : null, v.lote ? ('Lote ' + v.lote) : null, v.foto ? 'Etiqueta anexada' : null].filter(Boolean).join(' · ') || undefined,
+      cat: 'Vacinas',
     });
   };
   ats.forEach((a) => {

@@ -79,6 +79,114 @@ window.vtScheduleVaccine = function (patient, vac) {
   window.VtStore.setData({ vacAgenda: [...list, { id: 'VA' + Date.now().toString(36), patientId: patient.id, patientName: patient.name, tipo: vac.tipo, date: vac.proxima, vet: vac.vet || '', reminder: vReminder(vac.proxima), confirmado: false }] });
 };
 
+/* ================================================================
+   Rodada Vacinação (2026-12-12) — vacina DO ESTOQUE (§8 da spec).
+   Helpers puros (sem window): recebem o snapshot `data` e devolvem
+   dados — a tela chama com VtStore.getData() e o harness testa aqui.
+   ================================================================ */
+/* parse de dinheiro local (espelha vtFlow.parseMoney no essencial:
+   número, 'R$ 1.234,56', '80,00', '80.00') */
+function vacParseMoney(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v).replace(/[^\d.,-]/g, '');
+  if (!s) return 0;
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function vacRound2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+/* Validade do estoque é MM/AAAA (vt-estoque3); a da vacina é
+   DD/MM/AAAA. Convenção: MM/AAAA vale até o ÚLTIMO dia do mês.
+   Data completa passa direto; qualquer outro formato → ''. */
+function vacExpToVencimento(exp) {
+  const s = String(exp || '').trim();
+  const full = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (full) return s;
+  const mm = s.match(/^(\d{2})\/(\d{4})$/);
+  if (mm) {
+    const mes = Number(mm[1]); const ano = Number(mm[2]);
+    if (mes < 1 || mes > 12) return '';
+    const ultimo = new Date(ano, mes, 0).getDate();
+    return String(ultimo).padStart(2, '0') + '/' + mm[1] + '/' + mm[2];
+  }
+  return '';
+}
+/* Opções de vacina DO ESTOQUE: união (dedup por id) de itens do
+   inventário que (a) têm categoria 'Vacina', (b) têm "vacin" no
+   nome, (c) têm o nome de uma vacina do protocolo (VAC_CATALOG), ou
+   (d) são insumo de um serviço do Catálogo tipo 'Vacina' E têm
+   categoria 'Vacina' ou 'Medicamento' (insumo de kit — seringa,
+   álcool — é 'Insumo' e fica de fora: a opção é a DOSE, não o kit).
+   Cada opção: { item, svc, saldo, disponivel }. svc = serviço
+   'Vacina' vinculado (pelo insumo; senão por nome exato com o item).
+   disponivel = saldo > 0 — sem saldo a opção é exibida desabilitada
+   ("sem estoque"), nunca oferecida como aplicável. */
+function vacStockOptions(data) {
+  const d = data || {};
+  const inv = Array.isArray(d.inventory) ? d.inventory : [];
+  const svcs = (Array.isArray(d.serviceCatalog) ? d.serviceCatalog : []).filter((s) => s && s.tipo === 'Vacina');
+  const svcPorInsumo = {};
+  svcs.forEach((s) => (s.insumos || []).forEach((ins) => { if (ins && ins.itemId && !svcPorInsumo[ins.itemId]) svcPorInsumo[ins.itemId] = s; }));
+  const protoNomes = {};
+  Object.keys(VAC_CATALOG).forEach((g) => VAC_CATALOG[g].forEach((c) => { protoNomes[c.nome.trim().toLowerCase()] = 1; }));
+  const out = []; const seen = {};
+  inv.forEach((item) => {
+    if (!item || !item.id || seen[item.id]) return;
+    const nomeLow = (item.name || '').trim().toLowerCase();
+    const ehVacina = item.categoria === 'Vacina' || /vacin/i.test(item.name || '') || !!protoNomes[nomeLow]
+      || (!!svcPorInsumo[item.id] && (item.categoria === 'Vacina' || item.categoria === 'Medicamento'));
+    if (!ehVacina) return;
+    seen[item.id] = 1;
+    const svc = svcPorInsumo[item.id] || svcs.find((s) => (s.nome || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase()) || null;
+    const saldo = Number(item.qty) || 0;
+    out.push({ item, svc, saldo, disponivel: saldo > 0 });
+  });
+  out.sort((a, b) => (b.disponivel - a.disponivel) || String(a.item.name || '').localeCompare(String(b.item.name || '')));
+  return out;
+}
+/* Dados puxados ao selecionar a vacina do estoque: nome, marca,
+   lote e validade vêm do item; valor vem do serviço vinculado ou do
+   preco_venda do item (só quando > 0 — sem preço configurado, o
+   campo fica para digitar, regra da Rodada Orçamento); custo é o
+   custo por unidade de uso do item (embalagem ÷ conteúdo). */
+function vacFromStockItem(item, svc) {
+  if (!item) return {};
+  const nome = item.name || '';
+  const proto = [];
+  Object.keys(VAC_CATALOG).forEach((g) => VAC_CATALOG[g].forEach((c) => proto.push(c.nome)));
+  const ehProto = proto.some((n) => n.trim().toLowerCase() === nome.trim().toLowerCase());
+  const cont = Number(item.conteudo) > 0 ? Number(item.conteudo) : 1;
+  const out = {
+    itemId: item.id,
+    tipo: ehProto ? nome : 'Outra',
+    marca: item.marca || '',
+    lote: item.lot || '',
+    vencimento: vacExpToVencimento(item.exp),
+    custo: vacRound2(vacParseMoney(item.cost) / cont),
+    svcId: svc ? svc.id : undefined,
+  };
+  out.tipoCustom = ehProto ? '' : nome;
+  const precoSvc = svc ? vacParseMoney(svc.preco) : 0;
+  const precoItem = vacParseMoney(item.preco_venda);
+  const valor = precoSvc > 0 ? precoSvc : precoItem;
+  if (valor > 0) out.valor = valor;
+  return out;
+}
+/* Vínculo de estoque de um registro de vacina: quais itens a baixa
+   do FECHAMENTO deve debitar e o que versões anteriores já baixaram
+   na aplicação (estoqueBaixado). A baixa é ÚNICA, no fechamento
+   (mecanismo do vt-flow) — a aplicação não baixa mais nada. */
+function vacLinkEstoque(rec) {
+  const r = rec || {};
+  const baixados = Array.isArray(r.estoqueBaixado) ? r.estoqueBaixado : [];
+  const ids = [];
+  (r.insumos || []).forEach((ins) => { if (ins && ins.itemId && ids.indexOf(ins.itemId) < 0) ids.push(ins.itemId); });
+  if (r.itemId && ids.indexOf(r.itemId) < 0) ids.push(r.itemId);
+  const pendentes = ids.filter((id) => baixados.indexOf(id) < 0);
+  return { temEstoque: ids.length > 0, baixados, pendentes };
+}
+
 /* ---------- Aba Vacinação ---------- */
 function VacinaTab({ p, vaccines, onSave, vet, atId }) {
   const [modal, setModal] = vUse(false);
@@ -97,29 +205,30 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
     const saved = isNew
       ? { ...entry, id: 'VC' + Date.now().toString(36), atId: atId || entry.atId || undefined }
       : { ...entry, atId: entry.atId || atId || undefined };
-    // Baixa de estoque por itemId (P0-4): usa os insumos do serviço do
-    // catálogo (refId/svcId), nunca o nome. Só na aplicação nova — editar
-    // uma vacina não debita de novo.
-    // Sem item de estoque correspondente, a vacina é registrada mesmo
-    // assim, sem baixar nada (semEstoque: true) — NÃO inventar estoque.
-    // AVISO: se o serviço não estiver cadastrado no Catálogo de Serviços
-    // (Configurações) com o insumo vinculado, NÃO há baixa automática.
-    const insumosBaixa = (saved.insumos || []).filter((ins) => ins && ins.itemId);
-    let baixa = null;
-    if (isNew && insumosBaixa.length && window.vtFlow) {
-      baixa = window.vtFlow.baixarEstoque(null, insumosBaixa.map((ins) => ({ itemId: ins.itemId, qty: ins.qty || 1 })), {
-        atId: saved.atId, motivo: 'Vacina: ' + (saved.tipoCustom || saved.tipo) + ' — ' + p.name, vet: saved.vet,
-      });
-    }
-    saved.estoqueBaixado = baixa ? baixa.baixados : [];
-    saved.semEstoque = insumosBaixa.length === 0;
-    saved.baixaPendente = insumosBaixa.length > 0 && !baixa;
+    // Rodada Vacinação (2026-12-12): a baixa de estoque é ÚNICA e
+    // acontece no FECHAMENTO do atendimento, pelo mecanismo do
+    // vt-flow (montarItens → finalizarAtendimento → baixarEstoque),
+    // como os itens do orçamento convertido (p17). Versões anteriores
+    // baixavam TAMBÉM na aplicação (P0-4) e o fechamento baixava de
+    // novo — vacina de catálogo era debitada 2×. A aplicação agora
+    // não baixa nada: só registra o vínculo. `estoqueBaixado`
+    // preserva o que versões anteriores já baixaram (a montagem dos
+    // itens suprime esses itemIds — ver vt-flow.montarItens), e
+    // `baixaPendente` marca o que o fechamento ainda vai debitar.
+    // Sem vínculo com o estoque, a vacina é registrada mesmo assim
+    // (semEstoque: true) — NÃO inventar estoque.
+    const link = vacLinkEstoque(saved);
+    saved.estoqueBaixado = link.baixados;
+    saved.semEstoque = !link.temEstoque;
+    saved.baixaPendente = link.pendentes.length > 0;
     if (entry.id) onSave(vaccines.map((v) => v.id === entry.id ? saved : v));
     else onSave([saved, ...vaccines]);
     setModal(false);
     if (saved.proxima) {
       window.vtScheduleVaccine(p, saved);
-      window.vtToast(`Vacina registrada. Próxima dose agendada (${saved.proxima}) · lembrete ao tutor em ${vReminder(saved.proxima)}.`, 'ok');
+      window.vtToast(`Vacina registrada. Próxima dose agendada (${saved.proxima}) · lembrete ao tutor em ${vReminder(saved.proxima)}.${link.pendentes.length ? ' A baixa do estoque acontece na finalização do atendimento.' : ''}`, 'ok');
+    } else if (link.pendentes.length) {
+      window.vtToast('Vacina registrada — a baixa do estoque acontece na finalização do atendimento.', 'ok');
     } else {
       window.vtToast('Vacina registrada.', 'ok');
     }
@@ -200,12 +309,31 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
     return {
       tipo: catalog[0].nome, protocolo: proto, marca: '', lote: '',
       fabricacao: '', vencimento: '', aplicacao: today, vet: vet || '',
-      proxima, foto: '', obs: '',
+      proxima, foto: '', obs: '', itemId: '',
     };
   });
   const s = (k) => (val) => setF((p2) => ({ ...p2, [k]: val }));
   const inp = vRef(null);
   const cat = catalog.find((c) => c.nome === f.tipo);
+
+  /* Rodada Vacinação: vacinas DO ESTOQUE (item com saldo puxa nome,
+     marca, lote, validade, valor e custo — o usuário só confere e
+     sobe a foto da etiqueta). Sem seleção, o fluxo é o manual de
+     sempre. As opções vêm do snapshot atual da store. */
+  const stockOpts = vacStockOptions(window.VtStore ? window.VtStore.getData() : null);
+  const selOpt = stockOpts.find((o) => o.item.id === f.itemId) || null;
+  const applyStock = (itemId) => {
+    const opt = stockOpts.find((o) => o.item.id === itemId);
+    if (!opt) return;
+    const pulled = vacFromStockItem(opt.item, opt.svc);
+    setF((p2) => {
+      const next = { ...p2, ...pulled };
+      const c = catalog.find((x) => x.nome === next.tipo);
+      if (c) next.protocolo = c.proto;
+      return recalc(next);
+    });
+  };
+  const clearStock = () => setF((p2) => ({ ...p2, itemId: '', svcId: undefined }));
 
   // ao mudar tipo/protocolo/aplicação → recalcula próxima dose
   const recalc = (next) => {
@@ -221,17 +349,38 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
 
   const onFile = (e) => {
     const file = e.target.files[0]; if (!file) return;
+    e.target.value = '';
+    // Rodada Vacinação: a foto da etiqueta passa pelo preparo de
+    // anexos da p18 (reduz foto grande de celular/iPad p/ JPEG,
+    // teto de 4 MB, HEIC→JPEG onde o navegador decodifica; recusa
+    // sempre com mensagem — falha nunca é silenciosa). Sem o helper
+    // (ordem de carga), vale a leitura direta de antes.
+    if (window.vtPrepAnexoFile) {
+      window.vtPrepAnexoFile(file, (arq, erro) => {
+        if (erro) { window.vtToast(erro, 'err'); return; }
+        if (arq && arq.preview) s('foto')(arq.preview);
+      });
+      return;
+    }
     const r = new FileReader(); r.onload = () => s('foto')(r.result); r.readAsDataURL(file);
   };
   const submit = () => {
     if (!f.tipo) { window.vtToast('Selecione o tipo de vacina.', 'err'); return; }
-    // Casamento com o catálogo por NOME EXATO (nunca substring: 'V10'
-    // casava com qualquer coisa que contivesse V10 — auditoria §4).
-    // Sem casamento exato, svcId fica vazio e NÃO há baixa de estoque.
-    const svcMatch = window.vtServiceCatalog ? window.vtServiceCatalog('Vacina').find((s) => (s.nome || '').trim().toLowerCase() === f.tipo.trim().toLowerCase()) : null;
+    // Serviço do Catálogo: com vacina do estoque selecionada, o
+    // vínculo é pelo ITEM (serviço cujos insumos contêm o itemId);
+    // sem seleção, casamento por NOME EXATO com o tipo (nunca
+    // substring: 'V10' casava com qualquer coisa que contivesse
+    // V10 — auditoria §4). Sem serviço, svcId fica vazio: a baixa,
+    // quando há, é pelo itemId direto — sempre no fechamento.
+    const svcList = window.vtServiceCatalog ? window.vtServiceCatalog('Vacina') : [];
+    const svcMatch = (f.itemId ? svcList.find((sv) => (sv.insumos || []).some((ins) => ins && ins.itemId === f.itemId)) : null)
+      || svcList.find((sv) => (sv.nome || '').trim().toLowerCase() === f.tipo.trim().toLowerCase())
+      || (f.itemId && selOpt ? selOpt.svc : null);
     const parseV = (v) => window.vtFlow ? window.vtFlow.parseMoney(v) : (Number(v) || 0);
     const toSave = { ...f, valor: f.valor !== undefined ? f.valor : (svcMatch ? parseV(svcMatch.preco) : 0), custo: f.custo !== undefined ? f.custo : (svcMatch ? parseV(svcMatch.custo) : 0), svcId: svcMatch ? svcMatch.id : undefined,
-      // Insumos do serviço (por itemId) para a baixa de estoque na aplicação.
+      itemId: f.itemId || undefined,
+      // Insumos do serviço (por itemId): a baixa é no FECHAMENTO,
+      // pelo montarItens/finalizarAtendimento — nunca na aplicação.
       insumos: (svcMatch && svcMatch.insumos) ? svcMatch.insumos.map((ins) => ({ itemId: ins.itemId, qty: ins.qty || 1 })) : [] };
     onSave(toSave);
   };
@@ -241,6 +390,27 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 620, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{entry ? 'Editar vacina' : 'Registrar vacina'} · {p.name}</h3>
         <p>Espécie identificada: <b>{p.species}</b> — protocolos sugeridos automaticamente.</p>
+
+        {/* Rodada Vacinação: vacina DO ESTOQUE puxa os dados do item
+            (nome, marca, lote, validade, valor, custo). Sem saldo, a
+            opção aparece desabilitada ("sem estoque"). Sem seleção,
+            o registro é manual, como sempre foi. */}
+        <label className="pr-field" style={{ marginBottom: 14 }}><span>Vacina do estoque <i style={{ color: 'var(--teal-d)', fontStyle: 'normal', fontSize: 11 }}>— opcional; puxa os dados do item</i></span>
+          <select value={f.itemId || ''} onChange={(e) => { const v = e.target.value; if (v) applyStock(v); else clearStock(); }}>
+            <option value="">— Manual / fora do estoque —</option>
+            {f.itemId && !selOpt && <option value={f.itemId}>{f.tipoCustom || f.tipo} (registro atual)</option>}
+            {stockOpts.map((o) => (
+              <option key={o.item.id} value={o.item.id} disabled={!o.disponivel}>
+                {o.item.name} · saldo {o.saldo} {o.item.unit || 'un'}{o.item.lot ? ' · lote ' + o.item.lot : ''}{o.disponivel ? '' : ' · sem estoque'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {selOpt ? (
+          <p className="vt-ai-note" style={{ marginBottom: 14 }}><VtIcon name="check" size={15} /> Do estoque: <b>{selOpt.item.name}</b> · saldo {selOpt.saldo} {selOpt.item.unit || 'un'} — confira os dados puxados abaixo e suba a foto da etiqueta. A baixa do estoque acontece na finalização do atendimento. <button type="button" className="pr-qbtn" style={{ padding: '3px 9px', fontSize: 11.5, marginLeft: 6 }} onClick={clearStock}>desvincular</button></p>
+        ) : (stockOpts.length === 0 && (
+          <p className="vt-muted" style={{ fontSize: 12, margin: '-6px 0 14px' }}>Nenhuma vacina em estoque — registre manualmente abaixo, ou cadastre o produto no Estoque com a categoria Vacina.</p>
+        ))}
 
         <div className="pr-fieldrow c2">
           <label className="pr-field"><span>Tipo de vacina</span>
@@ -295,4 +465,4 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
   );
 }
 
-Object.assign(window, { VacinaTab, VacinaModal, vacSpeciesGroup, VAC_CATALOG, VAC_INTERVALS });
+Object.assign(window, { VacinaTab, VacinaModal, vacSpeciesGroup, VAC_CATALOG, VAC_INTERVALS, vacStockOptions, vacFromStockItem, vacLinkEstoque, vacExpToVencimento });

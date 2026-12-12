@@ -341,7 +341,16 @@
       if (!v || !v.tipo) return;
       if (v.atId !== at.id) return;
       var nome = (v.tipoCustom || v.tipo) + (v.lote ? ' · lote ' + v.lote : '');
-      var insumos = v.insumos || (v.itemId ? [{ itemId: v.itemId, qty: 1 }] : []);
+      // Rodada Vacinação (2026-12-12): a baixa é ÚNICA, neste
+      // fechamento. Versões anteriores baixavam também na APLICAÇÃO
+      // (P0-4) e gravavam os itemIds em v.estoqueBaixado — esses são
+      // SUPRIMIDOS aqui para o fechamento não debitar de novo.
+      // Registros novos não têm estoqueBaixado: os insumos (do
+      // serviço) ou o itemId direto (vacina escolhida do estoque)
+      // fluem inteiros e baixam uma única vez, aqui.
+      var jaBaixados = v.estoqueBaixado || [];
+      var insumos = (v.insumos || (v.itemId ? [{ itemId: v.itemId, qty: 1 }] : []))
+        .filter(function (ins) { return !ins || !ins.itemId || jaBaixados.indexOf(ins.itemId) < 0; });
       add({ id: 'vx' + i, tipo: 'Vacina', refId: v.svcId || null, nome: nome,
         valorUnit: v.valor, valor: v.valor, custo: v.custo, insumos: insumos });
     });
