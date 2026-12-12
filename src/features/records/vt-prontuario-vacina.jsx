@@ -248,7 +248,17 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
       window.vtToast('Vacina registrada.', 'ok');
     }
   };
-  const remove = (id) => onSave(vaccines.filter((v) => v.id !== id));
+  // p29: excluir registro de vacina é ação clínica destrutiva — passa
+  // pela confirmação padrão do app (vtConfirm, desde a p7), com a mesma
+  // mensagem/estilo das demais exclusões. Cancelar não apaga nada;
+  // confirmar apaga uma única vez. (Antes o ✕ apagava na hora.)
+  const remove = async (v) => {
+    if (window.vtConfirm) {
+      const ok = await window.vtConfirm(`Excluir o registro da vacina ${v.tipo || ''}${v.aplicacao ? ` (aplicada em ${v.aplicacao})` : ''}? Esta ação não pode ser desfeita.`, { title: 'Excluir vacina', confirmLabel: 'Excluir' });
+      if (!ok) return;
+    }
+    onSave(vaccines.filter((x) => x.id !== v.id));
+  };
 
   return (
     <div>
@@ -296,7 +306,7 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
                     <td className="vt-muted">{v.vencimento || '—'}</td>
                     <td>{v.proxima ? <span className="vt-tag teal">{v.proxima}</span> : '—'}</td>
                     <td>{v.foto ? <img src={v.foto} alt="etiqueta" className="vac-thumb" onClick={() => window.open(v.foto, '_blank')} /> : <span className="vt-muted" style={{ fontSize: 11.5 }}>—</span>}</td>
-                    <td><button className="pr-del-btn" onClick={() => remove(v.id)}>✕</button></td>
+                    <td><button className="pr-del-btn" onClick={() => remove(v)}>✕</button></td>
                   </tr>
                 ))}
               </tbody>

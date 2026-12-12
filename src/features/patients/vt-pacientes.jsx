@@ -47,6 +47,7 @@ function PatientsList({ patients, onOpen, onNew }) {
   const [sp, setSp] = vtUseState('Todos');
   const [vet, setVet] = vtUseState('Todos');
   const [st, setSt] = vtUseState('Todos');
+  const [orig, setOrig] = vtUseState('Todos'); // p29: origem — Cadastrados × Volantes
   const [layout, setLayout] = vtUseState('grid');
   const [exp, setExp] = vtUseState(null);
   const d = (window.VtStore && window.VtStore.getData()) || {};
@@ -54,8 +55,9 @@ function PatientsList({ patients, onOpen, onNew }) {
   const vets = (window.vtVets ? window.vtVets() : []).map((v) => v.name);
   const vetOf = (p) => { const a = ats.filter((x) => x.patientId === p.id).slice(-1)[0]; return a ? (a.vet || '').replace('M.V. ', '') : ''; };
   const list = patients.filter((p) => {
-    const hay = [p.name, p.species, p.breed, p.id, (window.vtPacienteCode ? window.vtPacienteCode(p) : ''), p.owner, p.chip].filter(Boolean).join(' ').toLowerCase();
+    const hay = [p.name, p.species, p.breed, p.id, (window.vtPacienteCode ? window.vtPacienteCode(p) : ''), p.owner, p.chip, p.parceiraNome, p.volante ? 'volante' : ''].filter(Boolean).join(' ').toLowerCase();
     return (sp === 'Todos' || p.species === sp) &&
+    (orig === 'Todos' || (orig === 'Volantes' ? !!p.volante : !p.volante)) &&
     (vet === 'Todos' || vetOf(p) === vet) &&
     (st === 'Todos' || (st === 'Ativo' ? p.status !== 'Inativo' && p.status !== 'Óbito' && p.status !== 'Arquivado' : p.status === st)) &&
     (!q.trim() || hay.includes(q.trim().toLowerCase()));
@@ -81,6 +83,7 @@ function PatientsList({ patients, onOpen, onNew }) {
         <label className="vtf" style={{ flex: 'none', width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={sp} onChange={(e) => setSp(e.target.value)}>{['Todos', 'Cão', 'Gato', 'Cavalo', 'Bovino', 'Ave', 'Coelho', 'Roedor', 'Réptil'].map((s) => <option key={s}>{s}</option>)}</select></span></label>
         <label className="vtf" style={{ flex: 'none', width: 170 }}><span className="vtf-inputwrap"><select className="vtf-input" value={vet} onChange={(e) => setVet(e.target.value)}><option>Todos</option>{vets.map((v) => <option key={v}>{v}</option>)}</select></span></label>
         <label className="vtf" style={{ flex: 'none', width: 140 }}><span className="vtf-inputwrap"><select className="vtf-input" value={st} onChange={(e) => setSt(e.target.value)}>{['Todos', 'Ativo', 'Inativo', 'Arquivado', 'Óbito'].map((s) => <option key={s}>{s}</option>)}</select></span></label>
+        <label className="vtf" style={{ flex: 'none', width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={orig} onChange={(e) => setOrig(e.target.value)}>{['Todos', 'Cadastrados', 'Volantes'].map((s) => <option key={s}>{s}</option>)}</select></span></label>
         <div className="vt-viewtoggle">
           <button className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} title="Grade"><VtIcon name="grid" size={16} /></button>
           <button className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} title="Lista"><VtIcon name="receipt" size={16} /></button>
@@ -103,6 +106,7 @@ function PatientsList({ patients, onOpen, onNew }) {
                   <span className="vt-pat-info">
                     <b>{p.name} <StatusPill status={p.status} /></b>
                     <i>{p.species} · {p.breed || '—'}</i>
+                    {p.volante && <span className="vt-tag amber" style={{ alignSelf: 'flex-start', marginTop: 2 }}>🏥 Volante · {p.parceiraNome || 'Clínica parceira'}</span>}
                     <span className="vt-pat-sub"><b className="vt-pac-code">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</b> · {ageOf(p)} · Tutor: {p.owner || '—'}</span>
                     <span className={`vt-pat-next${nx ? '' : ' none'}`}><VtIcon name="calendar" size={13} /> {nx ? `Próximo: ${fmtNext(nx.date)}` : 'Sem agendamento'}</span>
                   </span>
@@ -133,7 +137,7 @@ function PatientsList({ patients, onOpen, onNew }) {
               <button key={p.id + '-' + idx} className="vt-tr vt-row-btn" onClick={() => onOpen(p)}>
                 <span className="vt-cell-name">
                   <PetAvatar p={p} />
-                  <span><b>{p.name}</b><i className="vt-id">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</i></span>
+                  <span><b>{p.name}</b><i className="vt-id">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</i>{p.volante && <em className="vt-tag amber" style={{ marginLeft: 6, fontStyle: 'normal' }}>Volante · {p.parceiraNome || 'Clínica parceira'}</em>}</span>
                 </span>
                 <span><SpeciesTag sp={p.species} /></span>
                 <span className="vt-muted">{p.breed}</span>

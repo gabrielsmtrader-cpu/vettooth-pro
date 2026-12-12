@@ -310,10 +310,144 @@
   }
 
   /* ─── PASSO 1: Seleção de Paciente ─────────────────────── */
+  /* ─── Atendimento volante (p29) ─────────────────────────────
+     Paciente de clínica parceira, sem cadastro prévio: o passo 1
+     coleta o mínimo (clínica + nome, espécie, peso, idade, raça;
+     tutor e telefone opcionais) e cria um registro de paciente
+     MARCADO como volante, vinculado à clínica. Com patientId
+     válido, o wizard inteiro (histórico, laudo, faturamento)
+     funciona pelo caminho normal — nenhum fluxo paralelo. */
+  const WIZ_VOL_ESPECIES = [
+    { value: 'Cão',    wiz: 'Cão' },
+    { value: 'Gato',   wiz: 'Gato' },
+    { value: 'Cavalo', wiz: 'Equino' },
+  ];
+
+  /* Endereço da parceira no mesmo formato da Agenda (agParceiraAddr):
+     addr estruturado unido por ', ', com fallback p/ a string legada. */
+  function wizParceiraAddr(p) {
+    if (!p) return '';
+    if (p.addr) { const parts = [p.addr.street, p.addr.num, p.addr.district, p.addr.city, p.addr.state].filter(Boolean); if (parts.length) return parts.join(', '); }
+    return (p.endereco && String(p.endereco).trim()) || '';
+  }
+
+  /* Obrigatórios do volante: clínica + nome, espécie, peso, idade e
+     raça. Tutor e telefone são opcionais e NUNCA bloqueiam o avanço. */
+  function wizVolanteErros(f) {
+    const e = {};
+    const blank = (v) => !v || !String(v).trim();
+    if (!f || blank(f.parceiraId)) e.parceiraId = 'Selecione a clínica parceira.';
+    if (!f || blank(f.nome)) e.nome = 'Informe o nome do paciente.';
+    if (!f || blank(f.especie)) e.especie = 'Selecione a espécie.';
+    if (!f || blank(f.peso)) e.peso = 'Informe o peso.';
+    if (!f || blank(f.idade)) e.idade = 'Informe a idade.';
+    if (!f || blank(f.raca)) e.raca = 'Informe a raça.';
+    return e;
+  }
+
+  /* Rótulo de espécie que o passo 3 (gráfico) consome — o MESMO que
+     speciesLabel() produz para um paciente cadastrado. */
+  function wizVolanteSpeciesWiz(especie) {
+    const hit = WIZ_VOL_ESPECIES.find((s) => s.value === especie);
+    return hit ? hit.wiz : (especie || 'Cão');
+  }
+
+  /* Monta o registro de paciente volante na mesma forma do
+     NewPatientForm, com a marcação e o vínculo com a clínica. */
+  function wizVolanteBuildPatient(f, parc, endereco, existingId, existingIds) {
+    let id = existingId || null;
+    if (!id) {
+      let base = Date.now();
+      id = 'P-' + String(base).slice(-6);
+      let guard = 0;
+      while ((existingIds || []).indexOf(id) >= 0 && guard < 50) { base += 1; id = 'P-' + String(base).slice(-6); guard += 1; }
+    }
+    const digits = String(id).replace(/\D/g, '');
+    const tutor = (f.tutor || '').trim();
+    const fone = (f.telefone || '').trim();
+    return {
+      id, code: 'PAC-' + (digits.slice(-4).padStart(4, '0')),
+      name: (f.nome || '').trim(), species: f.especie, breed: (f.raca || '').trim(),
+      sex: '', neutered: false, birth: '', idade: (f.idade || '').trim(), age: (f.idade || '').trim(),
+      weight: String(f.peso || '').trim(), color: '', chip: '', size: '—', rga: '',
+      obs: 'Atendimento volante — paciente da clínica parceira ' + (parc ? parc.nome : '') + '.',
+      obsInterna: '', asa: 'ASA I', risk: 'Baixo', status: 'Ativo', photo: '#14a8a0',
+      owner: tutor || (parc ? parc.nome : ''), ownerBirth: '', origemLead: '',
+      allergies: [], diseases: [], meds: [],
+      lastVisit: 'Novo', plan: '—', planNum: '', planExp: '', card: '',
+      cpf: '', phone: fone, phone2: '', email: '', whats: fone,
+      address: { cep: '', street: '', district: '', num: '', complement: '', city: '', state: '' },
+      odontograma: false, property: null,
+      /* marcação volante — nunca um paciente comum sem selo */
+      volante: true,
+      parceiraId: parc ? parc.id : '', parceiraNome: parc ? parc.nome : '', parceiraEndereco: endereco || '',
+      volanteTutorNome: tutor, volanteTutorTelefone: fone,
+      volanteEm: new Date().toISOString().slice(0, 10),
+    };
+  }
+
   function Step1Patient({ wiz, setW, onNext }) {
     const [selectedOwner, setSelectedOwner] = useState(wiz.ownerName || null);
     const [ownerQuery, setOwnerQuery] = useState('');
     const [patientQuery, setPatientQuery] = useState('');
+
+    /* ── Modo do passo 1 (p29): 'cadastrados' (fluxo atual) × 'volante' ── */
+    const [modo, setModo] = useState(wiz.volante ? 'volante' : 'cadastrados');
+    const [vf, setVf] = useState(() => ({
+      parceiraId: wiz.parceiraId || '',
+      nome: wiz.volante ? (wiz.patientName || '') : '',
+      especie: wiz.volante ? ((WIZ_VOL_ESPECIES.find((s) => s.wiz === wiz.species) || {}).value || '') : '',
+      peso: wiz.volante ? (wiz.weight || '') : '',
+      idade: wiz.volante ? (wiz.age || '') : '',
+      raca: wiz.volante ? (wiz.breed || '') : '',
+      tutor: wiz.volante ? (wiz.ownerName && wiz.ownerName !== wiz.parceiraNome ? wiz.ownerName : '') : '',
+      telefone: wiz.volante ? (wiz.ownerPhone || '') : '',
+    }));
+    const [vfErrs, setVfErrs] = useState({});
+    const parceiras = useMemo(() => (window.vtParceiras ? window.vtParceiras() : (((window.VtStore && window.VtStore.getData()) || {}).parceiras || [])), []);
+    const parcSel = parceiras.find((p) => p.id === vf.parceiraId) || null;
+    const setVfField = (k) => (e) => {
+      const v = e && e.target ? e.target.value : e;
+      setVf((p) => ({ ...p, [k]: v }));
+      if (vfErrs[k]) setVfErrs((p) => ({ ...p, [k]: null }));
+    };
+
+    /* Confirma o volante: valida, cria/atualiza o paciente marcado e
+       segue para o passo 2 com o MESMO estado que um cadastrado gera
+       (a espécie vai no mesmo campo que alimenta o passo 3). */
+    const confirmarVolante = () => {
+      const errs = wizVolanteErros(vf);
+      if (Object.keys(errs).length) {
+        setVfErrs(errs);
+        window.vtToast && window.vtToast('Preencha os campos obrigatórios do atendimento volante.', 'err');
+        return;
+      }
+      const parc = parceiras.find((p) => p.id === vf.parceiraId);
+      const endereco = wizParceiraAddr(parc);
+      const d = (window.VtStore && window.VtStore.getData()) || {};
+      const patients = d.patients || [];
+      const existingId = wiz.volante && wiz.patientId ? wiz.patientId : null;
+      const rec = wizVolanteBuildPatient(vf, parc, endereco, existingId, patients.map((p) => p.id));
+      if (window.VtStore) {
+        if (existingId && patients.some((p) => p.id === existingId)) {
+          window.VtStore.setData({ patients: patients.map((p) => (p.id === existingId ? { ...p, ...rec, id: existingId } : p)) });
+        } else {
+          window.VtStore.setData({ patients: [rec, ...patients] });
+        }
+      }
+      setW({
+        patientId: rec.id, volante: true,
+        parceiraId: rec.parceiraId, parceiraNome: rec.parceiraNome, parceiraEndereco: rec.parceiraEndereco,
+        patientName: rec.name, ownerName: rec.owner,
+        species: wizVolanteSpeciesWiz(rec.species),
+        breed: rec.breed, age: rec.idade, sex: '', color: '', weight: rec.weight,
+        ownerPhone: rec.volanteTutorTelefone, ownerEmail: '', ownerAddress: rec.parceiraEndereco,
+        /* laudo do volante nasce SEM valores (a clínica recebe sem
+           preço); ele pode ligar no passo 5. Re-confirmar preserva. */
+        laudoValores: wiz.volante ? (wiz.laudoValores !== false) : false,
+      });
+      onNext();
+    };
 
     const allPatients = useMemo(() => {
       const d = window.VtStore && window.VtStore.getData();
@@ -386,10 +520,15 @@
       const addr = ow.address ? [ow.address.street, ow.address.num, ow.address.city, ow.address.state].filter(Boolean).join(', ') : (ow.city || '');
       setW({
         patientId: p.id, patientName: p.name, ownerName: p.owner || '',
-        species: sp.label, breed: p.breed || '', age: p.age || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
-        ownerPhone: ow.phone || ow.whats || '',
+        species: sp.label, breed: p.breed || '', age: p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
+        ownerPhone: p.volante ? (p.volanteTutorTelefone || '') : (ow.phone || ow.whats || ''),
         ownerEmail: ow.email || '',
-        ownerAddress: addr,
+        ownerAddress: p.volante ? (p.parceiraEndereco || addr) : addr,
+        /* p29: selecionar um volante pela lista restaura a marcação
+           (e o laudo sem valores); um cadastrado comum zera o volante. */
+        volante: !!p.volante,
+        parceiraId: p.parceiraId || '', parceiraNome: p.parceiraNome || '', parceiraEndereco: p.parceiraEndereco || '',
+        laudoValores: p.volante ? false : true,
       });
       onNext();
     };
@@ -427,8 +566,92 @@
       );
     };
 
+    const modoBtnStyle = (active) => ({
+      padding: '9px 16px', borderRadius: 20, cursor: 'pointer', fontFamily: 'inherit',
+      fontSize: 13, fontWeight: 700,
+      border: active ? '2px solid var(--teal)' : '1.5px solid var(--line)',
+      background: active ? 'var(--teal)' : 'var(--card)', color: active ? '#fff' : 'var(--ink)',
+    });
+    const vfLabel = { display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 5 };
+    const vfErr = { display: 'block', fontSize: 11.5, color: '#c0392b', fontWeight: 600, marginTop: 4 };
+
     return (
-      <div style={{ display: 'flex', height: '100%', overflow: 'hidden', background: 'var(--bg)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg)' }}>
+        {/* Escolha do modo — p29 */}
+        <div style={{ display: 'flex', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', background: 'var(--card)', flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button onClick={() => setModo('cadastrados')} style={modoBtnStyle(modo === 'cadastrados')}>👥 Pacientes cadastrados</button>
+          <button onClick={() => setModo('volante')} style={modoBtnStyle(modo === 'volante')}>🏥 Atendimento volante</button>
+          {modo === 'volante' && <span style={{ fontSize: 12, color: 'var(--muted)' }}>Paciente da clínica parceira, sem cadastro prévio — os dados básicos alimentam o odontograma e o laudo.</span>}
+        </div>
+
+        {modo === 'volante' ? (
+        <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px' }}>
+          <div style={{ maxWidth: 640, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--ink)' }}>Atendimento volante</div>
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>Campos com * são obrigatórios. Nome do responsável e telefone são opcionais — não travam o atendimento.</div>
+            </div>
+
+            <div>
+              <span style={vfLabel}>Clínica parceira *</span>
+              <select className="vt-input" value={vf.parceiraId} onChange={setVfField('parceiraId')} style={{ width: '100%', fontSize: 13 }}>
+                <option value="">Selecione a clínica onde você está…</option>
+                {parceiras.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              </select>
+              {parcSel && <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>📍 {wizParceiraAddr(parcSel) || 'Endereço não cadastrado'}</span>}
+              {vfErrs.parceiraId && <span style={vfErr}>{vfErrs.parceiraId}</span>}
+            </div>
+
+            <div>
+              <span style={vfLabel}>Nome do paciente *</span>
+              <input className="vt-input" placeholder="Ex.: Mel" value={vf.nome} onChange={setVfField('nome')} style={{ width: '100%', fontSize: 13 }} />
+              {vfErrs.nome && <span style={vfErr}>{vfErrs.nome}</span>}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <span style={vfLabel}>Espécie *</span>
+                <select className="vt-input" value={vf.especie} onChange={setVfField('especie')} style={{ width: '100%', fontSize: 13 }}>
+                  <option value="">Selecione…</option>
+                  {WIZ_VOL_ESPECIES.map((s) => <option key={s.value} value={s.value}>{s.value}</option>)}
+                </select>
+                {vfErrs.especie && <span style={vfErr}>{vfErrs.especie}</span>}
+              </div>
+              <div>
+                <span style={vfLabel}>Peso (kg) *</span>
+                <input className="vt-input" placeholder="Ex.: 4,2" value={vf.peso} onChange={setVfField('peso')} style={{ width: '100%', fontSize: 13 }} />
+                {vfErrs.peso && <span style={vfErr}>{vfErrs.peso}</span>}
+              </div>
+              <div>
+                <span style={vfLabel}>Idade *</span>
+                <input className="vt-input" placeholder="Ex.: 6 anos" value={vf.idade} onChange={setVfField('idade')} style={{ width: '100%', fontSize: 13 }} />
+                {vfErrs.idade && <span style={vfErr}>{vfErrs.idade}</span>}
+              </div>
+              <div>
+                <span style={vfLabel}>Raça *</span>
+                <input className="vt-input" placeholder="Ex.: SRD" value={vf.raca} onChange={setVfField('raca')} style={{ width: '100%', fontSize: 13 }} />
+                {vfErrs.raca && <span style={vfErr}>{vfErrs.raca}</span>}
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <span style={vfLabel}>Nome do responsável (opcional)</span>
+                <input className="vt-input" placeholder="Tutor, se souber" value={vf.tutor} onChange={setVfField('tutor')} style={{ width: '100%', fontSize: 13 }} />
+              </div>
+              <div>
+                <span style={vfLabel}>Telefone (opcional)</span>
+                <input className="vt-input" placeholder="(00) 00000-0000" value={vf.telefone} onChange={setVfField('telefone')} style={{ width: '100%', fontSize: 13 }} />
+              </div>
+            </div>
+
+            <button onClick={confirmarVolante} className="vt-btn-primary" style={{ padding: '12px', fontSize: 14, fontWeight: 700, marginTop: 4 }}>
+              Iniciar atendimento volante →
+            </button>
+          </div>
+        </div>
+        ) : (
+        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Coluna Esquerda – Tutores */}
         <div style={{ width: '42%', minWidth: 220, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, background: 'var(--card)' }}>
@@ -509,6 +732,7 @@
                           {/* Corpo */}
                           <div style={{ padding: '10px 14px 12px' }}>
                             <div style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700, letterSpacing: 0.3, marginBottom: 6 }}>{p.id || ''}</div>
+                            {p.volante && <div style={{ fontSize: 11, fontWeight: 700, color: '#b45309', marginBottom: 6 }}>🏥 VOLANTE · {p.parceiraNome || 'Clínica parceira'}</div>}
                             <div style={{ fontSize: 12, color: 'var(--ink)', display: 'flex', flexDirection: 'column', gap: 3 }}>
                               {p.age && <span style={{ color: 'var(--muted)' }}>🗓 {p.age}</span>}
                               {p.sex && <span style={{ color: 'var(--muted)' }}>⚥ {p.sex}</span>}
@@ -530,6 +754,8 @@
             }
           </div>
         </div>
+        </div>
+        )}
       </div>
     );
   }
@@ -1209,6 +1435,9 @@
       setW({ signatureData: '' });
     };
     // printPDF defined at module level
+    /* p29: laudo do volante sai SEM valores por padrão (é o laudo que
+       a clínica parceira recebe); a chave no painel liga os valores. */
+    const semValores = wiz.laudoValores === false;
     const checkedAnomalias = [
       ...Object.entries(wiz.findings || {}).filter(([,v]) => v && v.checked).map(([k,v]) => {
         const [cat, id] = k.split(':');
@@ -1219,7 +1448,7 @@
         const items = (dxCfg[spKey]||{})[cat]||[];
         const item = items.find(i=>i.id===id);
         const name = item ? item.name : id;
-        const note = v.note || (v.price > 0 ? `R$ ${parseFloat(v.price).toFixed(2)}` : '');
+        const note = v.note || (!semValores && v.price > 0 ? `R$ ${parseFloat(v.price).toFixed(2)}` : '');
         return [name, { checked:true, note }];
       }),
       ...Object.entries(wiz.anomalias || {}).filter(([, v]) => v && v.checked),
@@ -1427,7 +1656,7 @@
                   <div key={i} style={{ display:'flex', gap:6, fontSize:13, color:'var(--ink)', lineHeight:1.6, paddingLeft:4, marginBottom:2 }}>
                     <span style={{ flexShrink:0, color:'var(--muted)' }}>•</span>
                     <span>
-                      {f.name}{f.price>0 ? <span style={{ color:'var(--teal)', fontWeight:600 }}> — R$ {parseFloat(f.price).toFixed(2)}</span> : ''}{f.note ? <span style={{ color:'var(--muted)' }}>; {f.note}</span> : ''}
+                      {f.name}{f.price>0 && !semValores ? <span style={{ color:'var(--teal)', fontWeight:600 }}> — R$ {parseFloat(f.price).toFixed(2)}</span> : ''}{f.note ? <span style={{ color:'var(--muted)' }}>; {f.note}</span> : ''}
                     </span>
                   </div>
                 ))}
@@ -1437,6 +1666,19 @@
             {/* Divisor só se houver achados */}
             {Object.keys(findingsByCat).length > 0 && (
               <div style={{ borderTop:'2px solid var(--line)', margin:'8px 0 14px', opacity:.5 }} />
+            )}
+
+            {/* Atendimento volante — clínica + chave de valores do laudo (p29) */}
+            {wiz.volante && (
+              <div style={{ border: '1.5px solid var(--line)', borderRadius: 10, padding: '10px 12px', marginBottom: 14, background: 'var(--bg)' }}>
+                <div style={{ fontWeight: 800, fontSize: 12.5, color: 'var(--ink)' }}>🏥 Atendimento volante</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{wiz.parceiraNome || 'Clínica parceira'}{wiz.parceiraEndereco ? ' · ' + wiz.parceiraEndereco : ''}</div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: 'var(--ink)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={wiz.laudoValores !== false} onChange={(e) => setW({ laudoValores: e.target.checked })} />
+                  Incluir valores no laudo
+                </label>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Padrão do volante: laudo SEM valores (o que a clínica recebe). Marque para gerar a versão com valores, para fechar com a clínica.</div>
+              </div>
             )}
 
             {/* Anotações livres */}
@@ -1517,6 +1759,17 @@
               </div>
             </div>
 
+            {/* Atendimento volante — clínica parceira (p29) */}
+            {wiz.volante && (
+              <>
+                <SecDiv label="Atendimento Volante — Clínica Parceira" />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 10px', marginBottom: 8 }}>
+                  <PCell label="Clínica" value={wiz.parceiraNome} />
+                  <PCell label="Endereço" value={wiz.parceiraEndereco} />
+                </div>
+              </>
+            )}
+
             {/* Propriedade (equinos) */}
             {isHorse && (wiz.propertyName || wiz.propertyCity || wiz.propertyPhone) && (
               <>
@@ -1590,8 +1843,9 @@
                 </div>
             }
 
-            {/* Faturamento e Próximo Retorno — sempre visível */}
-            <SecDiv label="Faturamento e Próximo Retorno" />
+            {/* Faturamento e Próximo Retorno — sempre visível (no laudo
+                volante sem valores, o bloco financeiro some — p29) */}
+            <SecDiv label={semValores ? 'Próximo Retorno' : 'Faturamento e Próximo Retorno'} />
             {(() => {
               const findingsTotal = Object.values(wiz.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
               const charges = parseFloat(wiz.charges||0);
@@ -1600,6 +1854,9 @@
               const total = (charges + callout) * (1 + tax/100);
               return (
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 20px', marginBottom:8 }}>
+                  {semValores ? (
+                    <div style={{ fontSize:10, color:'#888', fontStyle:'italic' }}>Valores omitidos deste laudo (atendimento volante).</div>
+                  ) : (
                   <div style={{ fontSize:10 }}>
                     {findingsTotal > 0 && <div style={{ marginBottom:3 }}><b>Tratamentos (Passo 4):</b> R$ {findingsTotal.toFixed(2)}</div>}
                     {charges > 0 && <div style={{ marginBottom:3 }}><b>Cobranças adicionais:</b> R$ {charges.toFixed(2)}</div>}
@@ -1613,6 +1870,7 @@
                     {wiz.paid && <div style={{ color:'#14a8a0', fontWeight:700, marginTop:4 }}>✔ PAGO — {wiz.paidType}</div>}
                     {wiz.refNum && <div style={{ color:'#888', fontSize:9 }}>Ref: {wiz.refNum}</div>}
                   </div>
+                  )}
                   <div style={{ borderLeft:'1px solid #eee', paddingLeft:12, fontSize:10 }}>
                     <div style={{ fontSize:9, fontWeight:700, textTransform:'uppercase', letterSpacing:.8, color:'#999', marginBottom:4 }}>Próximo Retorno</div>
                     <div style={{ fontSize:14, fontWeight:700, color:'#16395f' }}>{CB_SLOTS_LOCAL[wiz.callbackDays] || 'Nenhum'}</div>
@@ -1928,6 +2186,9 @@
     findings: {}, signatureData: '', examNum: null, examId: null,
     charges: '', callout: '', taxRate: '', paid: false, paidType: 'Dinheiro', refNum: '',
     callbackDays: 0, callbackObs: '', images: [],
+    /* p29 — atendimento volante: marcação, clínica vinculada e a
+       escolha de valores do laudo (true = comportamento atual). */
+    volante: false, parceiraId: '', parceiraNome: '', parceiraEndereco: '', laudoValores: true,
   };
 
   function patientSeed(patientId) {
@@ -2038,6 +2299,11 @@
         callbackDays: wiz.callbackDays, callbackObs: wiz.callbackObs,
         charges: wiz.charges, callout: wiz.callout, taxRate: wiz.taxRate, paid: wiz.paid, paidType: wiz.paidType, refNum: wiz.refNum,
         anomaliasObs: wiz.anomaliasObs,
+        /* p29 — identidade do volante gravada no exame: reabrir o
+           laudo restaura a clínica e a escolha de valores. */
+        volante: !!wiz.volante,
+        parceiraId: wiz.parceiraId || '', parceiraNome: wiz.parceiraNome || '', parceiraEndereco: wiz.parceiraEndereco || '',
+        laudoValores: wiz.laudoValores !== false,
         source: 'wizard',
       };
       const key = `vt-odonto-hist:${wiz.patientId}`;
@@ -2088,4 +2354,5 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz });
 })();
