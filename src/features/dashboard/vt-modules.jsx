@@ -1267,13 +1267,39 @@ function agAddrOf(appt) {
   const parts = [a.street, a.num, a.district, a.city, a.state].filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }
+/* endereço cadastrado da clínica parceira do local "Parceira: <nome>" */
+function agParceiraAddr(local) {
+  if (!local || local.indexOf('Parceira: ') !== 0) return null;
+  const nome = local.slice('Parceira: '.length).trim().toLowerCase();
+  const list = (window.vtParceiras ? window.vtParceiras() : []) || [];
+  const p = list.find((x) => (x.nome || '').trim().toLowerCase() === nome);
+  if (!p) return null;
+  if (p.addr) { const parts = [p.addr.street, p.addr.num, p.addr.district, p.addr.city, p.addr.state].filter(Boolean); if (parts.length) return parts.join(', '); }
+  return (p.endereco && p.endereco.trim()) || null;
+}
+/* endereço de uma parada da rota: endereço do compromisso → endereço da
+   clínica parceira → endereço do paciente/propriedade */
+function agRouteAddr(a) {
+  if (a.endereco && a.endereco.trim()) return a.endereco.trim();
+  return agParceiraAddr(a.local) || agAddrOf(a);
+}
+/* lista da Rota do Dia: TUDO o que a agenda mostra no dia, em ordem de
+   horário — agendamentos locais (sem cancelados) + eventos do Google do dia
+   (sem os espelhos de agendamento local: mesma dedup por gcalId da grade).
+   Sem os filtros laterais da agenda: filtro de tela não encolhe a rota. */
+function agRouteDayList(appts, gcalEvents, gcalOn, iso) {
+  const local = (appts || []).filter((a) => a.date === iso && a.status !== 'Cancelado');
+  const gcIds = new Set((appts || []).map((a) => a.gcalId).filter(Boolean));
+  const gc = gcalOn ? (gcalEvents || []).filter((g) => g.date === iso && !gcIds.has(g.gcalId)) : [];
+  return [...local, ...gc].sort((a, b) => a.start - b.start);
+}
 /* monta a rota do dia (visitas externas) no Google Maps, partindo e retornando à clínica */
 function agRotaDoDia(dayAppts) {
   const stops = [];
   dayAppts
     .filter((a) => a.status !== 'Cancelado')
     .sort((a, b) => a.start - b.start)
-    .forEach((a) => { const ad = (a.endereco && a.endereco.trim()) || agAddrOf(a); if (ad && !stops.includes(ad)) stops.push(ad); });
+    .forEach((a) => { const ad = agRouteAddr(a); if (ad && !stops.includes(ad)) stops.push(ad); });
   if (!stops.length) return null;
   const clin = ((window.VtStore && window.VtStore.getData()) || {}).clinic || {};
   const ca = clin.addr || {};
@@ -1514,7 +1540,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
       </div>
 
       {modal && <AgendaEventModal ev={modal} onClose={() => setModal(null)} onSave={save} onDelete={del} />}
-      {routeOpen && <RotaDoDiaPanel day={cursor} appts={appts.filter((a) => a.date === agISO(cursor) && a.status !== 'Cancelado').sort((a, b) => a.start - b.start)} onClose={() => setRouteOpen(false)} />}
+      {routeOpen && <RotaDoDiaPanel day={cursor} appts={agRouteDayList(appts, gcalEvents, gcalOn, agISO(cursor))} onClose={() => setRouteOpen(false)} />}
     </div>
   );
 }
@@ -1523,7 +1549,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
 function RotaDoDiaPanel({ day, appts, onClose }) {
   const data = (window.VtStore && window.VtStore.getData()) || {};
   const patOf = (name) => (data.patients || []).find((p) => p.name === name) || {};
-  const rows = appts.map((a) => { const pat = patOf(a.patient); return { ev: a, pat, addr: (a.endereco && a.endereco.trim()) || agAddrOf(a) }; });
+  const rows = appts.map((a) => { const pat = patOf(a.patient); return { ev: a, pat, addr: agRouteAddr(a) }; });
   const withAddr = rows.filter((r) => r.addr);
   const dia = `${day.getDate()} de ${AG_MONTHS[day.getMonth()]}`;
   const mapsUrl = (addr) => 'https://www.google.com/maps/search/?q=' + encodeURIComponent(addr);
@@ -1538,13 +1564,13 @@ function RotaDoDiaPanel({ day, appts, onClose }) {
         </div>
         <div className="ag-route-body">
           {appts.length === 0 && <p className="ag-route-empty">Nenhum atendimento agendado para este dia.</p>}
-          {appts.map((a) => { const pat = patOf(a.patient); const addr = (a.endereco && a.endereco.trim()) || agAddrOf(a); return (
+          {appts.map((a) => { const pat = patOf(a.patient); const addr = agRouteAddr(a); const kindLine = a._gcal ? ('Google Agenda' + (a.calendarName ? ' · ' + a.calendarName : '')) : (a.kind + (a.vet ? ' · ' + a.vet.replace('M.V. ', '') : '')); return (
             <div key={a.id} className="ag-route-card">
               <div className="ag-route-time">{fmtH(a.start)}</div>
               <div className="ag-route-info">
-                <b>{a.patient}{pat.species ? <span className="ag-route-sp"> · {pat.species}</span> : null}</b>
-                <i>{a.kind}{a.vet ? ' · ' + a.vet.replace('M.V. ', '') : ''}</i>
-                <span className={`ag-route-addr${addr ? '' : ' none'}`}>{addr || (a.local && a.local !== 'Clínica própria' ? a.local : 'Clínica própria — sem endereço externo')}</span>
+                <b>{a.patient || a.kind || 'Compromisso'}{pat.species ? <span className="ag-route-sp"> · {pat.species}</span> : null}</b>
+                <i>{kindLine}</i>
+                <span className={`ag-route-addr${addr ? '' : ' none'}`}>{addr || (a._gcal ? 'Sem local informado no evento do Google' : (a.local && a.local !== 'Clínica própria' ? a.local : 'Clínica própria — sem endereço externo'))}</span>
               </div>
               {addr && <button className="ag-route-maps" onClick={() => openUrl(mapsUrl(addr))} title="Abrir no Google Maps"><VtIcon name="pin" size={15} /> Maps</button>}
             </div>
@@ -1594,6 +1620,27 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
       <p className="ag-detail-empty">Clique em um agendamento na agenda para ver os detalhes, confirmar ou reagendar.</p>
     </div>
   );
+  // Evento espelhado do Google Agenda: SOMENTE LEITURA. Mostra os dados do
+  // evento; as ações locais (confirmar/reagendar/excluir/iniciar) não se
+  // aplicam a um espelho — edição e exclusão são feitas no Google Agenda.
+  if (ev._gcal) {
+    const gd = ev.date ? new Date(ev.date + 'T00:00:00') : null;
+    const gDateStr = gd ? `${AG_DOW_FULL[gd.getDay()]}, ${gd.getDate()}/${String(gd.getMonth() + 1).padStart(2, '0')}/${gd.getFullYear()}` : '';
+    const grow = (icon, label, val) => (
+      <div className="ag-drow"><span className="ag-dic"><VtIcon name={icon} size={17} /></span><div><i>{label}</i><b>{val || '—'}</b></div></div>
+    );
+    return (
+      <div className="vt-card ag-detail-card">
+        <div className="ag-detail-top"><h3 className="ag-detail-title">Detalhes do Agendamento</h3><button className="ag-detail-x" onClick={onClose}>✕</button></div>
+        <span className="vt-pill" style={{ marginBottom: 8, display: 'inline-block', color: ev.gcalColor || '#4285f4', background: ev.gcalColorBg || '#e6eeff' }}>Google Agenda{ev.calendarName ? ' · ' + ev.calendarName : ''}</span>
+        {grow('paw', 'Evento', ev.patient)}
+        {grow('calendar', 'Horário', `${gDateStr}${gd ? ' · ' : ''}${fmtH(ev.start)} às ${fmtH(ev.start + (ev.dur || 1))}`)}
+        {grow('pin', 'Local', ev.endereco || ev.local || '')}
+        {ev.obs ? grow('receipt', 'Descrição', ev.obs) : null}
+        <p className="ag-detail-empty" style={{ marginTop: 12 }}>Evento do Google Agenda (somente leitura). Para alterar ou excluir, edite o evento no Google Agenda — esta agenda reflete a mudança na próxima sincronização.</p>
+      </div>
+    );
+  }
   const pat = (((window.VtStore.getData() || {}).patients) || []).find((p) => p.name === ev.patient) || {};
   const owners = ((window.VtStore.getData() || {}).owners) || [];
   const ow = owners.find((o) => o.name === pat.owner) || {};
@@ -1677,7 +1724,7 @@ function AgendaGrid({ days, hours, onDay, openNew, openEv, selId, getHolidayLabe
                   {onDay(iso).filter((a) => Math.floor(a.start) === h).map((a) => {
                     if (a._gcal) {
                       return (
-                        <div key={a.id} className="ag-ev ag-ev-gcal" style={{ height: `${Math.max(1, a.dur) * 44 - 4}px`, background: a.gcalColorBg || undefined, borderLeftColor: a.gcalColor || undefined }} onClick={(e) => { e.stopPropagation(); }} title={a.calendarName ? `${a.patient} · ${a.calendarName}` : a.patient}>
+                        <div key={a.id} className="ag-ev ag-ev-gcal" style={{ height: `${Math.max(1, a.dur) * 44 - 4}px`, background: a.gcalColorBg || undefined, borderLeftColor: a.gcalColor || undefined }} onClick={(e) => { e.stopPropagation(); openEv(a); }} title={a.calendarName ? `${a.patient} · ${a.calendarName}` : a.patient}>
                           <span className="ag-ev-grp ag-gcal-badge" style={{ color: a.gcalColor || undefined }}>GCal</span>
                           <span className="ag-ev-p">{a.patient}</span>
                         </div>
@@ -1717,7 +1764,7 @@ function AgendaMonth({ cursor, onDay, openNew, openEv, onPickDay, isWorkday }) {
         {cells.map((d) => {
           const iso = agISO(d); const evs = onDay(iso); const outside = d.getMonth() !== cursor.getMonth(); const closed = !isWorkday(iso);
           return (
-            <div key={iso} className={`ag-mcell${outside ? ' out' : ''}${iso === todayISO ? ' today' : ''}${closed && !outside ? ' ag-closed' : ''}`} onClick={() => !closed && openNew(d, agStartH)}>
+            <div key={iso} className={`ag-mcell${outside ? ' out' : ''}${iso === todayISO ? ' today' : ''}${closed && !outside ? ' ag-closed' : ''}`} onClick={() => !closed && openNew(d, 9)}>
               <span className="ag-mnum" onClick={(e) => { e.stopPropagation(); onPickDay(d); }}>{d.getDate()}</span>
               <div className="ag-mevs">
                 {evs.slice(0, 3).map((a) => (

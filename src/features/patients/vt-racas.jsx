@@ -192,22 +192,56 @@ window.VtAgeField = VtAgeField;
 /* ---- Bloco de endereço reutilizável (CEP→ViaCEP, completo) ----
    value = { cep, street, num, complement, district, city, state }
    onChange(patchObj) recebe o objeto atualizado inteiro. */
+
+/* compõe os campos vindos do ViaCEP sobre o endereço ATUAL (cur), sem
+   duplicar nem mesclar trechos: para cada campo, o valor do ViaCEP só
+   entra se o campo estiver vazio ou contiver exatamente o que a consulta
+   anterior pôs (auto); texto digitado pelo usuário é preservado e valor
+   vazio do ViaCEP nunca apaga o campo. */
+function vtCepCompose(cur, j, auto) {
+  const pick = (field, via) => {
+    const c = (cur && cur[field]) || '';
+    const au = (auto && auto[field]) || '';
+    if (!via) return c;
+    if (!c || c === au) return via;
+    return c;
+  };
+  return {
+    street: pick('street', j.logradouro),
+    district: pick('district', j.bairro),
+    city: pick('city', j.localidade),
+    state: pick('state', j.uf),
+  };
+}
 function VtAddress({ value, onChange, label }) {
   const a = value || {};
   const [msg, setMsg] = React.useState('');
-  const set = (k) => (v) => onChange({ ...a, [k]: v });
+  // espelho do endereço mais recente: a resposta do ViaCEP é composta sobre
+  // ele — nunca sobre um snapshot de antes do await (era o que mesclava o
+  // logradouro com o texto que o usuário continuava digitando)
+  const addrRef = React.useRef(a); addrRef.current = a;
+  const autoRef = React.useRef({});   // últimos valores postos pela consulta
+  const cepSeqRef = React.useRef(0);  // descarta resposta de consulta superada
+  const set = (k) => (v) => onChange({ ...addrRef.current, [k]: v });
   const onCep = async (v) => {
-    const next = { ...a, cep: v }; onChange(next);
+    onChange({ ...addrRef.current, cep: v });
     const d = (window.onlyD ? window.onlyD(v) : v.replace(/\D/g, ''));
     if (d.length !== 8) { setMsg(''); return; }
+    const seq = ++cepSeqRef.current;
     setMsg('Buscando endereço...');
     try {
       const res = await fetch(`https://viacep.com.br/ws/${d}/json/`);
       const j = await res.json();
+      if (seq !== cepSeqRef.current) return; // outra consulta assumiu
       if (j.erro) { setMsg('CEP não encontrado.'); return; }
-      onChange({ ...next, street: j.logradouro || next.street || '', district: j.bairro || '', city: j.localidade || '', state: j.uf || '' });
+      const cur = addrRef.current || {};
+      const curD = (window.onlyD ? window.onlyD(cur.cep || '') : (cur.cep || '').replace(/\D/g, ''));
+      if (curD !== d) return; // o CEP do campo mudou enquanto buscava
+      const filled = vtCepCompose(cur, j, autoRef.current);
+      autoRef.current = filled;
+      onChange({ ...cur, ...filled });
       setMsg('Endereço preenchido ✓');
-    } catch (e) { setMsg('Não foi possível consultar o CEP (offline?).'); }
+    } catch (e) { if (seq === cepSeqRef.current) setMsg('Não foi possível consultar o CEP (offline?).'); }
   };
   return (
     <div>
