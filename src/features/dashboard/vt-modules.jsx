@@ -4190,25 +4190,37 @@ function ModelosConsultaTab() {
     const inc = getInc(modelId);
     const tog = (k) => { toggleInc(modelId, k); setTick((n) => n + 1); };
     const incNow = window.vtConsultInclude(modelId);
+    /* Rodada Prontuários: o modelo Odontologia tem as seções da ficha
+       de papel (todas ligadas por padrão; desligar afeta só consultas
+       novas — prontuário salvo com dados na seção continua exibindo). */
+    const isOdonto = modelId === 'odonto';
+    const togF = (k) => { const cur = window.vtConsultInclude(modelId); window.vtSaveConsultInclude(modelId, { ...cur, [k]: incNow[k] === false ? true : false }); setTick((n) => n + 1); };
+    const rows = isOdonto ? [
+      { k: 'fichaAnamnese', l: 'Anamnese (ficha odontológica)', desc: 'Queixa, históricos dental e anestésico, comorbidades, medicações, alimentação e higiene oral' },
+      { k: 'fichaObs', l: 'Observações', desc: 'Campo livre da ficha' },
+      { k: 'fichaExame', l: 'Exame físico oral', desc: 'Assimetria de cabeça, aumento de volume, fístula, linfonodo, lábios, saliva, mucosas e oclusão' },
+      { k: 'fichaDiag', l: 'Diagnóstico', desc: 'Parecer clínico, tratamento recomendado e medicação pré-operatória' },
+      { k: 'fichaExames', l: 'Exames solicitados', desc: 'Caixas da ficha que alimentam o pedido de exames' },
+    ] : [
+      { k: null, l: 'Anamnese', always: true, desc: 'Perguntas sobre histórico e queixas do paciente' },
+      { k: 'exame', l: 'Exame Físico', desc: 'Parâmetros vitais (temperatura, FC, FR, peso…) — o histórico fica na ficha do paciente' },
+      { k: 'roteiro', l: 'Roteiro de Avaliação', desc: 'Lista de itens configurados na aba acima' },
+      { k: 'sistemas', l: 'Avaliação por Sistemas', desc: 'Cardiovascular, Respiratório, Digestório…' },
+      { k: null, l: 'Diagnóstico', always: true, desc: 'Diagnóstico definitivo e observações' },
+    ];
     return (
       <div>
-        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 18px' }}>Defina quais seções aparecem durante uma consulta deste modelo.</p>
+        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 18px' }}>Defina quais seções aparecem durante uma consulta deste modelo. Desligar uma seção afeta só consultas novas: prontuários já salvos com dados nela continuam exibindo a seção.{isOdonto ? ' Sinais vitais não fazem parte da consulta odontológica — ficam no histórico da ficha do paciente.' : ''}</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 480 }}>
-          {[
-            { k: null, l: 'Anamnese', always: true, desc: 'Perguntas sobre histórico e queixas do paciente' },
-            { k: 'exame', l: 'Exame Físico', desc: 'Parâmetros vitais (temperatura, FC, FR, peso…)' },
-            { k: 'roteiro', l: 'Roteiro de Avaliação', desc: 'Lista de itens configurados na aba acima' },
-            { k: 'sistemas', l: 'Avaliação por Sistemas', desc: 'Cardiovascular, Respiratório, Digestório…' },
-            { k: null, l: 'Diagnóstico', always: true, desc: 'Diagnóstico definitivo e observações' },
-          ].map(({ k, l, always, desc }) => {
-            const on = always || incNow[k];
+          {rows.map(({ k, l, always, desc }) => {
+            const on = always || (isOdonto ? incNow[k] !== false : incNow[k]);
             return (
               <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10,
                 border: `1px solid ${on ? 'var(--teal)' : 'var(--line)'}`, background: on ? 'var(--teal-t, #e2f4f3)' : 'var(--card)' }}>
                 {always ? (
                   <div style={{ width: 20, height: 20, borderRadius: 4, background: 'var(--teal)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, flexShrink: 0 }}>✓</div>
                 ) : (
-                  <button onClick={() => tog(k)} style={{ width: 20, height: 20, borderRadius: 4, border: `2px solid ${on ? 'var(--teal)' : 'var(--muted)'}`,
+                  <button onClick={() => (isOdonto ? togF(k) : tog(k))} style={{ width: 20, height: 20, borderRadius: 4, border: `2px solid ${on ? 'var(--teal)' : 'var(--muted)'}`,
                     background: on ? 'var(--teal)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, cursor: 'pointer', padding: 0, flexShrink: 0 }}>
                     {on ? '✓' : ''}
                   </button>

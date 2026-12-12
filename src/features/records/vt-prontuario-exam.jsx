@@ -126,6 +126,78 @@ function vtExNormalizar(exameOuString, dataPadrao) {
   };
 }
 
+/* ── Rodada Prontuários (2026-12-11) ─────────────────────────
+   Ficha odontológica de papel do Dr. Gabriel: mapeamento dos
+   exames da ficha p/ o catálogo de exames (PR_EXAM_CAT, vt-rx).
+   cat vazio = sem item correspondente no catálogo → o rótulo da
+   ficha entra como texto no pedido (fluxo de exame personalizado
+   do PrExames). vtFichaToggleExame devolve o patch {exames,
+   examesComp} no formato único de at.exames (objetos). */
+const PR_FICHA_EXAMES = [
+  { label: 'Hemograma completo', cat: ['Hemograma completo'] },
+  { label: 'Bioquímico (F. renal — ureia e creatinina + F. hepática — ALT/FA + albumina)', cat: ['Perfil Renal 1 (ureia, creatinina)', 'Perfil Hepático (ALT, AST, FA, GGT, bilirrubinas)', 'Proteínas totais e albumina'] },
+  { label: 'ECG', cat: ['Eletrocardiograma (ECG)'] },
+  { label: 'Ecocardiograma', cat: ['Ecocardiograma (Ecodopplercardiograma)'] },
+  { label: 'Glicemia', cat: ['Glicose / Glicemia'] },
+  { label: 'Biópsia', cat: [] },
+  { label: 'Citologia', cat: [] },
+  { label: 'Histopatológico', cat: ['Histopatológico (biópsia)'] },
+  { label: 'Raio-X', cat: ['Radiografia odontológica'] },
+  { label: 'US abdominal', cat: ['Ultrassonografia abdominal'] },
+  { label: 'Tomografia', cat: ['Tomografia (sem contraste)'] },
+  { label: 'Ressonância', cat: ['Ressonância magnética'] },
+];
+window.PR_FICHA_EXAMES = PR_FICHA_EXAMES;
+function vtFichaExameNomes(item) {
+  return item.cat && item.cat.length ? item.cat : [item.label];
+}
+function vtFichaExameSel(at, item) {
+  const presentes = new Set(vtExLinhas(at || {}).map((l) => l.nome));
+  return vtFichaExameNomes(item).every((n) => presentes.has(n));
+}
+function vtFichaToggleExame(at, item) {
+  const nomes = vtFichaExameNomes(item);
+  const comp = (at.examesComp || []).slice();
+  let exames = (at.exames || []).slice();
+  const tem = (n) => exames.some((e) => vtExNome(e) === n) || comp.includes(n);
+  if (nomes.every(tem)) {
+    exames = exames.filter((e) => !nomes.includes(vtExNome(e)));
+    return { exames, examesComp: comp.filter((n) => !nomes.includes(n)) };
+  }
+  nomes.forEach((n) => {
+    if (!tem(n)) exames = [...exames, vtExNormalizar(n)];
+  });
+  return { exames, examesComp: comp };
+}
+function vtFichaSetOutros(at, texto) {
+  const F = (at && at.fichaOdonto) || {};
+  let exames = ((at && at.exames) || []).slice();
+  if (F.examesOutrosSync) exames = exames.filter((e) => vtExNome(e) !== F.examesOutrosSync);
+  const t = String(texto || '').trim();
+  if (t && !exames.some((e) => vtExNome(e) === t)) exames = [...exames, vtExNormalizar(t)];
+  return { exames, fichaOdonto: { ...F, examesOutros: texto, examesOutrosSync: t } };
+}
+/* Regra de ouro da personalização: seção desligada some de
+   atendimentos novos, mas continua visível onde já há dados. */
+function vtSectionOn(includeVal, hasData) {
+  return includeVal !== false || !!hasData;
+}
+window.vtSectionOn = vtSectionOn;
+/* Texto da referência de sinais vitais no atendimento: null quando
+   não há medição (a referência some); senão "último registro em
+   dd/mm/aaaa: TPC < 2s · …". */
+function vtVitalsRefText(last) {
+  if (!last || !last.values) return null;
+  const labels = { temp: 'Temp', fc: 'FC', fr: 'FR', peso: 'Peso', tpc: 'TPC', mucosas: 'Mucosas', hidratacao: 'Hidratação', ecc: 'ECC', pulso: 'Pulso', dor: 'Dor', mental: 'Estado mental', locomocao: 'Locomoção' };
+  const units = { temp: ' °C', fc: ' bpm', fr: ' mpm', peso: ' kg', tpc: ' s', ecc: '/9', dor: '/10' };
+  const parts = Object.keys(labels)
+    .filter((k) => last.values[k] !== undefined && last.values[k] !== null && last.values[k] !== '')
+    .map((k) => `${labels[k]} ${last.values[k]}${units[k] || ''}`);
+  if (!parts.length) return null;
+  return `último registro em ${last.date || '—'}: ${parts.join(' · ')}`;
+}
+window.vtVitalsRefText = vtVitalsRefText;
+
 /* ── Separador de seção estilo VetFicha ── */
 function SLabel({ color, children, first }) {
   return (
@@ -279,6 +351,68 @@ function AgendarRetorno({ at, patch, patient }) {
             style={{ alignSelf: 'flex-start', padding: '8px 20px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
             📅 Confirmar agendamento
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Sinais vitais no atendimento ─────────────────────────────
+   Referência somente-leitura ao último registro do paciente +
+   registro OPCIONAL de nova medição. O histórico mora na ficha
+   do paciente (patient.vitals — window.vtPatientVitals); a
+   consulta nunca exige sinais vitais. ── */
+function VitalsRef({ at, patient }) {
+  const [open, setOpen] = eUse(false);
+  const [form, setForm] = eUse({});
+  const [tick, setTick] = eUse(0);
+  if (!patient) return null;
+  void tick;
+  const entries = window.vtPatientVitals ? window.vtPatientVitals(patient) : [];
+  const last = entries[0] || null;
+  const refText = window.vtVitalsRefText ? window.vtVitalsRefText(last) : null;
+  const params = window.vtExamCfg ? window.vtExamCfg() : (window.PR ? window.PR.examParams : []);
+  const salvar = () => {
+    const values = {};
+    params.forEach((p) => { const v = String(form[p.k] || '').trim(); if (v) values[p.k] = v; });
+    if (!Object.keys(values).length) { window.vtToast('Preencha ao menos um parâmetro.', 'err'); return; }
+    const d = window.VtStore && window.VtStore.getData();
+    if (!d) return;
+    const list = (d.patients || []).slice();
+    const idx = list.findIndex((x) => x.id === patient.id);
+    if (idx < 0) { window.vtToast('Paciente não encontrado.', 'err'); return; }
+    const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : '', time: window.PR ? window.PR.nowHM() : '', atId: at ? at.id : null, values };
+    const p = { ...list[idx] };
+    p.vitals = [...(p.vitals || []), entry];
+    if (values.peso) p.weight = values.peso;
+    list[idx] = p;
+    window.VtStore.setData({ patients: list });
+    window.vtToast('Sinais vitais registrados no histórico do paciente.', 'ok');
+    setForm({}); setOpen(false); setTick((t) => t + 1);
+  };
+  return (
+    <div style={{ margin: '2px 0 6px', padding: '10px 14px', background: 'var(--surface-2)', border: '1px dashed var(--line)', borderRadius: 11 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
+          <b style={{ color: 'var(--ink)' }}>Sinais vitais</b>{refText ? <span> — {refText}</span> : <span style={{ color: 'var(--muted)' }}> — sem registros no histórico do paciente</span>}
+        </span>
+        <button onClick={() => setOpen((o) => !o)} style={{ fontSize: 11.5, color: 'var(--teal)', background: 'none', border: '1px solid var(--teal)', borderRadius: 7, padding: '3px 10px', cursor: 'pointer', fontWeight: 700 }}>
+          {open ? 'Fechar' : '+ Registrar medição'}
+        </button>
+      </div>
+      {open && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {params.map((p) => (
+              <label key={p.k} style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--ink-2)' }}>
+                {p.l}{p.u ? ` (${p.u})` : ''}
+                <input value={form[p.k] || ''} onChange={(e) => setForm({ ...form, [p.k]: e.target.value })} placeholder={p.ph || ''}
+                  style={{ width: 92, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '5px 8px', background: '#fff' }} />
+              </label>
+            ))}
+          </div>
+          <button onClick={salvar} style={{ marginTop: 10, padding: '6px 16px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>Salvar no histórico do paciente</button>
+          <span style={{ marginLeft: 10, fontSize: 11.5, color: 'var(--muted)' }}>Opcional — a medição fica na ficha do paciente, com data e vínculo a este atendimento.</span>
         </div>
       )}
     </div>
@@ -525,34 +659,49 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
   /* ── ODONTOLOGIA ── formulário clínico completo ── */
   if (activeId === 'odonto') {
     const odC = '#2563eb';
-    const CHECKLIST_TRIAGEM = ['Acesso à rua', 'Contato com outros animais', 'Mudança recente de dieta', 'Viagens recentes', 'Episódios anteriores', 'Contactantes doentes'];
-    const EXAMES_COMP       = ['Hemograma', 'Bioquímico', 'Urinálise', 'US abdominal', 'Radiografia', 'ECG', 'PIF/sorologia'];
-    const ck  = at.checklistTriagem || [];
-    const exC = at.examesComp || [];
-    // Solicitações de exame (P1-6): {nome, valor, status:'solicitado',
-    // resultado:null, data}. O checkbox mantém examesComp (legado, só
-    // nomes) e espelha a solicitação em at.exames — é ela que entra no
-    // fechamento (buildChargeItems/vt-flow). Valor padrão do catálogo de
-    // serviços ('Exame', nome exato), editável; sem catálogo, R$ 0.
-    // Não há tela de laudo — só o campo resultado editável.
-    const toggleCk = (item) => patch({ checklistTriagem: ck.includes(item) ? ck.filter((x) => x !== item) : [...ck, item] });
-    // Rodada 2 (item 3): linhas do bloco = objetos + strings legadas +
-    // nomes de examesComp (vtExLinhas); preço via vtExValorPadrao
-    // (cadeia catálogo→consultTypes→0 no topo do arquivo).
+    /* Rodada Prontuários (2026-12-11): o modelo Odontologia passa a
+       ser a ficha de papel do Dr. Gabriel. Dados da ficha em
+       at.fichaOdonto; queixa principal e medicações reutilizam
+       at.queixa / at.medicacoesUso (alertas e resumo). Sinais vitais
+       NÃO fazem parte desta consulta — vivem no histórico da ficha
+       do paciente (bloco VitalsRef). Campos do modelo anterior com
+       dados continuam visíveis no bloco "Registros do modelo
+       anterior" (somente leitura) — nada some de prontuário salvo. */
+    const F = at.fichaOdonto || {};
+    const setF = (k, v) => patch({ fichaOdonto: { ...F, [k]: v } });
+    const FE = F.exame || {};
+    const setFE = (k, v) => setF('exame', { ...FE, [k]: v });
+    const hasFichaAnamnese = !!(at.queixa || F.histDental || F.histAnestesico || F.comorbidades || F.medicacoesSN || at.medicacoesUso || F.alimFrequencia || (F.alimTipos || []).length || F.ossosPetiscos || F.escovacao || F.aceitaManipular);
+    const hasFichaExame = Object.keys(FE).some((k) => FE[k] === true || (FE[k] && String(FE[k]).trim() !== ''));
+    const hasFichaDiag = !!(F.parecer || F.tratamentoRecomendado || F.medicacaoPreOp);
+    const showF = (k, has) => vtSectionOn(inc[k], has);
+    const toggleFichaExame = (item) => patch(vtFichaToggleExame(at, item));
+    const setExamesOutros = (txt) => patch(vtFichaSetOutros(at, txt));
+    /* Registros do modelo anterior (somente leitura) */
+    const legacyRows = [];
+    if (at.duracao) legacyRows.push(['Duração / evolução', at.duracao]);
+    if ((at.comorbidades || []).length) legacyRows.push(['Comorbidades', at.comorbidades.join(', ')]);
+    if (at.vacinaStatus) legacyRows.push(['Vacinação / vermifugação', at.vacinaStatus]);
+    if (at.anamneseGeral) legacyRows.push(['Anamnese geral', at.anamneseGeral]);
+    if (at.apetite) legacyRows.push(['Apetite', at.apetite]);
+    if (at.hidrica) legacyRows.push(['Ingestão hídrica', at.hidrica]);
+    if (at.miccao) legacyRows.push(['Micção', at.miccao]);
+    if (at.evacuacao) legacyRows.push(['Evacuação', at.evacuacao]);
+    if (at.emese) legacyRows.push(['Êmese / regurgitação', at.emese]);
+    if ((at.checklistTriagem || []).length) legacyRows.push(['Checklist de triagem', at.checklistTriagem.join(', ')]);
+    const legVit = [['Temperatura', at.tempC, '°C'], ['Freq. cardíaca', at.fc, 'bpm'], ['Freq. respiratória', at.fr, 'mpm'], ['TPC', at.tpc, ''], ['Mucosas', at.mucosas, ''], ['Hidratação', at.hidratacao, ''], ['Linfonodos', at.linfonodos, ''], ['Auscultação cardiopulmonar', at.ausculta, ''], ['Palpação abdominal', at.palpacao, ''], ['ECC', at.ecc, '/9']]
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([l, v, u]) => `${l}: ${v}${u ? ' ' + u : ''}`);
+    if (legVit.length) legacyRows.push(['Exame físico (modelo anterior)', legVit.join(' · ')]);
+    if (at.diagDiferenciais) legacyRows.push(['Diagnósticos diferenciais', at.diagDiferenciais]);
+    if (at.diagPresuntivo) legacyRows.push(['Diagnóstico presuntivo', at.diagPresuntivo]);
+    if (at.conduta) legacyRows.push(['Conduta / tratamento', at.conduta]);
+    if (at.prognostico) legacyRows.push(['Prognóstico', at.prognostico]);
+    if (at.retorno) legacyRows.push(['Retorno / reavaliação', at.retorno]);
+    if ((at.examesComp || []).length) legacyRows.push(['Exames complementares (modelo anterior)', at.examesComp.join(', ')]);
+    // Solicitações de exame: objetos em at.exames (fluxo da aba
+    // Exames) + nomes legados de at.examesComp, via vtExLinhas.
     const exSol = vtExLinhas(at);
-    const exValorPadrao = vtExValorPadrao;
-    const toggleEx = (item) => {
-      const nomes = exC.includes(item) ? exC.filter((x) => x !== item) : [...exC, item];
-      let exames = (at.exames || []).slice();
-      if (exC.includes(item)) {
-        exames = exames.filter((e) => (typeof e === 'string' ? e : e.nome) !== item);
-      } else {
-        const ja = exames.find((e) => (typeof e === 'string' ? e : e.nome) === item);
-        if (!ja) exames = [...exames, { nome: item, valor: exValorPadrao(item), status: 'solicitado', resultado: null, data: window.PR ? window.PR.todayBR() : '' }];
-        else if (typeof ja === 'string') exames = exames.map((e) => e === item ? { nome: item, valor: exValorPadrao(item), status: 'solicitado', resultado: null, data: window.PR ? window.PR.todayBR() : '' } : e);
-      }
-      patch({ examesComp: nomes, exames });
-    };
     // Valor guarda o TEXTO cru digitado (item 7: parsear a cada tecla
     // destruía a vírgula — '180,00' virava 18000); quem lê
     // (montarItens/buildChargeItems) usa o parseMoney único.
@@ -582,9 +731,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
         {/* ══ FORMULÁRIO ══ */}
         <div style={{ padding: '4px 24px 48px' }}>
           <div style={{ paddingTop: 16 }}><RiskBanner at={at} patch={patch} /></div>
+          <VitalsRef at={at} patient={patient} />
 
-          {/* ─── 1. QUEIXA PRINCIPAL & HISTÓRICO ─── */}
-          <SLabel color={odC} first>Queixa principal &amp; histórico</SLabel>
+          {/* ─── 1. ANAMNESE (ficha odontológica) ─── */}
+          {showF('fichaAnamnese', hasFichaAnamnese) && (<>
+          <SLabel color={odC} first>Anamnese</SLabel>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 14, flexWrap: 'wrap' }}>
             <label className="pr-field" style={{ flex: '0 0 160px' }}><span>Peso atual</span>
               <input value={at.weight || ''} onChange={(e) => patch({ weight: e.target.value })} placeholder="0,0 kg" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', width: '100%', boxSizing: 'border-box' }} />
@@ -607,151 +758,152 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <label className="pr-field"><span>Queixa principal</span>
               <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Motivo da consulta relatado pelo tutor…" style={{ ...taStyle, minHeight: 72 }} />
             </label>
-            <label className="pr-field"><span>Duração / evolução</span>
-              <input value={at.duracao || ''} onChange={(e) => patch({ duracao: e.target.value })} placeholder="Ex.: há 5 dias, progressivo" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', width: '100%', boxSizing: 'border-box' }} />
+            <label className="pr-field"><span>Histórico dental</span>
+              <textarea value={F.histDental || ''} onChange={(e) => setF('histDental', e.target.value)} placeholder="Tratamentos dentários anteriores, extrações, profilaxias…" style={{ ...taStyle, minHeight: 52 }} />
+            </label>
+            <label className="pr-field"><span>Histórico anestésico</span>
+              <textarea value={F.histAnestesico || ''} onChange={(e) => setF('histAnestesico', e.target.value)} placeholder="Anestesias anteriores e intercorrências…" style={{ ...taStyle, minHeight: 52 }} />
+            </label>
+            <label className="pr-field"><span>Doenças pré-existentes / comorbidades</span>
+              <textarea value={F.comorbidades || ''} onChange={(e) => setF('comorbidades', e.target.value)} placeholder="Doenças conhecidas do paciente…" style={{ ...taStyle, minHeight: 52 }} />
             </label>
             <div>
-              <p style={{ margin: '0 0 9px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Comorbidades existentes</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {COMORBIDADES.map((c) => {
-                  const sel = (at.comorbidades || []).includes(c);
-                  return (
-                    <button key={c} onClick={() => { const cur = at.comorbidades || []; patch({ comorbidades: sel ? cur.filter((x) => x !== c) : [...cur, c] }); }}
-                      style={{ padding: '5px 14px', borderRadius: 20, border: `1.5px solid ${sel ? odC : 'var(--line)'}`, background: sel ? `${odC}18` : 'var(--bg)', color: sel ? odC : 'var(--ink)', fontWeight: sel ? 700 : 400, fontSize: 12.5, cursor: 'pointer', transition: 'all 0.15s' }}>{c}</button>
-                  );
-                })}
-              </div>
-            </div>
-            <label className="pr-field"><span>Medicações em uso</span>
-              <textarea value={at.medicacoesUso || ''} onChange={(e) => patch({ medicacoesUso: e.target.value })} placeholder="Fármaco, dose e frequência…" style={{ ...taStyle, minHeight: 52 }} />
-            </label>
-            <label className="pr-field"><span>Vacinação / vermifugação</span>
-              <input value={at.vacinaStatus || ''} onChange={(e) => patch({ vacinaStatus: e.target.value })} placeholder="Status e datas" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', width: '100%', boxSizing: 'border-box' }} />
-            </label>
-          </div>
-
-          {/* ─── 2. ANAMNESE GERAL ─── */}
-          <SLabel color={odC}>Anamnese geral</SLabel>
-          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <label className="pr-field"><span>Anamnese</span>
-              <textarea value={at.anamneseGeral || ''} onChange={(e) => patch({ anamneseGeral: e.target.value })} placeholder="Histórico, ambiente, alimentação, evolução…" style={{ ...taStyle, minHeight: 72, background: '#fff' }} />
-            </label>
-            <div>
-              <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Apetite</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {['Normal', 'Aumentado', 'Diminuído', 'Anorexia'].map((o) => (
-                  <QBtn key={o} active={at.apetite === o} color={odC} onClick={() => patch({ apetite: at.apetite === o ? '' : o })}>{o}</QBtn>
+              <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Medicações em uso?</p>
+              <div style={{ display: 'flex', gap: 6, marginBottom: F.medicacoesSN === 'sim' ? 10 : 0 }}>
+                {[['nao', 'Não'], ['sim', 'Sim']].map(([v, l]) => (
+                  <QBtn key={v} active={F.medicacoesSN === v} color={odC} onClick={() => setF('medicacoesSN', F.medicacoesSN === v ? '' : v)}>{l}</QBtn>
                 ))}
               </div>
-            </div>
-            <div>
-              <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Ingestão hídrica</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {['Normal', 'Polidipsia', 'Oligodipsia'].map((o) => (
-                  <QBtn key={o} active={at.hidrica === o} color={odC} onClick={() => patch({ hidrica: at.hidrica === o ? '' : o })}>{o}</QBtn>
-                ))}
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-              <label className="pr-field"><span>Micção</span>
-                <input value={at.miccao || ''} onChange={(e) => patch({ miccao: e.target.value })} placeholder="—" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
-              </label>
-              <label className="pr-field"><span>Evacuação</span>
-                <input value={at.evacuacao || ''} onChange={(e) => patch({ evacuacao: e.target.value })} placeholder="—" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
-              </label>
-              <label className="pr-field"><span>Êmese / regurgitação</span>
-                <input value={at.emese || ''} onChange={(e) => patch({ emese: e.target.value })} placeholder="Frequência e aspecto" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
-              </label>
-            </div>
-            <div>
-              <p style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Perguntas dirigidas — Checklist de triagem</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {CHECKLIST_TRIAGEM.map((item) => {
-                  const sel = ck.includes(item);
-                  return (
-                    <button key={item} onClick={() => toggleCk(item)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 14px', borderRadius: 8, border: `1.5px solid ${sel ? odC : 'var(--line)'}`, background: sel ? `${odC}12` : 'var(--bg)', color: sel ? odC : 'var(--ink)', fontWeight: sel ? 700 : 400, fontSize: 13, cursor: 'pointer', transition: 'all 0.15s' }}>
-                      <span style={{ width: 14, height: 14, borderRadius: 3, border: `1.5px solid ${sel ? odC : 'var(--muted)'}`, background: sel ? odC : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', flexShrink: 0 }}>{sel ? '✓' : ''}</span>
-                      {item}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* ─── 3. EXAME FÍSICO GERAL ─── */}
-          {inc.exame !== false && (<>
-          <SLabel color={odC}>Exame físico geral</SLabel>
-          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
-              {[['Temperatura', 'tempC', '°C', '38,5'], ['Freq. cardíaca', 'fc', 'bpm', '120'], ['Freq. respiratória', 'fr', 'mpm', '24']].map(([label, key, unit, ph]) => (
-                <div key={key}>
-                  <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{label} <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 11 }}>{unit}</span></p>
-                  <input type="number" step={key === 'tempC' ? '0.1' : '1'} value={at[key] || ''} onChange={(e) => patch({ [key]: e.target.value })} placeholder={ph}
-                    style={{ width: '100%', fontFamily: 'inherit', fontSize: 14, border: '1px solid var(--line)', borderRadius: 8, padding: '9px 12px', background: '#fff', boxSizing: 'border-box' }} />
-                </div>
-              ))}
-            </div>
-            {[
-              { label: 'TPC',        key: 'tpc',        opts: ['< 2s', '2s', '> 2s'] },
-              { label: 'Mucosas',    key: 'mucosas',    opts: ['Normocoradas', 'Pálidas', 'Ictéricas', 'Cianóticas', 'Hiperêmicas'] },
-              { label: 'Hidratação', key: 'hidratacao', opts: ['Normal', '5–6%', '7–8%', '> 10%'] },
-            ].map(({ label, key, opts }) => (
-              <div key={key}>
-                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{label}</p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {opts.map((o) => <QBtn key={o} active={at[key] === o} color={odC} onClick={() => patch({ [key]: at[key] === o ? '' : o })}>{o}</QBtn>)}
-                </div>
-              </div>
-            ))}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              {[['Linfonodos', 'linfonodos', 'Tamanho / consistência'], ['Auscultação cardiopulmonar', 'ausculta', 'Auscultação cardiopulmonar'], ['Palpação abdominal', 'palpacao', 'Palpação abdominal']].map(([label, key, ph]) => (
-                <label key={key} className="pr-field"><span>{label}</span>
-                  <input value={at[key] || ''} onChange={(e) => patch({ [key]: e.target.value })} placeholder={ph}
-                    style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
+              {F.medicacoesSN === 'sim' && (
+                <label className="pr-field"><span>Quais?</span>
+                  <textarea value={at.medicacoesUso || ''} onChange={(e) => patch({ medicacoesUso: e.target.value })} placeholder="Fármaco, dose e frequência…" style={{ ...taStyle, minHeight: 52 }} />
                 </label>
-              ))}
+              )}
             </div>
-            <div>
-              <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Escore de condição corporal (1–9)</p>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {[1,2,3,4,5,6,7,8,9].map((n) => {
-                  const sel = at.ecc === n;
-                  const c = n <= 3 ? '#f59e0b' : n <= 6 ? '#16a34a' : '#dc2626';
-                  return (
-                    <button key={n} onClick={() => patch({ ecc: sel ? null : n })}
-                      style={{ width: 40, height: 40, borderRadius: 8, border: `2px solid ${sel ? c : 'var(--line)'}`, background: sel ? c : 'var(--bg)', color: sel ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 14, cursor: 'pointer', transition: 'all 0.12s' }}>{n}</button>
-                  );
-                })}
+            <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <label className="pr-field"><span>Alimentação — frequência</span>
+                <input value={F.alimFrequencia || ''} onChange={(e) => setF('alimFrequencia', e.target.value)} placeholder="Ex.: 2x ao dia" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
+              </label>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Alimentação — tipo</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {['Ração seca', 'Ração úmida', 'Alimentação natural', 'Caseira'].map((o) => {
+                    const sel = (F.alimTipos || []).includes(o);
+                    return <QBtn key={o} active={sel} color={odC} onClick={() => setF('alimTipos', sel ? (F.alimTipos || []).filter((x) => x !== o) : [...(F.alimTipos || []), o])}>{o}</QBtn>;
+                  })}
+                </div>
+              </div>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Oferece ossos, petiscos ou brinquedos duros?</p>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[['nao', 'Não'], ['sim', 'Sim']].map(([v, l]) => (
+                    <QBtn key={v} active={F.ossosPetiscos === v} color={odC} onClick={() => setF('ossosPetiscos', F.ossosPetiscos === v ? '' : v)}>{l}</QBtn>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Higiene oral — frequência da escovação</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {[['diaria', 'Diária'], ['semana', '1x por semana'], ['esporadica', 'Esporádica'], ['nunca', 'Nunca']].map(([v, l]) => (
+                    <QBtn key={v} active={F.escovacao === v} color={odC} onClick={() => setF('escovacao', F.escovacao === v ? '' : v)}>{l}</QBtn>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Aceita manipular a boca?</p>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[['sim', 'Sim'], ['nao', 'Não']].map(([v, l]) => (
+                    <QBtn key={v} active={F.aceitaManipular === v} color={odC} onClick={() => setF('aceitaManipular', F.aceitaManipular === v ? '' : v)}>{l}</QBtn>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
           </>)}
 
-          {/* ─── 4. DIAGNÓSTICO & CONDUTA ─── */}
-          <SLabel color={odC}>Diagnóstico &amp; conduta</SLabel>
-          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <label className="pr-field"><span>Diagnósticos diferenciais</span>
-              <textarea value={at.diagDiferenciais || ''} onChange={(e) => patch({ diagDiferenciais: e.target.value })} placeholder="Diagnósticos diferenciais" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
-            </label>
+          {/* ─── 2. OBSERVAÇÕES (ficha) ─── */}
+          {showF('fichaObs', !!F.observacoes) && (<>
+          <SLabel color={odC}>Observações</SLabel>
+          <textarea value={F.observacoes || ''} onChange={(e) => setF('observacoes', e.target.value)} placeholder="Observações da consulta…" style={{ ...taStyle, minHeight: 72 }} />
+          </>)}
+
+          {/* ─── 3. EXAME FÍSICO ORAL (ficha) ─── */}
+          {showF('fichaExame', hasFichaExame) && (<>
+          <SLabel color={odC}>Exame físico</SLabel>
+          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+              {[['assimetria', 'Assimetria de cabeça'], ['aumentoVolume', 'Aumento de volume'], ['fistula', 'Fístula']].map(([k, l]) => {
+                const sel = !!FE[k];
+                return (
+                  <button key={k} onClick={() => setFE(k, !sel)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 14px', borderRadius: 8, border: `1.5px solid ${sel ? odC : 'var(--line)'}`, background: sel ? `${odC}12` : 'var(--bg)', color: sel ? odC : 'var(--ink)', fontWeight: sel ? 700 : 400, fontSize: 13, cursor: 'pointer', transition: 'all 0.15s' }}>
+                    <span style={{ width: 14, height: 14, borderRadius: 3, border: `1.5px solid ${sel ? odC : 'var(--muted)'}`, background: sel ? odC : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', flexShrink: 0 }}>{sel ? '✓' : ''}</span>
+                    {l}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {[['Linfonodo', 'linfonodo'], ['Lábios', 'labios'], ['Saliva', 'saliva'], ['Mucosas', 'mucosas']].map(([label, key]) => (
+                <label key={key} className="pr-field"><span>{label}</span>
+                  <input value={FE[key] || ''} onChange={(e) => setFE(key, e.target.value)} placeholder="—" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
+                </label>
+              ))}
+            </div>
             <div>
-              <p style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Exames complementares</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {EXAMES_COMP.map((item) => {
-                  const sel = exC.includes(item);
-                  return (
-                    <button key={item} onClick={() => toggleEx(item)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 14px', borderRadius: 8, border: `1.5px solid ${sel ? odC : 'var(--line)'}`, background: sel ? `${odC}12` : 'var(--bg)', color: sel ? odC : 'var(--ink)', fontWeight: sel ? 700 : 400, fontSize: 13, cursor: 'pointer', transition: 'all 0.15s' }}>
-                      <span style={{ width: 14, height: 14, borderRadius: 3, border: `1.5px solid ${sel ? odC : 'var(--muted)'}`, background: sel ? odC : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', flexShrink: 0 }}>{sel ? '✓' : ''}</span>
-                      {item}
-                    </button>
-                  );
-                })}
+              <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Oclusão</p>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                {[['normal', 'Normal'], ['outras', 'Outras']].map(([v, l]) => (
+                  <QBtn key={v} active={FE.oclusao === v} color={odC} onClick={() => setFE('oclusao', FE.oclusao === v ? '' : v)}>{l}</QBtn>
+                ))}
+                {FE.oclusao === 'outras' && (
+                  <input value={FE.oclusaoOutras || ''} onChange={(e) => setFE('oclusaoOutras', e.target.value)} placeholder="Descreva a oclusão…" style={{ flex: 1, minWidth: 180, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '8px 12px', background: '#fff' }} />
+                )}
               </div>
             </div>
+            <label className="pr-field"><span>Outros</span>
+              <input value={FE.outros || ''} onChange={(e) => setFE('outros', e.target.value)} placeholder="Outros achados do exame…" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
+            </label>
+          </div>
+          </>)}
+
+          {/* ─── 4. DIAGNÓSTICO (ficha) ─── */}
+          {showF('fichaDiag', hasFichaDiag) && (<>
+          <SLabel color={odC}>Diagnóstico</SLabel>
+          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <label className="pr-field"><span>Parecer clínico</span>
+              <textarea value={F.parecer || ''} onChange={(e) => setF('parecer', e.target.value)} placeholder="Parecer clínico…" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
+            </label>
+            <label className="pr-field"><span>Tratamento recomendado</span>
+              <textarea value={F.tratamentoRecomendado || ''} onChange={(e) => setF('tratamentoRecomendado', e.target.value)} placeholder="Tratamento recomendado…" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
+            </label>
+            <label className="pr-field"><span>Medicação pré-operatória</span>
+              <textarea value={F.medicacaoPreOp || ''} onChange={(e) => setF('medicacaoPreOp', e.target.value)} placeholder="Medicação pré-operatória…" style={{ ...taStyle, minHeight: 52, background: '#fff' }} />
+            </label>
+          </div>
+          </>)}
+
+          {/* ─── 5. EXAMES SOLICITADOS (ficha → pedido de exames) ─── */}
+          {showF('fichaExames', exSol.length > 0) && (<>
+          <SLabel color={odC}>Exames solicitados</SLabel>
+          <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, padding: '20px 22px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+              {PR_FICHA_EXAMES.map((item) => {
+                const sel = vtFichaExameSel(at, item);
+                return (
+                  <button key={item.label} onClick={() => toggleFichaExame(item)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '6px 14px', borderRadius: 8, border: `1.5px solid ${sel ? odC : 'var(--line)'}`, background: sel ? `${odC}12` : 'var(--bg)', color: sel ? odC : 'var(--ink)', fontWeight: sel ? 700 : 400, fontSize: 13, cursor: 'pointer', transition: 'all 0.15s' }}>
+                    <span style={{ width: 14, height: 14, borderRadius: 3, border: `1.5px solid ${sel ? odC : 'var(--muted)'}`, background: sel ? odC : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', flexShrink: 0 }}>{sel ? '✓' : ''}</span>
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="pr-field" style={{ marginTop: 14, display: 'block' }}><span>Outros exames</span>
+              <input value={F.examesOutros || ''} onChange={(e) => setExamesOutros(e.target.value)} placeholder="Exames fora da lista…" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
+            </label>
             {exSol.length > 0 && (
-              <div style={{ marginTop: 12 }}>
+              <div style={{ marginTop: 14 }}>
                 <p style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Exames solicitados — valor e resultado</p>
                 {exSol.map((ex) => (
                   <div key={ex.nome} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
@@ -760,31 +912,22 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
                     <label style={{ flex: '2 1 200px', fontSize: 12, color: 'var(--muted)' }}>Resultado <input style={{ width: '100%' }} value={ex.resultado || ''} onChange={(e) => setExameResultado(ex.nome, e.target.value)} placeholder="Resultado (editável — não há tela de laudo)" /></label>
                   </div>
                 ))}
-                <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>O valor entra no fechamento do atendimento; o resultado fica registrado no prontuário.</p>
+                <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>Os exames marcados entram no pedido da aba Exames e no fechamento do atendimento.</p>
               </div>
             )}
-            <label className="pr-field"><span>Diagnóstico presuntivo</span>
-              <textarea value={at.diagPresuntivo || ''} onChange={(e) => patch({ diagPresuntivo: e.target.value })} placeholder="Diagnóstico presuntivo" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
-            </label>
-            <label className="pr-field"><span>Conduta / tratamento</span>
-              <textarea value={at.conduta || ''} onChange={(e) => patch({ conduta: e.target.value })} placeholder="Conduta / tratamento" style={{ ...taStyle, minHeight: 60, background: '#fff' }} />
-            </label>
-            <div>
-              <p style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Prognóstico</p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {PROGNOSTICO_OPTS.map(({ v, color }) => {
-                  const sel = at.prognostico === v;
-                  return (
-                    <button key={v} onClick={() => patch({ prognostico: sel ? '' : v })}
-                      style={{ padding: '8px 22px', borderRadius: 9, border: `2px solid ${color}`, background: sel ? color : '#fff', color: sel ? '#fff' : color, fontWeight: 700, fontSize: 13.5, cursor: 'pointer', transition: 'all 0.15s', boxShadow: sel ? `0 2px 8px ${color}44` : 'none' }}>{v}</button>
-                  );
-                })}
-              </div>
-            </div>
-            <label className="pr-field"><span>Retorno / reavaliação</span>
-              <input value={at.retorno || ''} onChange={(e) => patch({ retorno: e.target.value })} placeholder="Data ou prazo estimado" style={{ fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 12px', background: '#fff', width: '100%', boxSizing: 'border-box' }} />
-            </label>
           </div>
+          </>)}
+
+          {/* ─── Registros do modelo anterior (somente leitura) ─── */}
+          {legacyRows.length > 0 && (<>
+          <SLabel color={odC}>Registros do modelo anterior</SLabel>
+          <div style={{ background: 'var(--surface-2)', border: '1px dashed var(--line)', borderRadius: 12, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {legacyRows.map(([l, v]) => (
+              <p key={l} style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)' }}><b style={{ color: 'var(--ink)' }}>{l}:</b> {v}</p>
+            ))}
+            <p style={{ margin: '4px 0 0', fontSize: 11.5, color: 'var(--muted)' }}>Campos do formulário anterior, mantidos visíveis para não perder o que já foi registrado neste prontuário.</p>
+          </div>
+          </>)}
 
           {/* ─── 5. PRÓXIMOS PASSOS ─── */}
           <SLabel color={odC}>Próximos Passos</SLabel>
@@ -834,6 +977,9 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
 
   /* campos de diagnóstico */
   const diagFields = window.vtDiagCfg ? window.vtDiagCfg() : [];
+  const hasExameData = examParams.some((p) => { const v = exData[p.k] || {}; return (v.v !== undefined && v.v !== '') || !!v.s; }) || !!at.exameObs;
+  const hasRoteiroData = Object.keys(roteiroResp).some((k) => k.indexOf(activeId + '::') === 0 && (((roteiroResp[k] || {}).s) || (roteiroResp[k] || {}).obs));
+  const hasSistemasData = Object.values(at.sistemas || {}).some((v) => v && (typeof v === 'object' ? (v.s || v.obs) : v));
 
   return (
     <div style={{ borderRadius: 14, overflow: 'hidden', border: '1px solid var(--line)', boxShadow: '0 2px 14px rgba(0,0,0,0.07)', background: 'var(--card)' }}>
@@ -856,6 +1002,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
       {/* ══ FORMULÁRIO ══ */}
       <div style={{ padding: '4px 24px 40px' }}>
           <div style={{ paddingTop: 16 }}><RiskBanner at={at} patch={patch} /></div>
+          <VitalsRef at={at} patient={patient} />
 
           {/* ─── 1. DADOS DA CONSULTA ─── */}
           <SLabel color={activeC} first>Dados da Consulta</SLabel>
@@ -958,7 +1105,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           )}
 
           {/* ─── 4. EXAME CLÍNICO POR ESPECIALIDADE ─── */}
-          {inc.roteiro !== false && roteiroData.items.length > 0 && (
+          {(inc.roteiro !== false || hasRoteiroData) && roteiroData.items.length > 0 && (
             <>
               <SLabel color={activeC}>Exame Clínico — {activeM.label}{rAlt ? ` · ${rAlt} alterado(s)` : ''}</SLabel>
               <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
@@ -989,7 +1136,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           )}
 
           {/* ─── 5. EXAME FÍSICO GERAL ─── */}
-          {inc.exame !== false && (<>
+          {(inc.exame !== false || hasExameData) && (<>
           <SLabel color={activeC}>Exame Físico Geral</SLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
             <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
@@ -1033,7 +1180,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           </>)}
 
           {/* ─── 5b. AVALIAÇÃO POR SISTEMAS (Rodada A2) ─── */}
-          {inc.sistemas !== false && (<PrSistemas at={at} setSistemas={setSistemas} modelId={activeId} color={activeC} />)}
+          {(inc.sistemas !== false || hasSistemasData) && (<PrSistemas at={at} setSistemas={setSistemas} modelId={activeId} color={activeC} />)}
 
           {/* ─── 6. DIAGNÓSTICO & PROGNÓSTICO ─── */}
           <SLabel color={activeC}>Diagnóstico & Prognóstico</SLabel>

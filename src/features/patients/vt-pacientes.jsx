@@ -415,6 +415,46 @@ ${rows ? `<table><thead><tr><th>Dente</th><th>Diagnóstico</th><th>Observação<
   );
 }
 
+/* ── Sinais vitais do paciente: HISTÓRICO DATADO de medições ────
+   Fontes (mescladas e ordenadas por data, mais recente primeiro):
+   1. patient.vitals[] — medições registradas na ficha do paciente
+      ou a partir de um atendimento {id, date, time, atId, values};
+   2. atendimentos com at.exame preenchido (modelo genérico:
+      at.exame[k] = {v, s});
+   3. atendimentos odontológicos do modelo anterior (campos soltos
+      tempC/fc/fr/tpc/mucosas/hidratacao).
+   É o lar dos sinais vitais: as consultas só leem o último registro
+   como referência (VitalsRef, em vt-prontuario-exam.jsx). */
+function vtParseDateKey(d) {
+  const m = String(d || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]);
+  const t = Date.parse(d || '');
+  return isNaN(t) ? 0 : t;
+}
+window.vtPatientVitals = function (patient) {
+  if (!patient) return [];
+  const out = [];
+  (patient.vitals || []).forEach((v) => {
+    if (v && v.values && Object.keys(v.values).length) out.push({ date: v.date || '', time: v.time || '', atId: v.atId || null, values: { ...v.values } });
+  });
+  const d = (window.VtStore && window.VtStore.getData()) || {};
+  (d.atendimentos || []).filter((a) => a.patientId === patient.id).forEach((a) => {
+    const values = {};
+    const ex = a.exame || {};
+    Object.keys(ex).forEach((k) => { const cell = ex[k]; if (cell && cell.v !== undefined && cell.v !== null && cell.v !== '') values[k] = cell.v; });
+    if (a.tempC !== undefined && a.tempC !== null && a.tempC !== '') values.temp = a.tempC;
+    if (a.fc !== undefined && a.fc !== null && a.fc !== '') values.fc = a.fc;
+    if (a.fr !== undefined && a.fr !== null && a.fr !== '') values.fr = a.fr;
+    if (a.tpc) values.tpc = a.tpc;
+    if (a.mucosas) values.mucosas = a.mucosas;
+    if (a.hidratacao) values.hidratacao = a.hidratacao;
+    if ((values.peso === undefined || values.peso === '') && a.weight) values.peso = a.weight;
+    if (Object.keys(values).length) out.push({ date: a.date || '', time: a.time || '', atId: a.id, values });
+  });
+  out.sort((x, y) => (vtParseDateKey(y.date) - vtParseDateKey(x.date)) || String(y.time || '').localeCompare(String(x.time || '')));
+  return out;
+};
+
 function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer }) {
   const p = patient;
   const dead = p.status === 'Óbito';
@@ -434,6 +474,8 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
     };
   })();
   const [xfer, setXfer] = vtUseState(false);
+  const [vitalForm, setVitalForm] = vtUseState(null);
+  const [vTick, setVTick] = vtUseState(0);
   const history = (atendimentos || []).filter((a) => a.patientId === p.id).sort((a, b) => parseBR(b.date) - parseBR(a.date));
   const isAdmin = window.vtIsAdmin ? window.vtIsAdmin() : true;
   const canTransfer = window.vtIsSecretaria ? window.vtIsSecretaria() : true;
@@ -601,15 +643,73 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
 
           {tab === 'geral' && (
             <div className="pf-overview">
-              <div className="vt-card pf-ocard">
-                <div className="pf-ocard-hd teal"><VtIcon name="spark" size={18} /> <div><b>Sinais Vitais</b><i>Última medição: {last.date || '—'}</i></div></div>
-                <div className="pf-vitals">
-                  <div><span>Freq. Cardíaca:</span><b>{exV('fc') || '—'} {exV('fc') ? 'bpm' : ''}</b></div>
-                  <div><span>Freq. Respiratória:</span><b>{exV('fr') || '—'} {exV('fr') ? 'rpm' : ''}</b></div>
-                  <div><span>Temperatura:</span><b>{exV('temp') || '—'} {exV('temp') ? '°C' : ''}</b></div>
-                  <div><span>Peso:</span><b>{p.weight || exV('peso') || '—'}</b></div>
-                </div>
-              </div>
+              {(() => {
+                void vTick;
+                const dNow = (window.VtStore && window.VtStore.getData()) || {};
+                const pNow = (dNow.patients || []).find((x) => x.id === p.id) || p;
+                const entries = window.vtPatientVitals ? window.vtPatientVitals(pNow) : [];
+                const lastE = entries[0] || null;
+                const params = (window.PR && window.PR.examParams) || [];
+                const labelOf = (k) => { const prm = params.find((x) => x.k === k); return prm ? prm.l : k; };
+                const unitOf = (k) => { const prm = params.find((x) => x.k === k); return prm ? (prm.u || '') : ''; };
+                const fmtVals = (vals) => Object.keys(vals || {}).filter((k) => vals[k] !== '' && vals[k] !== null && vals[k] !== undefined).map((k) => `${labelOf(k)}: ${vals[k]}${unitOf(k) ? ' ' + unitOf(k) : ''}`).join(' · ');
+                const salvarVital = () => {
+                  const values = {};
+                  params.forEach((pr) => { const v = String((vitalForm || {})[pr.k] || '').trim(); if (v) values[pr.k] = v; });
+                  if (!Object.keys(values).length) { window.vtToast('Preencha ao menos um parâmetro.', 'err'); return; }
+                  const list = (dNow.patients || []).slice();
+                  const idx = list.findIndex((x) => x.id === p.id);
+                  if (idx < 0) return;
+                  const entry = { id: 'VT' + Date.now().toString(36), date: window.PR ? window.PR.todayBR() : new Date().toLocaleDateString('pt-BR'), time: window.PR ? window.PR.nowHM() : '', atId: null, values };
+                  const np = { ...list[idx] };
+                  np.vitals = [...(np.vitals || []), entry];
+                  if (values.peso) np.weight = values.peso;
+                  list[idx] = np;
+                  if (window.VtStore) window.VtStore.setData({ patients: list });
+                  window.vtToast('Medição registrada no histórico de sinais vitais.', 'ok');
+                  setVitalForm(null); setVTick((t) => t + 1);
+                };
+                return (
+                  <div className="vt-card pf-ocard">
+                    <div className="pf-ocard-hd teal"><VtIcon name="spark" size={18} /> <div><b>Sinais Vitais</b><i>Última medição: {lastE ? (lastE.date || '—') : '—'}</i></div></div>
+                    {lastE ? (
+                      <div className="pf-vitals">
+                        {Object.keys(lastE.values).filter((k) => lastE.values[k] !== '' && lastE.values[k] !== null && lastE.values[k] !== undefined).map((k) => (
+                          <div key={k}><span>{labelOf(k)}:</span><b>{lastE.values[k]}{unitOf(k) ? ' ' + unitOf(k) : ''}</b></div>
+                        ))}
+                      </div>
+                    ) : <p className="pf-empty" style={{ padding: '10px 16px' }}>Nenhuma medição registrada.</p>}
+                    {entries.length > 1 && (
+                      <div style={{ padding: '2px 16px 10px' }}>
+                        <p style={{ margin: '6px 0', fontSize: 11, fontWeight: 800, color: 'var(--muted)', letterSpacing: 0.8, textTransform: 'uppercase' }}>Histórico de medições</p>
+                        {entries.slice(1, 6).map((e, i) => (
+                          <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-2)', padding: '4px 0', borderTop: '1px solid var(--line)' }}><b>{e.date || '—'}</b>{e.time ? ` · ${e.time}` : ''} — {fmtVals(e.values)}</div>
+                        ))}
+                      </div>
+                    )}
+                    <div style={{ padding: '0 16px 14px' }}>
+                      {vitalForm === null ? (
+                        <button className="vt-btn-ghost" onClick={() => setVitalForm({})}>+ Registrar medição</button>
+                      ) : (
+                        <div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                            {params.map((pr) => (
+                              <label key={pr.k} style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--ink-2)' }}>
+                                {pr.l}{pr.u ? ` (${pr.u})` : ''}
+                                <input value={vitalForm[pr.k] || ''} onChange={(e) => setVitalForm({ ...vitalForm, [pr.k]: e.target.value })} placeholder={pr.ph || ''} style={{ width: 92, fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '5px 8px' }} />
+                              </label>
+                            ))}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                            <button className="vt-btn-primary" onClick={salvarVital}>Salvar medição</button>
+                            <button className="vt-btn-ghost" onClick={() => setVitalForm(null)}>Cancelar</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
               {/* Histórico de peso com sparkline */}
               {(() => {
                 const allAts = (((window.VtStore && window.VtStore.getData()) || {}).atendimentos || [])
