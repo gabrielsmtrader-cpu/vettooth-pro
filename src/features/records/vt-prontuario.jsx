@@ -508,7 +508,11 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // Parse ÚNICO (rodada 2, item 7): vtFlow.parseMoney — '180,00' = 180,
   // '1.234,56' = 1234.56. Nunca parseFloat/replace local aqui.
   const pmVal = (v) => window.vtFlow ? window.vtFlow.parseMoney(v) : (window.PR ? window.PR.parseMoney(v) : (Number(v) || 0));
-  const [items, setItems] = pUse(() => buildChargeItems(at, vaccines));
+  // Rodada Deslocamento: a linha sintética 'Deslocamento' (valor 0,
+  // custo) que o núcleo injeta em at.itens[] no fechamento NÃO entra
+  // na tabela editável — o deslocamento é lançado no cartão próprio
+  // abaixo e o núcleo o recompõe no fechamento.
+  const [items, setItems] = pUse(() => buildChargeItems(at, vaccines).filter((i) => i.tipo !== 'Deslocamento'));
   const [obs, setObs] = pUse('');
   const [sent, setSent] = pUse(false);
   // Rodada 2 (item 5): "Pagamento já recebido" NESTA tela também —
@@ -540,6 +544,35 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   const addLine = () => setItems((prev) => { const next = [...prev, { id: 'ex' + Date.now(), tipo: 'Procedimento', nome: '', valor: 0, custo: 0 }]; persistItems(next); return next; });
   const updNome = (id, v) => setItems((prev) => { const next = prev.map((x) => x.id === id ? { ...x, nome: v } : x); persistItems(next); return next; });
 
+  /* Rodada Deslocamento — campos do cartão Deslocamento. Estado local
+     em TEXTO cru (mesma regra dos itens: parse só na exibição, na
+     persistência e na confirmação). Persiste em at.deslocamento via
+     patch (autosave, como as outras abas). Pedágio nasce pré-preenchido
+     com o padrão das Configurações (Veículo & Deslocamento) quando o
+     atendimento ainda não tem deslocamento; estacionamento nasce 0 —
+     a consulta já inclui R$ 17,50 de estacionamento no kit do serviço,
+     então este campo é só para estacionamento FORA do kit. */
+  const veiculoCfg = window.vtVeiculoCfg ? window.vtVeiculoCfg() : { consumoKmL: 9, precoCombustivel: 6.10, pedagioPadrao: 7 };
+  const [desl, setDesl] = pUse(() => {
+    const d0 = at.deslocamento || {};
+    const tem = (k) => d0[k] !== undefined && d0[k] !== null && d0[k] !== '';
+    return {
+      km: tem('km') ? String(d0.km) : '',
+      pedagio: tem('pedagio') ? String(d0.pedagio) : String(veiculoCfg.pedagioPadrao || 0),
+      estacionamento: tem('estacionamento') ? String(d0.estacionamento) : '',
+    };
+  });
+  const deslNum = { km: pmVal(desl.km), pedagio: pmVal(desl.pedagio), estacionamento: pmVal(desl.estacionamento) };
+  const custoDesl = (window.vtFlow && window.vtFlow.custoDeslocamento) ? window.vtFlow.custoDeslocamento({ deslocamento: deslNum }) : 0;
+  const persistDesl = (next) => {
+    setDesl(next);
+    if (!patch || jaFinalizado) return;
+    const n = { km: pmVal(next.km), pedagio: pmVal(next.pedagio), estacionamento: pmVal(next.estacionamento) };
+    const c = (window.vtFlow && window.vtFlow.custoDeslocamento) ? window.vtFlow.custoDeslocamento({ deslocamento: n }) : 0;
+    patch({ deslocamento: { ...n, custo: c } });
+  };
+  const setDeslK = (k, v) => persistDesl({ ...desl, [k]: v });
+
   const total = items.reduce((s, i) => s + pmVal(i.valor), 0);
   const custo = items.reduce((s, i) => s + pmVal(i.custo), 0);
   const lucro = total - custo;
@@ -551,7 +584,9 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // 1 item agregado (só 1 lançamento — P1-5). Antes, orcTotal era calculado
   // e NÃO somado, e o orçamento ia só para d.orcamentos[].
   const totalCobrar = total + orcTotal;
-  const custoCobrar = custo + orcCusto;
+  // Rodada Deslocamento: o custo de deslocamento soma ao CUSTO (lucro
+  // cai), nunca ao total cobrado do cliente.
+  const custoCobrar = custo + orcCusto + custoDesl;
   const lucroCobrar = totalCobrar - custoCobrar;
 
   const confirmar = () => {
@@ -567,7 +602,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       : itemsNorm;
     const mPag = String(dataPag || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
     const paidAtISO = mPag ? (mPag[3] + '-' + mPag[2] + '-' + mPag[1]) : null;
-    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0, pago, forma: formaPag, paidAt: pago ? paidAtISO : null };
+    const info = { items: itemsFin, total: totalCobrar, custo: custoCobrar, lucro: lucroCobrar, custoDeslocamento: custoDesl, obs, data: window.PR.todayBR(), orcTotal, orcamentoIncluido: orcAprovado, desconto: 0, pago, forma: formaPag, paidAt: pago ? paidAtISO : null };
     // O fechamento (fechamento + lançamentos, idempotente por atId) é feito
     // pelo núcleo vt-flow.js dentro de onFinalizar — não gravar fechamento
     // aqui, senão o núcleo o leria como "já finalizado".
@@ -634,14 +669,45 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
         <button className="pr-addrow" style={{ marginTop: 10 }} onClick={addLine}><VtIcon name="plus" size={14} /> Adicionar item</button>
       </div>
 
+      {/* Rodada Deslocamento — custo de deslocamento do atendimento */}
+      <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+        <h3 className="vt-sec-title" style={{ marginBottom: 6 }}>Deslocamento</h3>
+        <p className="vt-muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>
+          Custo da ida ao atendimento — entra no <b>custo</b> e no lucro, <b>nunca</b> no valor cobrado do cliente.
+          Parâmetros do veículo em Configurações › Veículo & Deslocamento ({veiculoCfg.consumoKmL} km/L · R$ {Number(veiculoCfg.precoCombustivel || 0).toFixed(2).replace('.', ',')}/L).
+        </p>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="pr-field" style={{ flex: '1 1 150px' }}>
+            <span>Distância (km, ida e volta)</span>
+            <input value={desl.km} disabled={jaFinalizado} onChange={(e) => setDeslK('km', e.target.value)} placeholder="0" inputMode="decimal" />
+          </label>
+          <label className="pr-field" style={{ flex: '1 1 150px' }}>
+            <span>Pedágio (R$)</span>
+            <input value={desl.pedagio} disabled={jaFinalizado} onChange={(e) => setDeslK('pedagio', e.target.value)} placeholder="0,00" inputMode="decimal" />
+          </label>
+          <label className="pr-field" style={{ flex: '1 1 200px' }}>
+            <span>Estacionamento deste atendimento (R$)</span>
+            <input value={desl.estacionamento} disabled={jaFinalizado} onChange={(e) => setDeslK('estacionamento', e.target.value)} placeholder="0,00" inputMode="decimal" />
+          </label>
+          <div style={{ flex: '1 1 180px', paddingBottom: 2 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)', display: 'block' }}>Custo de deslocamento</span>
+            <b style={{ fontSize: 17, color: custoDesl > 0 ? 'var(--red)' : 'var(--ink)' }}>{money(custoDesl)}</b>
+          </div>
+        </div>
+        <p className="vt-muted" style={{ fontSize: 12, margin: '10px 0 0' }}>
+          Estacionamento: preencha só quando <b>não</b> estiver no kit do serviço — a consulta já inclui R$ 17,50 de estacionamento no kit.
+        </p>
+      </div>
+
       {/* Totais */}
       <div className="pr-2col" style={{ gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
         <div className="vt-card vt-sec">
           <h3 className="vt-sec-title">Resumo financeiro</h3>
           <div className="pr-totals">
             <div className="pr-total-row"><span>Total a cobrar</span><b style={{ fontSize: 20, color: 'var(--ink)' }}>{money(totalCobrar)}</b></div>
-            {custoCobrar > 0 && <><div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(custoCobrar)}</b></div>
-            <div className="pr-total-row profit"><span>Lucro estimado</span><b>{money(lucroCobrar)}</b></div></>}
+            {(custo + orcCusto) > 0 && <div className="pr-total-row"><span>Custo de insumos</span><b style={{ color: 'var(--red)' }}>{money(custo + orcCusto)}</b></div>}
+            {custoDesl > 0 && <div className="pr-total-row"><span>Custo de deslocamento</span><b style={{ color: 'var(--red)' }}>{money(custoDesl)}</b></div>}
+            {custoCobrar > 0 && <div className="pr-total-row profit"><span>Lucro estimado</span><b>{money(lucroCobrar)}</b></div>}
           </div>
         </div>
         <div className="vt-card vt-sec">

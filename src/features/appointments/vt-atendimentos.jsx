@@ -148,6 +148,20 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const [forma, setForma] = vtUseState('Pix');
   const [pago, setPago] = vtUseState(false);
   const [whats, setWhats] = vtUseState(true);
+  /* Rodada Deslocamento — custo de deslocamento deste atendimento.
+     Pedágio pré-preenchido com o padrão de Configurações › Veículo &
+     Deslocamento quando o atendimento ainda não tem deslocamento;
+     estacionamento nasce vazio (0) — a consulta já inclui R$ 17,50 de
+     estacionamento no kit do serviço. O custo calculado entra só no
+     CUSTO do atendimento (núcleo vt-flow), nunca no TOTAL cobrado. */
+  const veiculoCfg = window.vtVeiculoCfg ? window.vtVeiculoCfg() : { consumoKmL: 9, precoCombustivel: 6.10, pedagioPadrao: 7 };
+  const desl0 = at.deslocamento || {};
+  const deslTem = (k) => desl0[k] !== undefined && desl0[k] !== null && desl0[k] !== '';
+  const [deslKm, setDeslKm] = vtUseState(deslTem('km') ? String(desl0.km) : '');
+  const [deslPed, setDeslPed] = vtUseState(deslTem('pedagio') ? String(desl0.pedagio) : String(veiculoCfg.pedagioPadrao || 0));
+  const [deslEst, setDeslEst] = vtUseState(deslTem('estacionamento') ? String(desl0.estacionamento) : '');
+  const deslObj = { km: parseMoney(deslKm), pedagio: parseMoney(deslPed), estacionamento: parseMoney(deslEst) };
+  const custoDesl = (window.vtFlow && window.vtFlow.custoDeslocamento) ? window.vtFlow.custoDeslocamento({ deslocamento: deslObj }) : 0;
   const FORMAS = ['Pix', 'Cartão de débito', 'Cartão de crédito', 'Dinheiro', 'Convênio'];
 
   const addProc = () => setProcs((p) => [...p, { nome: '', valor: '' }]);
@@ -172,6 +186,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
       consulta: { on: consultaOn, valor: subConsulta },
       procedimentos: procs.filter((p) => (p.nome || '').trim()).map((p) => ({ nome: p.nome.trim(), valor: parseMoney(p.valor) })),
       medicamentos: meds.filter((m) => (m.nome || '').trim()).map((m) => ({ nome: m.nome.trim(), qtd: Number(m.qtd) || 0, unit: parseMoney(m.unit), total: (Number(m.qtd) || 0) * parseMoney(m.unit) })),
+      deslocamento: { ...deslObj, custo: custoDesl },
       subConsulta, subProc, subMed, total,
     });
   };
@@ -232,6 +247,18 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
           <div><span>Subtotal medicamentos</span><b>{money(subMed)}</b></div>
           <div className="vt-fz-total"><span>TOTAL</span><b>{money(total)}</b></div>
         </div>
+
+        {/* Rodada Deslocamento — custo, fora do TOTAL cobrado */}
+        <div className="vt-fz-sec" style={{ marginTop: 14 }}>Deslocamento (custo do atendimento)</div>
+        <div className="vt-form-row">
+          <VtField label="Distância (km, ida e volta)" value={deslKm} onChange={setDeslKm} placeholder="0" width="30%" />
+          <VtField label="Pedágio (R$)" value={deslPed} onChange={setDeslPed} placeholder="0,00" width="30%" />
+          <VtField label="Estacionamento (R$)" value={deslEst} onChange={setDeslEst} placeholder="0,00" width="36%" />
+        </div>
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '2px 0 0' }}>
+          Custo de deslocamento: <b style={{ color: custoDesl > 0 ? 'var(--red)' : 'inherit' }}>{money(custoDesl)}</b> — entra no custo e no lucro do atendimento, <b>não</b> no total cobrado.
+          Estacionamento: preencha só quando não estiver no kit do serviço (a consulta já inclui R$ 17,50 no kit).
+        </p>
 
         {/* SEÇÃO D — Envio para cobrança */}
         <div className="vt-fz-sec">D · Envio para cobrança</div>
@@ -757,6 +784,9 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       ...a, date: info.data, time: info.hora,
       vet: info.prof ? 'M.V. ' + info.prof : a.vet, vetColor: vetObj.color || a.vetColor,
       procedimentos: procList, medicamentos: info.medicamentos,
+      // Rodada Deslocamento: campos lançados no modal vão para o
+      // atendimento; o núcleo recalcula o custo no fechamento.
+      deslocamento: info.deslocamento || a.deslocamento || null,
     };
     const d = (store && store.getData()) || {};
     const res = F.finalizarAtendimento(atComInfo, d, {

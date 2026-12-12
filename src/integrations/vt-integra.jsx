@@ -123,7 +123,10 @@ window.vtFaturarAtendimento = function (at, patient) {
     }
     if (window.VtStore) window.VtStore.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
     const receita = res.fechamento.total;
-    const custo = +(res.custoEstoque + custoExtra).toFixed(2);
+    // Rodada Deslocamento: o custo de deslocamento (gravado pelo núcleo
+    // em fechamento.custoDeslocamento) entra no custo do atendimento —
+    // o lucro exibido é receita − (estoque + extras + deslocamento).
+    const custo = +(res.custoEstoque + custoExtra + ((res.fechamento && res.fechamento.custoDeslocamento) || 0)).toFixed(2);
     return {
       duplicado: false, receita, custo, lucro: +(receita - custo).toFixed(2),
       baixados: baixadosNomes, nReceitas: res.lancamentos.length,
@@ -165,6 +168,17 @@ window.vtFaturarAtendimento = function (at, patient) {
 
   const stock = window.vtConsumeStock(consumos);
   if (stock.custo) { custos.push({ kind: 'custo', desc: `Insumos consumidos — ${nome}`, cat: 'Insumos', value: stock.custo, atId: at.id }); totalCusto += stock.custo; }
+  // Rodada Deslocamento (fallback legado, sem vt-flow.js): mesma
+  // fórmula do núcleo — (km ÷ consumo) × preço + pedágio + estacionamento,
+  // parâmetros de d.veiculoCfg com os padrões 9 km/L · R$ 6,10 · R$ 7,00.
+  if (at.deslocamento) {
+    const vcfg = { consumoKmL: 9, precoCombustivel: 6.10, pedagioPadrao: 7.00, ...((d && d.veiculoCfg) || {}) };
+    const pmLeg = (v) => (window.PR && window.PR.parseMoney) ? (window.PR.parseMoney(v) || 0) : (Number(String(v == null ? '' : v).replace(',', '.')) || 0);
+    const consumoLeg = Number(String(vcfg.consumoKmL == null ? '' : vcfg.consumoKmL).replace(',', '.')) || 9;
+    const kmLeg = Number(String(at.deslocamento.km == null ? '' : at.deslocamento.km).replace(',', '.')) || 0;
+    const custoDeslLeg = +(((kmLeg / consumoLeg) * pmLeg(vcfg.precoCombustivel)) + pmLeg(at.deslocamento.pedagio) + pmLeg(at.deslocamento.estacionamento)).toFixed(2);
+    if (custoDeslLeg > 0) totalCusto += custoDeslLeg;
+  }
   window.vtPostFinance([...receitas, ...custos]);
 
   return {

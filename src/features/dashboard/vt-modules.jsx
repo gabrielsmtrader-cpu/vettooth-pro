@@ -2716,6 +2716,14 @@ window.VT_FINANCEIRO_CFG_DEFAULT = {
 window.vtFinanceiroCfg = function () { const d = window.VtStore && window.VtStore.getData(); return Object.assign({}, window.VT_FINANCEIRO_CFG_DEFAULT, (d && d.financeiroCfg) || {}); };
 window.vtSaveFinanceiroCfg = function (c) { if (window.VtStore) window.VtStore.setData({ financeiroCfg: c }); window.dispatchEvent(new CustomEvent('vtCfgChanged')); };
 
+// ── VEÍCULO / DESLOCAMENTO CFG (Rodada Deslocamento, 2026-12-11) ───────────
+// Parâmetros do custo de deslocamento por atendimento: o núcleo
+// (vt-flow.js, viagemParams/custoDeslocamento) lê data.veiculoCfg com
+// estes mesmos padrões — workspace legado sem a chave usa os defaults.
+window.VT_VEICULO_CFG_DEFAULT = { consumoKmL: 9, precoCombustivel: 6.10, pedagioPadrao: 7.00 };
+window.vtVeiculoCfg = function () { const d = window.VtStore && window.VtStore.getData(); return Object.assign({}, window.VT_VEICULO_CFG_DEFAULT, (d && d.veiculoCfg) || {}); };
+window.vtSaveVeiculoCfg = function (c) { if (window.VtStore) window.VtStore.setData({ veiculoCfg: c }); window.dispatchEvent(new CustomEvent('vtCfgChanged')); };
+
 function SedacaoTab() {
   const [list, setList] = vtUseState(() => window.vtSedProtocols().map((p) => ({ ...p })));
   const persist = (l) => { setList(l); window.vtSaveSedProtocols(l); };
@@ -3164,6 +3172,7 @@ function ConfigModule() {
       { id: 'agenda',        icon: 'bell',          label: 'Agenda',                desc: 'Horários, slots, feriados e disponibilidade' },
       { id: 'estoque',       icon: 'box',           label: 'Estoque',               desc: 'Categorias, unidades, fornecedores e alertas' },
       { id: 'financeiro',    icon: 'receipt',       label: 'Financeiro',            desc: 'Formas de pagamento, ISS e regras de cobrança' },
+      { id: 'veiculo',       icon: 'pin',           label: 'Veículo & Deslocamento', desc: 'Consumo, combustível e pedágio padrão do custo de deslocamento' },
       { id: 'precificacao',  icon: 'dollar',        label: 'Precificação',          desc: 'Preços de consultas, catálogo e calculadora de markup' },
       { id: 'pagamentos',    icon: 'receipt',       label: 'Pagamentos',            desc: 'Formas de pagamento e taxas de maquininha' },
       { id: 'comissoes',     icon: 'users',         label: 'Comissões',             desc: 'Split por profissional e repasses' },
@@ -3226,6 +3235,7 @@ function ConfigModule() {
         {tab === 'agenda'         && <AgendaConfigTab />}
         {tab === 'estoque'        && <EstoqueConfigTab />}
         {tab === 'financeiro'     && <FinanceiroConfigTab />}
+        {tab === 'veiculo'        && <VeiculoConfigTab />}
         {tab === 'precificacao'   && (PrecificacaoTab ? <PrecificacaoTab /> : <p className="vt-empty">Precificação indisponível.</p>)}
         {tab === 'pagamentos'     && (PagamentosTab ? <PagamentosTab /> : <p className="vt-empty">Pagamentos indisponível.</p>)}
         {tab === 'comissoes'      && (SplitTab ? <SplitTab /> : <p className="vt-empty">Comissões indisponível.</p>)}
@@ -5496,6 +5506,61 @@ function FinanceiroConfigTab() {
               <span style={{ fontSize: 13, color: 'var(--muted)' }}>% a.m.</span>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── VEÍCULO & DESLOCAMENTO CONFIG TAB (Rodada Deslocamento) ─────────────
+// Parâmetros usados pelo núcleo (vt-flow.js) no custo de deslocamento de
+// cada atendimento: custo = (km ÷ consumo) × preço do combustível +
+// pedágio + estacionamento. Salva em data.veiculoCfg (vtSaveVeiculoCfg);
+// atendimentos já finalizados NÃO são recalculados — vale para os novos
+// fechamentos.
+function VeiculoConfigTab() {
+  const [cfg, setCfg] = vtUseState(() => ({ ...window.VT_VEICULO_CFG_DEFAULT, ...(window.vtVeiculoCfg ? window.vtVeiculoCfg() : {}) }));
+  const save = (patch) => { const next = { ...cfg, ...patch }; setCfg(next); window.vtSaveVeiculoCfg(next); window.vtToast('Parâmetros de deslocamento salvos.', 'ok'); };
+  const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 };
+  const num = (v) => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+  const exemploKm = 36;
+  const exemplo = cfg.consumoKmL > 0 ? (exemploKm / cfg.consumoKmL) * (Number(cfg.precoCombustivel) || 0) + (Number(cfg.pedagioPadrao) || 0) : 0;
+  return (
+    <div>
+      <div style={{ marginBottom: 28 }}>
+        <div style={labelStyle}>Veículo</div>
+        <p className="vt-muted" style={{ fontSize: 13, margin: '0 0 14px', maxWidth: 640 }}>
+          Estes parâmetros calculam o <b>custo de deslocamento</b> de cada atendimento (distância lançada na finalização).
+          O deslocamento entra só no <b>custo</b> do atendimento — nunca no preço cobrado do cliente.
+        </p>
+        <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Consumo do veículo</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="number" className="vt-input" value={cfg.consumoKmL} min={0} step={0.1} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, consumoKmL: num(e.target.value) })} onBlur={() => save({ consumoKmL: cfg.consumoKmL })} />
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>km/L</span>
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Preço do combustível</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>R$</span>
+              <input type="number" className="vt-input" value={cfg.precoCombustivel} min={0} step={0.01} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, precoCombustivel: num(e.target.value) })} onBlur={() => save({ precoCombustivel: cfg.precoCombustivel })} />
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>/L</span>
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Pedágio padrão (ida e volta)</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>R$</span>
+              <input type="number" className="vt-input" value={cfg.pedagioPadrao} min={0} step={0.01} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, pedagioPadrao: num(e.target.value) })} onBlur={() => save({ pedagioPadrao: cfg.pedagioPadrao })} />
+            </div>
+          </div>
+        </div>
+        <div style={{ background: 'var(--teal-t)', borderRadius: 8, padding: '10px 14px', fontSize: 12.5, marginTop: 16, maxWidth: 640 }}>
+          <b>Exemplo:</b> um atendimento a {exemploKm} km (ida e volta), com o pedágio padrão, custa{' '}
+          <b>R$ {exemplo.toFixed(2).replace('.', ',')}</b> de deslocamento
+          ({exemploKm} km ÷ {cfg.consumoKmL || '—'} km/L × R$ {Number(cfg.precoCombustivel || 0).toFixed(2).replace('.', ',')}/L + pedágio de R$ {Number(cfg.pedagioPadrao || 0).toFixed(2).replace('.', ',')}).
         </div>
       </div>
     </div>

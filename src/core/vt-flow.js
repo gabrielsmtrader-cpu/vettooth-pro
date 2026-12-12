@@ -363,6 +363,42 @@
     return itens;
   }
 
+  /* ---------- Deslocamento (Rodada Deslocamento, 2026-12-11) ----------
+     Parâmetros do veículo em data.veiculoCfg (Configurações › Veículo &
+     Deslocamento — vtVeiculoCfg/vtSaveVeiculoCfg em vt-modules.jsx),
+     com os padrões de fábrica do Gabriel: consumo 9 km/L, combustível
+     R$ 6,10/L, pedágio padrão R$ 7,00. Workspace legado sem veiculoCfg
+     usa os padrões (fusão na leitura, sem migração).
+     O atendimento guarda at.deslocamento = { km, pedagio,
+     estacionamento } (números; a tela pré-preenche o pedágio com o
+     padrão e o estacionamento com 0). Custo = (km ÷ consumo) × preço
+     do combustível + pedágio + estacionamento. É CUSTO do atendimento:
+     entra no fechamento como item sintético de valor 0 (ver
+     finalizarAtendimento) e em fechamento.custoDeslocamento — o PREÇO
+     cobrado do cliente nunca muda. */
+  var VIAGEM_DEFAULTS = { consumoKmL: 9, precoCombustivel: 6.10, pedagioPadrao: 7.00 };
+  function viagemParams(data) {
+    var src = (data && data.veiculoCfg) || null;
+    if (!src && global.VtStore && global.VtStore.getData) {
+      try { src = (global.VtStore.getData() || {}).veiculoCfg || null; } catch (e) { src = null; }
+    }
+    var p = Object.assign({}, VIAGEM_DEFAULTS, src || {});
+    var consumo = parseQty(p.consumoKmL);
+    return {
+      consumoKmL: consumo > 0 ? consumo : VIAGEM_DEFAULTS.consumoKmL,
+      precoCombustivel: parseMoney(p.precoCombustivel),
+      pedagioPadrao: parseMoney(p.pedagioPadrao),
+    };
+  }
+  function custoDeslocamento(at, data) {
+    var d = (at && at.deslocamento) || null;
+    if (!d) return 0;
+    var p = viagemParams(data);
+    var km = parseQty(d.km);
+    var combustivel = (km / p.consumoKmL) * p.precoCombustivel;
+    return round2(combustivel + parseMoney(d.pedagio) + parseMoney(d.estacionamento));
+  }
+
   /* ---------- baixarEstoque ----------
      Baixa por itemId (NUNCA por nome) e registra inventoryMoves[] no
      modelo §13b: {id, atId, itemId, qty, custo, motivo} (+ campos
@@ -528,6 +564,22 @@
         qtd: Number(it.qtd) || 1, status: it.status || 'realizado',
       });
     });
+    // Deslocamento (Rodada Deslocamento): recalculado aqui, dos campos
+    // do atendimento + parâmetros vigentes no snapshot — nunca do
+    // `custo` que a tela gravou. Entra como item sintético de VALOR 0:
+    // soma em todo Σ itens.custo (resumo do atendimento, lucro, painel
+    // ABC) sem tocar o total cobrado (o total abaixo só soma `valor`,
+    // e o modo porItem ignora itens de valor 0). A linha é RECOMPOSTA
+    // a cada fechamento (remove a anterior) para nunca duplicar.
+    var custoDesl = custoDeslocamento(at, data);
+    items = items.filter(function (it) { return it.tipo !== 'Deslocamento'; });
+    if (custoDesl > 0) {
+      items.push({
+        id: 'desl', atId: at.id, patientId: at.patientId || null, tipo: 'Deslocamento', refId: null,
+        nome: 'Deslocamento', qtd: 1, valorUnit: 0, desconto: 0, valor: 0,
+        custo: custoDesl, insumos: [], status: 'realizado',
+      });
+    }
     var descontoGlobal = parseMoney(opts.desconto !== undefined ? opts.desconto : (at.orcamento ? at.orcamento.desconto : 0));
     var total = Math.max(0, round2(items.reduce(function (s, it) { return s + parseMoney(it.valor); }, 0) - descontoGlobal));
 
@@ -590,6 +642,9 @@
       // at.value ser sobrescrito pelo total — referência para auditoria
       // e para telas que precisem distinguir consulta de total.
       valorConsulta: parseMoney(at.value),
+      // Rodada Deslocamento: custo de deslocamento deste fechamento
+      // (0 quando o atendimento não tem deslocamento lançado).
+      custoDeslocamento: custoDesl,
       lancamentoIds: novosTx.map(function (t) { return t.id; }), em: nowISO(),
     };
 
@@ -597,6 +652,12 @@
       status: 'finalizado', itens: items, fechamento: fechamento,
       value: moneyFmt(total), formaPagamento: forma,
     });
+    // Grava o custo calculado junto dos campos lançados (exibição e
+    // auditoria; o núcleo sempre recalcula a partir de km/pedágio/
+    // estacionamento + parâmetros, nunca deste valor).
+    if (at.deslocamento) {
+      updatedAt.deslocamento = Object.assign({}, at.deslocamento, { custo: custoDesl });
+    }
     var lista = (data.atendimentos || []).slice();
     var idx = -1;
     for (var i = 0; i < lista.length; i++) { if (lista[i].id === at.id) { idx = i; break; } }
@@ -625,6 +686,7 @@
     return {
       duplicado: false, at: updatedAt, fechamento: fechamento,
       lancamentos: novosTx, custoEstoque: baixa.custo, faltantesEstoque: baixa.faltantes,
+      custoDeslocamento: custoDesl,
     };
   }
 
@@ -701,6 +763,9 @@
     normalizarMethod: normalizarMethod,
     calcularTotais: calcularTotaisDispatch,
     montarItens: montarItens,
+    viagemParams: viagemParams,
+    custoDeslocamento: custoDeslocamento,
+    VIAGEM_DEFAULTS: VIAGEM_DEFAULTS,
     baixarEstoque: baixarEstoque,
     finalizarAtendimento: finalizarAtendimento,
     jaFechado: jaFechado,
