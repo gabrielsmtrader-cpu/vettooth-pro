@@ -850,7 +850,17 @@ button { font-family: inherit; cursor: pointer; }
 .oc-vet-f select option { color:#15293d; }
 .oc-vet-f input::placeholder { color:rgba(255,255,255,.55); }
 .oc-sed-table { display:flex; flex-direction:column; gap:9px; }
-.oc-sed-thead, .oc-sed-trow { display:grid; grid-template-columns:1fr 1.5fr 1fr 38px; gap:10px; align-items:center; }
+.oc-sed-thead, .oc-sed-trow { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:10px; align-items:center; }
+.oc-hist-right { display:flex; align-items:center; gap:12px; }
+.oc-hist-count2 { font-size:13px; font-weight:700; color:#97a4b3; }
+.oc-sed-med { display:flex; gap:8px; align-items:center; min-width:0; }
+.oc-sed-med select { flex:1; min-width:0; }
+.oc-sed-plus { flex:none; width:30px; height:30px; border-radius:50%; border:2px solid rgba(255,255,255,.75); background:transparent; color:#fff; font-size:18px; font-weight:800; line-height:1; cursor:pointer; }
+.oc-sed-plus:hover { background:rgba(255,255,255,.18); }
+.oc-sed-notas { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.28); border-radius:9px; padding:11px 12px; color:#fff; font-family:inherit; font-size:14px; width:100%; box-sizing:border-box; }
+.oc-sed-notas:focus { outline:none; border-color:var(--od-teal); }
+.oc-sed-notas::placeholder { color:rgba(255,255,255,.55); }
+.od-slider-scale span { cursor:pointer; }
 .oc-sed-thead span { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; opacity:.8; }
 .oc-sed-trow input, .oc-sed-trow select { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.28); border-radius:9px; padding:10px 11px; color:#fff; font-family:inherit; font-size:14px; min-width:0; }
 .oc-sed-trow input:focus, .oc-sed-trow select:focus { outline:none; border-color:var(--od-teal); }
@@ -954,7 +964,7 @@ body.od-wizard-embed .gx-head-btns .gx-hbtn:last-child { display:none; }
 <script type="text/babel" src="src/apps/equichart/vt-species-arch.jsx?v=20261006a"></script>
 <script type="text/babel" src="src/apps/equichart/odonto-ui.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/vt-odonto-especie.jsx"></script>
-<script type="text/babel" src="src/apps/equichart/vt-odonto-steps.jsx?v=20261006a"></script>
+<script type="text/babel" src="src/apps/equichart/vt-odonto-steps.jsx?v=20261214p2"></script>
 <script type="text/babel" src="src/apps/equichart/ui-components.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/panels.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/app.jsx?v=20261006a"></script>

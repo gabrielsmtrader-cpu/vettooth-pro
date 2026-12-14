@@ -603,101 +603,96 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
 }
 
 /* ============================================================
-   PASSO 2 — CONDIÇÃO & SEDAÇÃO  (OdCondicoesStep)
-   Slider Condição Geral 1–10 + N/A · Histórico Clínico (270) ·
-   Sedação card (#4a6080) com Veterinário Presente + tabela de medicações
+   PASSO 2 — CONDIÇÕES E REGISTRO DE SEDAÇÃO  (OdCondicoesStep)
+   Referência de Gabriel (2026-12-14): Escore de Condição em slider
+   1–10 + n/a · Último Tratamento em slider por categorias ·
+   Anamnese (270) com LOAD PREVIOUS · Sedação com toggle:
+   Veterinário Presente (Clínica + Nome do Veterinário),
+   4 linhas fixas Horário · Sedação (+) · Quantidade e Anotações.
    ============================================================ */
 const OC_SED_MEDS = ['DETOMIDINA', 'BUTORFANOL', 'ROMIFIDINA', 'ACEPROMAZINA', 'XILAZINA', 'MIDAZOLAM', 'KETAMINA', 'PROPOFOL'];
-const OC_LOCAIS = ['Consultório', 'Clínica', 'Campo'];
-const OC_TRAT = ['1 sem', '1 mês', '3 meses', '6 meses', '9 meses', '12 meses', 'Nunca', 'Desconhecido', 'n/a'];
-const ocCgColor = (v) => (v === 'na' || v == null) ? '#97a4b3' : (v <= 3 ? '#ef4444' : v <= 6 ? '#f59e0b' : '#1f8a5b');
+const OC_COND = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'n/a'];
+const OC_TRAT = ['1 Semana', '1 Mês', '3 Meses', '6 Meses', '9 Meses', '12 Meses', 'Nunca', 'Desconhecido', 'n/a'];
 
 function OdCondicoesStep({ chart, setChart, go }) {
   const A = chart.anamnese || {};
   const sA = (k) => (v) => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), [k]: v } }));
-  const cg = A.cgeral == null ? 'na' : A.cgeral;
-  const cgNum = typeof cg === 'number' ? cg : 5;
+
+  /* Escore de Condição: slider único 1–10 + n/a (n/a é a última posição) */
+  const condIdx = (A.cgeral == null || A.cgeral === 'na') ? OC_COND.length - 1
+    : Math.max(0, Math.min(9, Number(A.cgeral) - 1));
+  const setCondIdx = (i) => sA('cgeral')(i === OC_COND.length - 1 ? 'na' : i + 1);
+
+  /* Último Tratamento: slider por categorias (índice gravado, como antes) */
   const tratIdx = A.tratIdx == null ? OC_TRAT.length - 1 : A.tratIdx;
 
+  /* Anamnese */
   const notas = A.notas || '';
-  const overCount = notas.length > 250;
   const carregarAnterior = () => {
     try {
       const d = (window.VtStore && window.VtStore.getData()) || {};
       const h = (d.odontoHistory || {})[chart.patientName] || [];
       const prev = h[0] && h[0].data;
       const txt = prev && (prev.clinicalNotes || (prev.anamnese && prev.anamnese.notas) || prev.notas);
-      if (txt) { sA('notas')(String(txt).slice(0, 270)); ogToast('Histórico do último atendimento carregado.', 'ok'); }
-      else ogToast('Nenhum histórico anterior para este paciente.', 'err');
-    } catch (e) { ogToast('Nenhum histórico anterior para este paciente.', 'err'); }
+      if (txt) { sA('notas')(String(txt).slice(0, 270)); ogToast('Anamnese do último atendimento carregada.', 'ok'); }
+      else ogToast('Nenhuma anamnese anterior para este paciente.', 'err');
+    } catch (e) { ogToast('Nenhuma anamnese anterior para este paciente.', 'err'); }
   };
 
   /* ---- sedação ---- */
   const sed = !!A.sedacao;
-  const vet = A.sedVet || { local: 'Consultório', nome: '' };
-  const setVet = (k, v) => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), sedVet: { ...(c.anamnese && c.anamnese.sedVet || { local: 'Consultório', nome: '' }), [k]: v } } }));
-  const rows = A.sedRows || [];
-  const setRow = (i, k, v) => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), sedRows: (c.anamnese && c.anamnese.sedRows || []).map((r, j) => j === i ? { ...r, [k]: v } : r) } }));
-  const addRow = () => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), sedRows: [...(c.anamnese && c.anamnese.sedRows || []), { tempo: '', med: OC_SED_MEDS[0], qtd: '' }] } }));
-  const delRow = (i) => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), sedRows: (c.anamnese && c.anamnese.sedRows || []).filter((_, j) => j !== i) } }));
-
-  const VITALS = [
-    { k: 'temp', label: 'Temperatura', unit: '°C', ph: '37.5' },
-    { k: 'fc', label: 'FC (freq. cardíaca)', unit: 'bpm', ph: '40' },
-    { k: 'fr', label: 'FR (freq. respiratória)', unit: 'mpm', ph: '16' },
-    { k: 'peso', label: 'Peso', unit: 'kg', ph: '450' },
-  ];
+  const vet = A.sedVet || { local: '', nome: '' };
+  const setVet = (k, v) => setChart((c) => ({ ...c, anamnese: { ...(c.anamnese || {}), sedVet: { local: '', nome: '', ...(c.anamnese && c.anamnese.sedVet || {}), [k]: v } } }));
+  const [extraMeds, setExtraMeds] = ogUseState([]);
+  const baseRows = A.sedRows || [];
+  const rows = [0, 1, 2, 3].map((i) => baseRows[i] || { tempo: '', med: '', qtd: '' });
+  const setRow = (i, k, v) => {
+    const next = rows.map((r, j) => j === i ? { ...r, [k]: v } : r);
+    sA('sedRows')(next);
+  };
+  const medOptionsFor = (r) => {
+    const list = [...OC_SED_MEDS, ...extraMeds];
+    if (r.med && !list.includes(r.med)) list.push(r.med);
+    return list;
+  };
+  const addMed = (i) => {
+    const name = prompt('Nome da nova sedação para adicionar à lista:');
+    if (!name || !name.trim()) return;
+    const nm = name.trim();
+    if (!OC_SED_MEDS.includes(nm) && !extraMeds.includes(nm)) setExtraMeds([...extraMeds, nm]);
+    setRow(i, 'med', nm);
+  };
+  const sedNotas = A.sedNotas || '';
 
   return (
     <div className="od-step-pane">
-      <h2>Condição &amp; Sedação <span className="od-badge">Passo 2</span></h2>
-      <p>Escore de condição geral, histórico clínico, sinais vitais e protocolo de sedação.</p>
+      <h2>Condições e Registro de Sedação <span className="od-badge">Passo 2</span></h2>
 
-      {/* Condição Geral */}
+      {/* Escore de Condição + Último Tratamento */}
       <div className="od-card">
-        <div className="oc-cg-row">
-          <span className="oc-cg-badge" style={{ background: ocCgColor(cg) }}>{cg === 'na' ? 'N/A' : cg}</span>
-          <div style={{ flex: 1 }}>
-            <div className="oc-cg-label">Condição Geral</div>
-            <div className="oc-cg-track">
-              <input className="oc-cg-range" type="range" min="1" max="10" step="1" value={cgNum} disabled={cg === 'na'}
-                style={{ opacity: cg === 'na' ? 0.45 : 1 }}
-                onChange={(e) => sA('cgeral')(Number(e.target.value))} />
-              <button className={`oc-cg-na${cg === 'na' ? ' on' : ''}`} onClick={() => sA('cgeral')(cg === 'na' ? 5 : 'na')}>N/A</button>
-            </div>
-            <div className="oc-cg-scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div>
-          </div>
+        <div className="od-slider-block">
+          <h4 className="od-slider-title">Escore de Condição</h4>
+          <div className="od-slider-scale">{OC_COND.map((v, i) => <span key={i} className={i === condIdx ? 'on' : ''} onClick={() => setCondIdx(i)}>{v}</span>)}</div>
+          <input type="range" className="od-range" min="0" max={OC_COND.length - 1} value={condIdx} onChange={(e) => setCondIdx(Number(e.target.value))} />
         </div>
-        <div className="oc-trat-block">
+        <div className="od-slider-block" style={{ marginTop: 22 }}>
           <h4 className="od-slider-title">Último Tratamento</h4>
-          <div className="od-slider-scale">{OC_TRAT.map((v, i) => <span key={i} className={i === tratIdx ? 'on' : ''}>{v}</span>)}</div>
+          <div className="od-slider-scale">{OC_TRAT.map((v, i) => <span key={i} className={i === tratIdx ? 'on' : ''} onClick={() => sA('tratIdx')(i)}>{v}</span>)}</div>
           <input type="range" className="od-range" min="0" max={OC_TRAT.length - 1} value={tratIdx} onChange={(e) => sA('tratIdx')(Number(e.target.value))} />
         </div>
       </div>
 
-      {/* Sinais Vitais */}
-      <div className="od-card" style={{ marginTop: 14 }}>
-        <h4 className="od-slider-title">Sinais Vitais</h4>
-        <div className="oc-vitals">
-          {VITALS.map((v) => (
-            <label key={v.k} className="oc-vital">
-              <span>{v.label}</span>
-              <div className="oc-vital-in"><input value={A[v.k] || ''} placeholder={v.ph} onChange={(e) => sA(v.k)(e.target.value)} /><i>{v.unit}</i></div>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Histórico Clínico */}
+      {/* Anamnese */}
       <div className="od-card" style={{ marginTop: 14 }}>
         <div className="oc-hist-head">
-          <span className="oc-hist-title">Histórico Clínico</span>
-          <button className="oc-load-prev" onClick={carregarAnterior}>+ CARREGAR ANTERIOR</button>
+          <span className="oc-hist-title">Anamnese</span>
+          <span className="oc-hist-right">
+            <span className="oc-hist-count2">({notas.length}/270)</span>
+            <button className="oc-load-prev" onClick={carregarAnterior}>+ LOAD PREVIOUS</button>
+          </span>
         </div>
         <textarea className="oc-hist-ta" rows="4" maxLength={270} value={notas}
-          onChange={(e) => sA('notas')(e.target.value)}
-          placeholder="Histórico clínico, observações relevantes, tratamentos anteriores..." />
-        <div className={`oc-hist-count${overCount ? ' warn' : ''}`}>{notas.length}/270</div>
+          onChange={(e) => sA('notas')(e.target.value)} />
       </div>
 
       {/* Sedação */}
@@ -711,27 +706,30 @@ function OdCondicoesStep({ chart, setChart, go }) {
             <div>
               <div className="oc-vet-presente">Veterinário Presente</div>
               <div className="oc-vet-row">
-                <label className="oc-vet-f"><span>Local</span>
-                  <select value={vet.local} onChange={(e) => setVet('local', e.target.value)}>{OC_LOCAIS.map((l) => <option key={l} value={l}>{l}</option>)}</select>
+                <label className="oc-vet-f">
+                  <input value={vet.local} placeholder="Clínica" onChange={(e) => setVet('local', e.target.value)} />
                 </label>
-                <label className="oc-vet-f"><span>Nome</span>
-                  <input value={vet.nome} placeholder="Nome do veterinário responsável" onChange={(e) => setVet('nome', e.target.value)} />
+                <label className="oc-vet-f">
+                  <input value={vet.nome} placeholder="Nome do Veterinário" onChange={(e) => setVet('nome', e.target.value)} />
                 </label>
               </div>
             </div>
             <div className="oc-sed-table">
-              <div className="oc-sed-thead"><span>Tempo</span><span>Medicamento</span><span>Quantidade</span><span></span></div>
               {rows.map((r, i) => (
                 <div key={i} className="oc-sed-trow">
-                  <input value={r.tempo} placeholder="00:00" onChange={(e) => setRow(i, 'tempo', e.target.value)} />
-                  <select value={r.med} onChange={(e) => setRow(i, 'med', e.target.value)}>{OC_SED_MEDS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
-                  <input value={r.qtd} placeholder="mg / mL" onChange={(e) => setRow(i, 'qtd', e.target.value)} />
-                  <button className="oc-sed-x" onClick={() => delRow(i)}>×</button>
+                  <input value={r.tempo} placeholder="Horário" onChange={(e) => setRow(i, 'tempo', e.target.value)} />
+                  <div className="oc-sed-med">
+                    <select value={r.med} onChange={(e) => setRow(i, 'med', e.target.value)}>
+                      <option value="">Sedação</option>
+                      {medOptionsFor(r).map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                    <button className="oc-sed-plus" onClick={() => addMed(i)} title="Adicionar nova sedação à lista">+</button>
+                  </div>
+                  <input value={r.qtd} placeholder="Quantidade" onChange={(e) => setRow(i, 'qtd', e.target.value)} />
                 </div>
               ))}
-              {rows.length === 0 && <div className="oc-sed-empty">Nenhuma medicação registrada.</div>}
-              <button className="oc-sed-add" onClick={addRow}>+ Adicionar medicação</button>
             </div>
+            <input className="oc-sed-notas" value={sedNotas} placeholder="Anotações" onChange={(e) => sA('sedNotas')(e.target.value)} />
           </div>
         )}
       </div>
