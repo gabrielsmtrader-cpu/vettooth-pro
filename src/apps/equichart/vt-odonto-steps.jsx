@@ -150,6 +150,22 @@ function ogExamNormalize(exam) {
   };
 }
 
+/* O exame só entra no documento se foi realmente feito: a flag nasce
+   quando o usuário mexe em qualquer campo do painel. Gráficos antigos
+   sem flag: formato legado (medidores) conta como feito; no formato novo,
+   vale o padrão de fábrica apenas se algo difere dele. */
+function ogExamDone(chart, which) {
+  if (!chart) return false;
+  const flag = chart[which + 'Done'];
+  if (typeof flag === 'boolean') return flag;
+  const exam = chart[which];
+  if (!exam || typeof exam !== 'object') return false;
+  const isNew = exam.inc != null || exam.ros != null || (exam.right && exam.right.exc != null) || (exam.left && exam.left.exc != null);
+  if (!isNew) return true;
+  const n = ogExamNormalize(exam); const d = OG_EXAM_DEF;
+  return !(n.inc === d.inc && n.ros === d.ros && n.right.exc === d.right.exc && n.right.mol === d.right.mol && n.right.oc === d.right.oc && n.left.exc === d.left.exc && n.left.mol === d.left.mol && n.left.oc === d.left.oc);
+}
+
 function ogExamSet(exam, field, value) {
   const ex = ogExamNormalize(exam) || JSON.parse(JSON.stringify(OG_EXAM_DEF));
   const next = { inc: ex.inc, ros: ex.ros, right: { ...ex.right }, left: { ...ex.left } };
@@ -328,13 +344,17 @@ function OgDocumento({ chart }) {
           <div className="odoc-box grow"><div className="odoc-sec-t">Anotações Clínicas</div><p>{A.notas || '—'}</p></div>
           <div className="odoc-box"><div className="odoc-sec-t">Último Tratamento</div><p className="odoc-center"><b>{trat}</b></p></div>
         </div>
-        <div className="odoc-sec-t">Avaliação Pré-Atendimento</div>
-        <OgDocGauges exam={pre} />
+        {ogExamDone(chart, 'preExam') && (<>
+          <div className="odoc-sec-t">Avaliação Pré-Atendimento</div>
+          <OgDocGauges exam={pre} />
+        </>)}
         {chartImg
           ? <img className="odoc-chart" src={chartImg} alt="Odontograma" />
           : <p className="odoc-empty">Gráfico ainda não salvo — use “Adicionar/Salvar” no Passo 3 para incluir o desenho aqui.</p>}
-        <div className="odoc-sec-t">Avaliação Pós-Atendimento</div>
-        <OgDocGauges exam={post} />
+        {ogExamDone(chart, 'postExam') && (<>
+          <div className="odoc-sec-t">Avaliação Pós-Atendimento</div>
+          <OgDocGauges exam={post} />
+        </>)}
         <div className="odoc-duo">
           <div className="odoc-box grow"><div className="odoc-sec-t">Anotações</div><p>{temNotas ? 'Veja no verso' : '—'}</p></div>
           <div className="odoc-box"><div className="odoc-sec-t">Anexos</div><p className="odoc-center">{photos.length ? '✓ ' + photos.length + ' foto(s)' : '—'}</p></div>
@@ -421,8 +441,8 @@ function OdTratamentoStep({ chart, setChart, commit, go }) {
   const set = (k, v) => setChart((c) => ({ ...c, [k]: v }));
   const laudo = chart.laudo || {};
   const setLaudo = (k, v) => setChart((c) => ({ ...c, laudo: { ...(c.laudo || {}), [k]: v } }));
-  const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.preExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, preExam: ex }; });
-  const setExamField = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v) }));
+  const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.preExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, preExam: ex, preExamDone: true }; });
+  const setExamField = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v), preExamDone: true }));
   const setNotaPrev = (k, v) => setChart((c) => ({ ...c, notasPrev: { ...(c.notasPrev || {}), [k]: v } }));
   const loadPrevNotas = () => { try { const d = (window.VtStore && window.VtStore.getData()) || {}; const h = (d.odontoHistory || {})[chart.patientName] || []; const prev = h[0] && h[0].data; if (prev && prev.notasPrev && (prev.notasPrev.incisivos || prev.notasPrev.caninos || prev.notasPrev.premolares)) { setChart((c) => ({ ...c, notasPrev: { ...prev.notasPrev } })); ogToast('Anotações do gráfico anterior carregadas.', 'ok'); } else ogToast('Nenhuma anotação anterior deste paciente.', 'err'); } catch (e) { ogToast('Nenhuma anotação anterior deste paciente.', 'err'); } };
   const f5 = chart.findings5 || {};
@@ -583,8 +603,8 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
   const [previewOpen, setPreviewOpen] = ogUseState(false);
   const [apptOpen, setApptOpen] = ogUseState(false);
   const set = (k, v) => setChart((c) => ({ ...c, [k]: v }));
-  const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.postExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, postExam: ex }; });
-  const setExamField = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v) }));
+  const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.postExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, postExam: ex, postExamDone: true }; });
+  const setExamField = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v), postExamDone: true }));
   const clinic = window.vtClinicInfo();
   const pData = ogPatient(chart);
   const owner = pData.owner || chart.clientName || '—';
@@ -1438,8 +1458,8 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
     setChart((c) => ({ ...c, drawing: entry.data.drawing || null, toothFills: { ...(entry.data.toothFills || {}) }, gmarks: [...(entry.data.gmarks || [])], clinicalByTooth:{ ...(entry.data.clinicalByTooth || {}) }, viewEdits:{ ...(entry.data.viewEdits || {}) } }));
   };
   const loadPrevious = () => { const s = gxLoadStore(name); if (s.current) { loadEntry({ url: s.current, data: s.currentData }); ogToast('Gráfico anterior carregado.'); } else ogToast('Nenhum gráfico salvo para este paciente.', 'err'); };
-  const setPreExam = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v) }));
-  const setPostExam = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v) }));;
+  const setPreExam = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v), preExamDone: true }));
+  const setPostExam = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v), postExamDone: true }));;
 
   /* anexos */
   const fileRef = React.useRef(null);
