@@ -1547,6 +1547,28 @@
     const clinicVet   = clinic.vetName  || wiz.sedVet || 'M.V. Veterinário';
     const clinicCrmv  = clinic.crmv || (_cu.crmv ? `CRMV-${_cu.crmvUF || 'SP'} ${_cu.crmv}` : '');
     const images = wiz.images || [];
+    const chartImg = wiz.chartImage || (wiz.equiChart && wiz.equiChart.chartSnapshot) || '';
+    /* Exame de oclusão real (Passo 3, vindo do gráfico): nada de estimar
+       valores a partir do score — o documento mostra o exame registrado. */
+    const normExam5 = (exam) => {
+      if (!exam || typeof exam !== 'object') return null;
+      if (exam.inc != null || exam.ros != null || (exam.right && exam.right.exc != null) || (exam.left && exam.left.exc != null)) {
+        const side = (sd, d) => ({ exc: (sd && sd.exc) || d.exc, mol: (sd && sd.mol) || d.mol, oc: sd && sd.oc != null ? sd.oc : d.oc });
+        return { inc: exam.inc || 'Normal', ros: exam.ros || 'Un-Restricted', right: side(exam.right, { exc: 'Un-Restricted', mol: 'Normal', oc: 80 }), left: side(exam.left, { exc: 'Un-Restricted', mol: 'Normal', oc: 80 }) };
+      }
+      const seg = (segs, v) => segs[Math.min(segs.length - 1, Math.max(0, Math.floor(((v == null ? 50 : v) / 100) * segs.length - 1e-9)))];
+      const r = exam.right || {}; const l = exam.left || {};
+      const molMap = (v) => (seg(['Steep', 'Normal', 'Un-Restr.'], v) === 'Steep' ? 'Steep' : 'Normal');
+      const excMap = (v) => (seg(['Reduzida', 'Normal', 'Ampla'], v) === 'Reduzida' ? 'Restricted' : 'Un-Restricted');
+      return {
+        inc: seg(['Steep', 'Normal', 'Un-Restr.'], r.incisor != null ? r.incisor : l.incisor) === 'Steep' ? 'Steep' : 'Normal',
+        ros: seg(['Reduzido', 'Normal', 'Amplo'], r.rostral != null ? r.rostral : l.rostral) === 'Reduzido' ? 'Restricted' : 'Un-Restricted',
+        right: { exc: excMap(r.excursao), mol: molMap(r.molar), oc: r.oclusao != null ? r.oclusao : 80 },
+        left: { exc: excMap(l.excursao), mol: molMap(l.molar), oc: l.oclusao != null ? l.oclusao : 80 },
+      };
+    };
+    const preExam5 = normExam5(wiz.equiChart && wiz.equiChart.preExam);
+    const postExam5 = normExam5(wiz.equiChart && wiz.equiChart.postExam);
 
     const loadPrev = () => {
       if (!wiz.patientId) return;
@@ -1596,6 +1618,44 @@
       );
     };
     const condPct = wiz.condScore ? (wiz.condScore / 10) * 100 : 0;
+    const ogIc5 = (prefix, v) => prefix + '-' + String(v).toLowerCase().replace(/-/g, '') + '-i';
+    const ExamRow5 = ({ title, exam }) => {
+      const icons = window.OG_EXAM_ICONS || {};
+      const cell = (iconKey, label, value) => (
+        <div style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
+          {icons[iconKey]
+            ? <img src={icons[iconKey]} alt={value} style={{ height: 44, maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto 2px' }} />
+            : null}
+          <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: .5, color: '#999' }}>{label}</div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#16395f' }}>{value}</div>
+        </div>
+      );
+      const pctCell = (label, v) => (
+        <div style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
+          <Gauge pct={v} size={44} />
+          <div style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: .5, color: '#999' }}>{label}</div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#16395f' }}>{v}%</div>
+        </div>
+      );
+      return (
+        <div style={{ border: '1px solid #ddd', borderRadius: 4, padding: '8px 12px', marginBottom: 8, background: '#fafafa' }}>
+          <div style={{ textAlign: 'center', fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#555', marginBottom: 8 }}>{title}</div>
+          <div style={{ display: 'flex', gap: 4, alignItems: 'flex-start' }}>
+            {cell(ogIc5('mol', exam.right.mol), 'Ângulo Molares', exam.right.mol)}
+            {cell(ogIc5('exc', exam.right.exc), 'Excursão Lateral', exam.right.exc)}
+            {pctCell('Oclusão', exam.right.oc)}
+            {cell(ogIc5('ros', exam.ros), 'Rostral/Caudal', exam.ros)}
+            {cell(ogIc5('inc', exam.inc), 'Ângulo Incisivos', exam.inc)}
+            {pctCell('Oclusão', exam.left.oc)}
+            {cell(ogIc5('exc', exam.left.exc), 'Excursão Lateral', exam.left.exc)}
+            {cell(ogIc5('mol', exam.left.mol), 'Ângulo Molares', exam.left.mol)}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 8, color: '#aaa', marginTop: 4 }}>
+            <span>◀ LADO DIREITO</span><span>LADO ESQUERDO ▶</span>
+          </div>
+        </div>
+      );
+    };
 
     const SecDiv = ({ label }) => (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 0 6px' }}>
@@ -1876,49 +1936,52 @@
               </div>
               <div style={{ borderLeft: '1px solid #eee', paddingLeft: 12 }}>
                 <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: .8, color: '#999', marginBottom: 4 }}>Sedação</div>
-                {wiz.sedTipo ? (
-                  <div style={{ fontSize: 10, lineHeight: 1.8 }}>
-                    <div><b>Tipo:</b> {wiz.sedTipo}</div>
-                    {wiz.sedVia  && <div><b>Via:</b> {wiz.sedVia}</div>}
-                    {wiz.sedDose && <div><b>Dose:</b> {wiz.sedDose}</div>}
-                    {wiz.sedVet  && <div><b>Vet. Anest.:</b> {wiz.sedVet}</div>}
-                    {wiz.sedObs  && <div style={{ color: '#777', fontStyle: 'italic' }}>{wiz.sedObs}</div>}
-                  </div>
-                ) : <div style={{ fontSize: 10, color: '#aaa' }}>Não informada</div>}
+                {(() => {
+                  const rows = (wiz.sedRows || []).filter(r => r && (r.tipo || r.tempo || r.quantidade));
+                  if (!rows.length && !wiz.sedTipo) return <div style={{ fontSize: 10, color: '#aaa' }}>Não informada</div>;
+                  return (
+                    <div style={{ fontSize: 10, lineHeight: 1.7 }}>
+                      {(wiz.sedVetConsultorio || wiz.sedVetNome) && (
+                        <div style={{ marginBottom: 4 }}><b>Veterinário presente:</b> {[wiz.sedVetConsultorio, wiz.sedVetNome].filter(Boolean).join(' — ')}</div>
+                      )}
+                      {rows.length > 0 && (
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+                          <thead>
+                            <tr>
+                              <th style={{ textAlign: 'left', borderBottom: '1px solid #ddd', padding: '2px 4px', color: '#888', fontSize: 9, textTransform: 'uppercase' }}>Horário</th>
+                              <th style={{ textAlign: 'left', borderBottom: '1px solid #ddd', padding: '2px 4px', color: '#888', fontSize: 9, textTransform: 'uppercase' }}>Sedação</th>
+                              <th style={{ textAlign: 'left', borderBottom: '1px solid #ddd', padding: '2px 4px', color: '#888', fontSize: 9, textTransform: 'uppercase' }}>Quantidade</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map((r, i) => (
+                              <tr key={i}>
+                                <td style={{ borderBottom: '1px solid #f0f0f0', padding: '2px 4px' }}>{r.tempo || '—'}</td>
+                                <td style={{ borderBottom: '1px solid #f0f0f0', padding: '2px 4px' }}>{r.tipo || '—'}</td>
+                                <td style={{ borderBottom: '1px solid #f0f0f0', padding: '2px 4px' }}>{r.quantidade || '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      {!rows.length && wiz.sedTipo && <div><b>Tipo:</b> {wiz.sedTipo}</div>}
+                      {wiz.sedVia  && <div><b>Via:</b> {wiz.sedVia}</div>}
+                      {wiz.sedDose && <div><b>Dose:</b> {wiz.sedDose}</div>}
+                      {wiz.sedObs  && <div style={{ color: '#777', fontStyle: 'italic', marginTop: 3 }}>{wiz.sedObs}</div>}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
-            {/* Examinação Pré-Atendimento (Gauges) */}
-            {wiz.condScore && (
-              <div style={{ border: '1px solid #ddd', borderRadius: 4, padding: '8px 12px', marginBottom: 8, background: '#fafafa' }}>
-                <div style={{ textAlign: 'center', fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#555', marginBottom: 8 }}>Score de Condição — {wiz.condScore}/10</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2px 1fr' }}>
-                  <div>
-                    <div style={{ textAlign: 'center', fontSize: 9, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Direita</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-around' }}>
-                      <Gauge pct={condPct} label="% Oclusão" />
-                      <Gauge pct={Math.min(condPct * .9, 100)} label="Ângulo Molares" />
-                      <Gauge pct={Math.min(condPct * .8, 100)} label="Excursão Lateral" />
-                    </div>
-                  </div>
-                  <div style={{ background: '#ddd', width: 1, margin: '0 8px' }} />
-                  <div>
-                    <div style={{ textAlign: 'center', fontSize: 9, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Esquerda</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-around' }}>
-                      <Gauge pct={Math.min(condPct * .8, 100)} label="Excursão Lateral" />
-                      <Gauge pct={Math.min(condPct * .9, 100)} label="Ângulo Molares" />
-                      <Gauge pct={condPct} label="% Oclusão" />
-                    </div>
-                  </div>
-                </div>
-                <div style={{ textAlign: 'center', marginTop: 6, fontSize: 9, color: '#777' }}>Movimento Rostral / Caudal — Ângulo dos Incisores</div>
-              </div>
-            )}
+            {/* Exame de oclusão real registrado no Passo 3 (Pré e Pós) */}
+            {preExam5 && <ExamRow5 title="Avaliação Pré-Atendimento" exam={preExam5} />}
+            {postExam5 && <ExamRow5 title="Avaliação Pós-Atendimento" exam={postExam5} />}
 
             {/* Passo 3 — Gráfico Odontológico */}
             <SecDiv label="Gráfico Odontológico" />
-            {wiz.chartImage
-              ? <img src={wiz.chartImage} alt="Gráfico odontológico" style={{ width:'100%', maxHeight:220, objectFit:'contain', border:'1px solid #eee', borderRadius:4, marginBottom:8 }} />
+            {chartImg
+              ? <img src={chartImg} alt="Gráfico odontológico" style={{ width:'100%', maxHeight:220, objectFit:'contain', border:'1px solid #eee', borderRadius:4, marginBottom:8 }} />
               : <div style={{ border:'1px dashed #ccc', borderRadius:4, padding:'14px 12px', marginBottom:8, background:'#f9f9f9', textAlign:'center', color:'#bbb', fontSize:11, minHeight:80 }}>
                   [ Gráfico será incluído automaticamente ao passar pelo Passo 3 ]
                 </div>
@@ -1929,25 +1992,29 @@
             <SecDiv label={semValores ? 'Próximo Retorno' : 'Faturamento e Próximo Retorno'} />
             {(() => {
               const findingsTotal = Object.values(wiz.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
-              const charges = parseFloat(wiz.charges||0);
-              const callout = parseFloat(wiz.callout||0);
-              const tax = parseFloat(wiz.taxRate||0);
-              const total = (charges + callout) * (1 + tax/100);
+              /* Mesma conta do Passo 6: charges preenchido substitui o total
+                 dos tratamentos; imposto sobre o subtotal. */
+              const treatCharge = (wiz.charges !== '' && wiz.charges !== undefined && wiz.charges !== null) ? (Number(wiz.charges) || 0) : findingsTotal;
+              const callout = Number(wiz.callout) || 0;
+              const tax = Number(wiz.taxRate) || 0;
+              const subtotal = treatCharge + callout;
+              const taxAmt = subtotal * tax / 100;
+              const total = subtotal + taxAmt;
               return (
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 20px', marginBottom:8 }}>
                   {semValores ? (
                     <div style={{ fontSize:10, color:'#888', fontStyle:'italic' }}>Valores omitidos deste laudo (atendimento volante).</div>
                   ) : (
                   <div style={{ fontSize:10 }}>
-                    {findingsTotal > 0 && <div style={{ marginBottom:3 }}><b>Tratamentos (Passo 4):</b> R$ {findingsTotal.toFixed(2)}</div>}
-                    {charges > 0 && <div style={{ marginBottom:3 }}><b>Cobranças adicionais:</b> R$ {charges.toFixed(2)}</div>}
+                    {treatCharge > 0 && <div style={{ marginBottom:3 }}><b>Tratamentos:</b> R$ {treatCharge.toFixed(2)}</div>}
                     {callout > 0 && <div style={{ marginBottom:3 }}><b>Chamada / Visita:</b> R$ {callout.toFixed(2)}</div>}
-                    {(findingsTotal > 0 || charges > 0 || callout > 0) && (
+                    {taxAmt > 0 && <div style={{ marginBottom:3 }}><b>Imposto ({tax}%):</b> R$ {taxAmt.toFixed(2)}</div>}
+                    {(treatCharge > 0 || callout > 0) && (
                       <div style={{ borderTop:'1px solid #eee', paddingTop:4, marginTop:4, fontWeight:700, fontSize:12 }}>
-                        Total: R$ {(findingsTotal + total).toFixed(2)}
+                        Total: R$ {total.toFixed(2)}
                       </div>
                     )}
-                    {!(findingsTotal > 0 || charges > 0 || callout > 0) && <div style={{ color:'#aaa', fontStyle:'italic' }}>A preencher no Passo 6.</div>}
+                    {!(treatCharge > 0 || callout > 0) && <div style={{ color:'#aaa', fontStyle:'italic' }}>A preencher no Passo 6.</div>}
                     {wiz.paid && <div style={{ color:'#14a8a0', fontWeight:700, marginTop:4 }}>✔ PAGO — {wiz.paidType}</div>}
                     {wiz.refNum && <div style={{ color:'#888', fontSize:9 }}>Ref: {wiz.refNum}</div>}
                   </div>
@@ -2319,13 +2386,15 @@
           const url = equiFrame.contentWindow.vtEquiChartCapture
             ? await equiFrame.contentWindow.vtEquiChartCapture()
             : null;
-          if (!url) throw new Error('Captura indisponível');
-          setW({ chartImage: url });
-          return;
+          if (url) { setW({ chartImage: url }); return; }
+          throw new Error('Captura indisponível');
         } catch (e) {
-          setW({ chartImage:null });
+          /* Reserva: a imagem gerada ao salvar dentro do próprio gráfico
+             (chartSnapshot) e, em último caso, a imagem já capturada antes —
+             a prévia nunca perde o gráfico por uma captura falhar. */
+          if (equiChart && equiChart.chartSnapshot) { setW({ chartImage: equiChart.chartSnapshot }); return; }
           console.warn('[VetTooth] Não foi possível capturar o odontograma.', e);
-          window.vtToast && window.vtToast('Edições preservadas, mas a imagem da prévia falhou. Volte ao odontograma e tente novamente.', 'err');
+          if (!wiz.chartImage) window.vtToast && window.vtToast('Edições preservadas, mas a imagem da prévia falhou. Volte ao odontograma e tente novamente.', 'err');
           return;
         }
       }
