@@ -435,6 +435,17 @@ function vtTxISO(t) {
   const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : s.slice(0, 10);
 }
+/* Rodada Financeiro Real (p35): data de PAGAMENTO (caixa) da
+   transação — paidAt || date, normalizada. É a metade local da
+   fonte única de vt-flow.js (vtFlow.txDataPagamento); o Dashboard
+   usa esta para tudo que é "recebido/pago em <período>". Antes o
+   "Recebido hoje" usava vtTxISO (data de LANÇAMENTO), então a
+   baixa de um pendente antigo nunca aparecia como recebida. */
+function vtTxPagoISO(t) {
+  const s = (t && (t.paidAt || t.date)) || '';
+  const m = String(s).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s).slice(0, 10);
+}
 function vtIsReceita(t) { return t.kind === 'receita' || t.type === 'entrada'; }
 function vtIsCusto(t)   { return t.kind === 'custo'   || t.type === 'saida'; }
 function vtTxVal(t)     { return Number(t.value || t.val || 0); }
@@ -471,7 +482,10 @@ function vtIsCancel(s)  { return s === 'arquivado' || s === 'cancelado'; }
    Definições (iguais no Dashboard, em Finanças e em Relatórios):
      - faturamento do mês = receitas com date no mês (pago + pendente);
        pago e pendente são sempre mostrados separados, nunca somados
-       sem rótulo. Custo do mês = custos com date no mês.
+       sem rótulo. (p35) fatMesPago é o RECEBIDO do mês em caixa —
+       receitas pagas com data de PAGAMENTO (paidAt || date) no mês,
+       lançadas quando forem; custoMes = custos pagos com pagamento
+       no mês. Faturado/pendente seguem por competência (date).
      - ticket médio = média das receitas do período selecionado
        (start..end); nunca de todos os tempos.
      - taxa de retorno = pacientes com >1 atendimento no período /
@@ -503,9 +517,13 @@ window.vtKpiCalc = function (input) {
   const rec = tx.filter(vtIsReceita);
   const recMes = rec.filter((t) => vtTxISO(t).slice(0, 7) === ym);
   const fatMes = recMes.reduce((s, t) => s + vtTxVal(t), 0);
-  const fatMesPago = recMes.filter((t) => t.status === 'pago' || t.status === 'recebido').reduce((s, t) => s + vtTxVal(t), 0);
+  /* Rodada Financeiro Real (p35): fatMesPago = RECEBIDO no mês
+     (caixa: data de pagamento no mês, qualquer que seja a data de
+     lançamento) e custoMes = custos PAGOS com pagamento no mês —
+     mesmas definições do adaptador canônico (vt-flow.js). */
+  const fatMesPago = rec.filter((t) => (t.status === 'pago' || t.status === 'recebido') && vtTxPagoISO(t).slice(0, 7) === ym).reduce((s, t) => s + vtTxVal(t), 0);
   const fatMesPendente = recMes.filter((t) => t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
-  const custoMes = tx.filter((t) => vtIsCusto(t) && vtTxISO(t).slice(0, 7) === ym).reduce((s, t) => s + vtTxVal(t), 0);
+  const custoMes = tx.filter((t) => vtIsCusto(t) && (t.status === 'pago' || t.status === 'recebido') && vtTxPagoISO(t).slice(0, 7) === ym).reduce((s, t) => s + vtTxVal(t), 0);
   const recPeriodo = rec.filter((t) => { const iso = vtTxISO(t); return iso >= start && iso <= end; });
   const ticketN = recPeriodo.length;
   const ticket = ticketN ? recPeriodo.reduce((s, t) => s + vtTxVal(t), 0) / ticketN : 0;
@@ -619,7 +637,7 @@ function Dashboard({ setActive }) {
   const kpi = window.vtKpiResolve({ tx: txAll, ats, patients, ym: mPrefix, start: mPrefix + '-01', end: today });
   const fatMes = kpi.fatMes, custoMes = kpi.custoMes;
   const fatMesPago = kpi.fatMesPago, fatMesPendente = kpi.fatMesPendente;
-  const recebHoje = txAll.filter((t) => vtIsReceita(t) && vtTxISO(t) === today && (t.status === 'pago' || t.status === 'recebido')).reduce((s, t) => s + vtTxVal(t), 0);
+  const recebHoje = txAll.filter((t) => vtIsReceita(t) && vtTxPagoISO(t) === today && (t.status === 'pago' || t.status === 'recebido')).reduce((s, t) => s + vtTxVal(t), 0);
   const aReceber = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
   const ticket = kpi.ticket;
 

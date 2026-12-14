@@ -628,9 +628,13 @@ function vtKpiLocalFin(input) {
   const ymL = input.ym, startL = input.start, endL = input.end;
   const recMesL = tx.filter((t) => isRecL(t) && isoTx(t).slice(0, 7) === ymL);
   const fatMesL = recMesL.reduce((s2, t) => s2 + valL(t), 0);
-  const fatMesPagoL = recMesL.filter((t) => t.status === 'pago' || t.status === 'recebido').reduce((s2, t) => s2 + valL(t), 0);
+  /* Rodada Financeiro Real (p35): fatMesPago = recebido do mês em
+     CAIXA (pagamento no mês) e custoMes = custos pagos com
+     pagamento no mês — idêntico ao canônico (vt-flow.js). */
+  const isoPagoTx = (t) => { const s2 = t.paidAt || t.date || ''; const mm = s2.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return mm ? `${mm[3]}-${mm[2]}-${mm[1]}` : s2.slice(0, 10); };
+  const fatMesPagoL = tx.filter((t) => isRecL(t) && (t.status === 'pago' || t.status === 'recebido') && isoPagoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
   const fatMesPendenteL = recMesL.filter((t) => t.status === 'pendente').reduce((s2, t) => s2 + valL(t), 0);
-  const custoMesL = tx.filter((t) => isCusL(t) && isoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
+  const custoMesL = tx.filter((t) => isCusL(t) && (t.status === 'pago' || t.status === 'recebido') && isoPagoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
   const recPeriodoL = tx.filter((t) => isRecL(t) && isoTx(t) >= startL && isoTx(t) <= endL);
   const ticketNL = recPeriodoL.length;
   const ticketL = ticketNL ? recPeriodoL.reduce((s2, t) => s2 + valL(t), 0) / ticketNL : 0;
@@ -657,7 +661,16 @@ function VisaoGeralTab({ fin, save }) {
   // (pago) — o pendente entra no faturamento total, mas não no lucro.
   const storeD = (window.VtStore && window.VtStore.getData()) || {};
   const kpiFin = vtKpiLocalFin({ tx: fin.tx, ats: storeD.atendimentos || [], patients: storeD.patients || [], ym: ymNow, start: ymNow + '-01', end: finToday() });
-  const paidMonth = fin.tx.filter((t) => t.status === 'pago' && sameMonth(t.paidAt || t.date));
+  /* Rodada Financeiro Real (p35): "pago no mês" tem UMA definição
+     só — a da fonte única (vt-flow.js): status 'pago'/'recebido' e
+     DATA DE PAGAMENTO (paidAt || date) no mês. Antes esta tela
+     filtrava só status 'pago' aqui, enquanto o card ao lado usava o
+     KPI por data de lançamento: a mesma Visão Geral mostrava dois
+     "recebido do mês" diferentes, e a baixa de um pendente antigo
+     não batia com o card. Fallback local = mesma regra. */
+  const txPagoVG = (t) => (window.vtFlow && window.vtFlow.txPago) ? window.vtFlow.txPago(t) : (t.status === 'pago' || t.status === 'recebido');
+  const txDataPagVG = (t) => (window.vtFlow && window.vtFlow.txDataPagamento) ? window.vtFlow.txDataPagamento(t) : String(t.paidAt || t.date || '').slice(0, 10);
+  const paidMonth = fin.tx.filter((t) => txPagoVG(t) && sameMonth(txDataPagVG(t)));
   const receitaMesPago = paidMonth.filter((t) => t.kind === 'receita').reduce((s, t) => s + t.value, 0);
   const receitaMes = kpiFin.fatMes;
   const despesaMes = paidMonth.filter((t) => t.kind === 'custo').reduce((s, t) => s + t.value, 0);
@@ -666,9 +679,13 @@ function VisaoGeralTab({ fin, save }) {
   const ticket = kpiFin.ticket;
   const margem = receitaMesPago ? (lucro / receitaMesPago) * 100 : 0;
 
-  // receita × despesa por mês (ano corrente)
+  // receita × despesa por mês (ano corrente) — Rodada Financeiro
+  // Real (p35): o gráfico é "(recebido/pago)", então agrupa pela
+  // DATA DE PAGAMENTO (fonte única), não pela de lançamento: antes
+  // a baixa de dezembro de um pendente de julho engordava a barra
+  // de julho e a de dezembro ficava sem o dinheiro que entrou.
   const rev = Array(12).fill(0), cost = Array(12).fill(0);
-  fin.tx.forEach((t) => { if (t.status !== 'pago') return; const p = finParseLocalDate(t.date) || finParseLocalDate(t.paidAt); if (!p || p.ano !== year) return; if (t.kind === 'receita') rev[p.mes] += t.value; else cost[p.mes] += t.value; });
+  fin.tx.forEach((t) => { if (!txPagoVG(t)) return; const p = finParseLocalDate(txDataPagVG(t)); if (!p || p.ano !== year) return; if (t.kind === 'receita') rev[p.mes] += t.value; else cost[p.mes] += t.value; });
   const max = Math.max(1, ...rev, ...cost);
 
   // top 5 procedimentos (receita paga, exceto vendas) agrupados por categoria
@@ -696,7 +713,7 @@ function VisaoGeralTab({ fin, save }) {
   const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevM = prevDate.getMonth(); const prevY = prevDate.getFullYear();
   const isPrevMonth = (s) => { const p = finParseLocalDate(s); return !!p && p.mes === prevM && p.ano === prevY; };
-  const prevPaid = fin.tx.filter((t) => t.status === 'pago' && isPrevMonth(t.paidAt || t.date));
+  const prevPaid = fin.tx.filter((t) => txPagoVG(t) && isPrevMonth(txDataPagVG(t)));
   const receitaPrev = prevPaid.filter((t) => t.kind === 'receita').reduce((s, t) => s + t.value, 0);
   const despesaPrev = prevPaid.filter((t) => t.kind === 'custo').reduce((s, t) => s + t.value, 0);
   const lucroPrev = receitaPrev - despesaPrev;

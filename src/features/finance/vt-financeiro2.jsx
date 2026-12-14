@@ -35,14 +35,23 @@ function FluxoCaixaTab({ fin }) {
   const [from, setFrom] = vtUseState(finDaysAgo(30));
   const [to, setTo] = vtUseState(finToday());
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const dayOf = (t) => t.paidAt || t.date;
+  /* Rodada Financeiro Real (p35): o Fluxo lê a MESMA fonte única
+     das outras visões (vt-flow.js) — "pago" = status 'pago' OU
+     'recebido' e o dia do movimento é a DATA DE PAGAMENTO
+     normalizada (paidAt || date, aceita legado dd/mm/aaaa). Antes
+     o filtro era só status 'pago' (lançamento 'recebido' sumia do
+     período E do acumulado) e uma data fora do ISO quebrava o
+     teste de período (Invalid Date) mas continuava entrando na
+     comparação de string do acumulado — período vazio com
+     acumulado cheio. Fallback local = mesma regra. */
+  const dayOf = (t) => (window.vtFlow && window.vtFlow.txDataPagamento) ? window.vtFlow.txDataPagamento(t) : String(t.paidAt || t.date || '').slice(0, 10);
   const inRange = (iso) => {
     if (!iso) return false;
     if (period === 'mes') { const d = new Date(iso + 'T00:00:00'); return d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear(); }
     if (period === '30d') { const d = new Date(iso + 'T00:00:00'); const diff = (today - d) / 864e5; return diff >= -1 && diff < 30; }
     return iso >= from && iso <= to;
   };
-  const paid = fin.tx.filter((t) => t.status === 'pago');
+  const paid = fin.tx.filter((t) => (window.vtFlow && window.vtFlow.txPago) ? window.vtFlow.txPago(t) : (t.status === 'pago' || t.status === 'recebido'));
   const map = {};
   paid.forEach((t) => { const d = dayOf(t); if (!inRange(d)) return; (map[d] = map[d] || { in: 0, out: 0 }); if (t.kind === 'receita') map[d].in += t.value; else map[d].out += t.value; });
   const days = Object.keys(map).sort();

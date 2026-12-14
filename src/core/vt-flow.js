@@ -1089,6 +1089,32 @@
     var m = String(d).match(/(\d{2})\/(\d{2})\/(\d{4})/);
     return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
   }
+  /* ---------- Rodada Financeiro Real (p35): FONTE ÚNICA de
+     "lançamento pago e sua data" ----------
+     Antes cada tela escolhia a própria base: o KPI canônico e o
+     Dashboard agrupavam o RECEBIDO pelo date (lançamento), a Visão
+     Geral misturava date e paidAt na mesma tela, e o Fluxo usava
+     paidAt mas só aceitava status 'pago'. Resultado: a baixa de um
+     pendente antigo não aparecia como recebida em nenhuma tela de
+     resumo (o dinheiro "sumia" no mês em que entrou).
+     Definições únicas a partir daqui, consumidas por TODAS as
+     visões (Dashboard, Visão Geral, Fluxo, DRE):
+       - txPago(t): status 'pago' OU 'recebido' (as duas grafias
+         que o app grava/aceita — baixa manual grava 'pago');
+       - txDataPagamento(t): paidAt || date, normalizada p/ ISO
+         (aceita legado dd/mm/aaaa) — a data do CAIXA;
+       - txDataLancamento(t): date || paidAt, normalizada — a data
+         de COMPETÊNCIA (faturamento continua por ela). */
+  function txISOData(s) {
+    if (!s) return '';
+    var str = String(s);
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    var m = str.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    return m ? (m[3] + '-' + m[2] + '-' + m[1]) : '';
+  }
+  function txPago(t) { return !!t && (t.status === 'pago' || t.status === 'recebido'); }
+  function txDataPagamento(t) { return t ? txISOData(t.paidAt || t.date || '') : ''; }
+  function txDataLancamento(t) { return t ? txISOData(t.date || t.paidAt || '') : ''; }
   function atISOof(a) {
     var s = (a && (a.dataISO || a.date || '')) || '';
     var m = String(s).match(/^(\d{2})\/(\d{2})\/(\d{4})/);
@@ -1103,12 +1129,23 @@
     var start = input.start || (mes + '-01');
     var end = input.end || todayISO();
     var rec = tx.filter(function (t) { return t && t.kind === 'receita'; });
-    var recMes = rec.filter(function (t) { return txISOof(t).slice(0, 7) === mes; });
+    var recMes = rec.filter(function (t) { return txDataLancamento(t).slice(0, 7) === mes; });
     var soma = function (arr) { return round2(arr.reduce(function (s, t) { return s + parseMoney(t.value); }, 0)); };
-    var fatMesPago = soma(recMes.filter(function (t) { return t.status === 'pago' || t.status === 'recebido'; }));
+    /* Rodada Financeiro Real (p35): fatMes/fatMesPendente seguem
+       por COMPETÊNCIA (lançados no mês — é o faturamento), mas
+       fatMesPago é o RECEBIDO DO MÊS em regime de CAIXA: receitas
+       pagas cuja DATA DE PAGAMENTO (txDataPagamento) cai no mês,
+       tenham sido lançadas quando forem. É o mesmo número da DRE
+       em regime de caixa e do "recebido" da Visão Geral — antes
+       este campo agrupava pela data de lançamento, então a baixa
+       de um pendente de outro mês não aparecia no mês em que o
+       dinheiro entrou. custoMes segue a mesma base de caixa:
+       custos PAGOS com pagamento no mês (a "Despesas do mês" da
+       Visão Geral e os Custos de caixa da DRE). */
+    var fatMesPago = soma(rec.filter(function (t) { return txPago(t) && txDataPagamento(t).slice(0, 7) === mes; }));
     var fatMesPendente = soma(recMes.filter(function (t) { return t.status === 'pendente'; }));
-    var fatMes = round2(fatMesPago + fatMesPendente);
-    var custoMes = soma(tx.filter(function (t) { return t && t.kind === 'custo' && txISOof(t).slice(0, 7) === mes; }));
+    var fatMes = round2(soma(recMes.filter(function (t) { return txPago(t); })) + fatMesPendente);
+    var custoMes = soma(tx.filter(function (t) { return t && t.kind === 'custo' && txPago(t) && txDataPagamento(t).slice(0, 7) === mes; }));
     var recPeriodo = rec.filter(function (t) { var iso = txISOof(t); return iso >= start && iso <= end; });
     var ticketN = recPeriodo.length;
     var ticket = ticketN ? round2(soma(recPeriodo) / ticketN) : 0;
@@ -1141,6 +1178,9 @@
     VERSION: VERSION,
     parseMoney: parseMoney,
     normalizarMethod: normalizarMethod,
+    txPago: txPago,
+    txDataPagamento: txDataPagamento,
+    txDataLancamento: txDataLancamento,
     calcularTotais: calcularTotaisDispatch,
     montarItens: montarItens,
     orcamentoLiquido: orcamentoLiquido,

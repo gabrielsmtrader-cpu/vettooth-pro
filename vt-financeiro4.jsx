@@ -302,6 +302,15 @@ function ContasPagarV4() {
     window.vtToast && window.vtToast('Conta baixada como paga.', 'ok');
   };
 
+  /* Rodada Financeiro Real (p35): excluir conta a pagar — a aba
+     só tinha Pagar e Editar, e um item de teste antigo ficou sem
+     como sair daqui (pedido do Gabriel). Confirmação via vtConfirm. */
+  const delConta = async (c) => {
+    if (window.vtConfirm && !(await window.vtConfirm('Excluir a conta "' + (c.descricao || 'sem descrição') + '" (' + f4Money(f4ParseMoney(c.valor)) + ')? Esta ação não pode ser desfeita.', { title: 'Excluir conta a pagar', confirmLabel: 'Excluir' }))) return;
+    saveContas(contas.filter((x) => x.id !== c.id));
+    window.vtToast && window.vtToast('Conta excluída.', 'ok');
+  };
+
   const CATS = ['Aluguel', 'Folha de pagamento', 'Insumos', 'Fornecedores', 'Luz', 'Água', 'Internet', 'Imposto', 'Manutenção', 'Software', 'Contador', 'Marketing', 'Empréstimo', 'Outro'];
 
   const saveConta = (f) => {
@@ -365,6 +374,7 @@ function ContasPagarV4() {
                 <span style={{ display: 'flex', gap: 4 }}>
                   {!c.pago && <button style={{ fontSize: 11, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--green)', color: 'var(--green)', background: 'var(--green-t)', cursor: 'pointer', fontWeight: 700 }} onClick={() => baixar(c.id)}>Pagar</button>}
                   <button style={{ fontSize: 11, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--line)', color: 'var(--muted)', background: 'var(--card)', cursor: 'pointer' }} onClick={() => setModal(c)}>✏️</button>
+                  <button style={{ fontSize: 11, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--line)', color: 'var(--red)', background: 'var(--card)', cursor: 'pointer' }} onClick={() => delConta(c)} title="Excluir conta">🗑️</button>
                 </span>
               </div>
             );
@@ -445,8 +455,9 @@ function ContasPagarForm({ data, cats, onClose, onSave }) {
    - Faturado  = receitas com date no mês, todos os status
      (= VtFlow.calcularTotais.fatMes do mês);
    - Recebido  = receitas pago/recebido (competência: bucket
-     por date = fatMesPago; caixa: bucket paidAt||date, a base
-     que esta DRE sempre usou no regime de caixa);
+     por date; caixa: bucket paidAt||date — que a Rodada
+     Financeiro Real (p35) unificou com o fatMesPago do KPI:
+     "recebido do mês" é caixa em todas as telas);
    - Custos    = competência: custos com date no mês, todos os
      status (= custoMes); caixa: só pagos, bucket paidAt||date
      (a "Despesas" desta DRE no regime de caixa);
@@ -787,6 +798,7 @@ function AReceberV4() {
           <span className="fin-tagm pend">Pendente</span>
           <span className="fin-amt down">{f4Money(t.value || t.val || 0)}</span>
           <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>
+          <button className="fin-del" onClick={() => excluirTx(t)} title="Excluir lançamento">×</button>
         </div>
       ))}
     </div>
@@ -797,6 +809,16 @@ function AReceberV4() {
     return found ? found.label : (t.method || '—');
   };
   const openModal = (t) => { setPaidDate(f4Today()); setParcelas(Number(t.parcelas) || 1); setModal(t); };
+  /* Rodada Financeiro Real (p35): excluir lançamento pendente
+     (pedido do Gabriel: itens antigos/teste sem botão de excluir).
+     Vale para a visão corrente E para o Histórico — os dois usam
+     este mesmo renderGroups. Só pendentes têm o botão (recebido
+     não se apaga daqui); confirmação sempre via vtConfirm. */
+  const excluirTx = async (t) => {
+    if (window.vtConfirm && !(await window.vtConfirm('Excluir o lançamento "' + (t.desc || 'sem descrição') + '" (' + f4Money(t.value || t.val || 0) + ')? Esta ação não pode ser desfeita.', { title: 'Excluir lançamento', confirmLabel: 'Excluir' }))) return;
+    saveFin({ ...fin, tx: tx.filter((x) => x.id !== t.id) });
+    window.vtToast && window.vtToast('Lançamento excluído.', 'ok');
+  };
   const doBaixa = (method) => {
     if (!window.vtDarBaixaFin) { window.vtToast && window.vtToast('Módulo financeiro v1 não carregado.', 'err'); return; }
     const res = window.vtDarBaixaFin(fin, saveFin, modal.id, method, method === 'credito_parc' ? parcelas : null, paidDate);
@@ -931,10 +953,15 @@ function FinancasModuleV4() {
     return g === 'a_receber' ? 'a_receber' : 'visao';
   });
   const [det, setDet] = vtUseState('dre');
-  const [fin, setFin] = vtUseState(() => {
-    const d = window.VtStore && window.VtStore.getData();
-    return (d && d.fin) || { tx: [] };
-  });
+  /* Rodada Financeiro Real (p35): o `fin` das abas de Detalhes
+     (DRE, Contas e Cartões, Conciliação) NÃO é mais um estado
+     congelado na montagem do módulo — era um useState lido uma
+     única vez, então a baixa feita no A Receber na mesma sessão
+     não aparecia na DRE ("Detalhes sem os valores verdadeiros").
+     Agora é leitura FRESCA do store a cada render: trocar de aba
+     (que é o que acontece depois de uma baixa) já mostra o dado
+     atual, sem estado próprio para dessincronizar. */
+  const fin = ((window.VtStore && window.VtStore.getData()) || {}).fin || { tx: [] };
 
   /* Item 4 — barra enxuta: 17 abas → 6.
      - "A Pagar" é a atual Contas a Pagar (ContasPagarV4), só o rótulo muda.
