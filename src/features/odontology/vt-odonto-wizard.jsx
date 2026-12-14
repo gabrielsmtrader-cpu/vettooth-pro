@@ -1567,8 +1567,16 @@
         left: { exc: excMap(l.excursao), mol: molMap(l.molar), oc: l.oclusao != null ? l.oclusao : 80 },
       };
     };
-    const preExam5 = normExam5(wiz.equiChart && wiz.equiChart.preExam);
-    const postExam5 = normExam5(wiz.equiChart && wiz.equiChart.postExam);
+    const examDone5 = (raw, flag) => {
+      if (typeof flag === 'boolean') return flag;
+      if (!raw || typeof raw !== 'object') return false;
+      const isNew = raw.inc != null || raw.ros != null || (raw.right && raw.right.exc != null) || (raw.left && raw.left.exc != null);
+      if (!isNew) return true; /* formato legado: registrado pelos medidores antigos */
+      const n = normExam5(raw); if (!n) return false;
+      return !(n.inc === 'Normal' && n.ros === 'Un-Restricted' && n.right.exc === 'Un-Restricted' && n.right.mol === 'Normal' && n.right.oc === 100 && n.left.exc === 'Un-Restricted' && n.left.mol === 'Normal' && n.left.oc === 100);
+    };
+    const preExam5 = examDone5(wiz.equiChart && wiz.equiChart.preExam, wiz.equiChart && wiz.equiChart.preExamDone) ? normExam5(wiz.equiChart && wiz.equiChart.preExam) : null;
+    const postExam5 = examDone5(wiz.equiChart && wiz.equiChart.postExam, wiz.equiChart && wiz.equiChart.postExamDone) ? normExam5(wiz.equiChart && wiz.equiChart.postExam) : null;
 
     const loadPrev = () => {
       if (!wiz.patientId) return;
@@ -1976,7 +1984,6 @@
 
             {/* Exame de oclusão real registrado no Passo 3 (Pré e Pós) */}
             {preExam5 && <ExamRow5 title="Avaliação Pré-Atendimento" exam={preExam5} />}
-            {postExam5 && <ExamRow5 title="Avaliação Pós-Atendimento" exam={postExam5} />}
 
             {/* Passo 3 — Gráfico Odontológico */}
             <SecDiv label="Gráfico Odontológico" />
@@ -1986,6 +1993,8 @@
                   [ Gráfico será incluído automaticamente ao passar pelo Passo 3 ]
                 </div>
             }
+
+            {postExam5 && <ExamRow5 title="Avaliação Pós-Atendimento" exam={postExam5} />}
 
             {/* Faturamento e Próximo Retorno — sempre visível (no laudo
                 volante sem valores, o bloco financeiro some — p29) */}
