@@ -893,7 +893,7 @@
                 fontWeight: (condSlider === i+1) ? 700 : 400 }}>{l}</span>
             ))}
           </div>
-          <input type="range" min={1} max={11} step={1} value={condSlider} aria-label="Score de Condição" aria-valuetext={condSlider === 11 ? 'Não avaliado' : `${condSlider} de 10`} style={{ '--filled': `${condSlider === 11 ? 0 : (condSlider - 1) * 10}%` }}
+          <input type="range" min={1} max={11} step={1} value={condSlider} aria-label="Score de Condição" aria-valuetext={condSlider === 11 ? 'Não avaliado' : `${condSlider} de 10`} style={{ '--filled': `${condSlider === 11 ? 100 : (condSlider - 1) * 10}%` }}
             onChange={e => setCondScore(Number(e.target.value))}
             className="vt-s2-range" />
         </div>
@@ -907,7 +907,7 @@
                 fontWeight: ltIdx === i ? 700 : 400, whiteSpace:'nowrap' }}>{l}</span>
             ))}
           </div>
-          <input type="range" min={0} max={LT_SLOTS.length - 1} step={1} value={ltIdx} aria-label="Último Tratamento" aria-valuetext={LT_SLOTS[ltIdx]} style={{ '--filled': `${ltIdx === LT_SLOTS.length - 1 ? 0 : (ltIdx / (LT_SLOTS.length - 1)) * 100}%` }}
+          <input type="range" min={0} max={LT_SLOTS.length - 1} step={1} value={ltIdx} aria-label="Último Tratamento" aria-valuetext={LT_SLOTS[ltIdx]} style={{ '--filled': `${ltIdx === LT_SLOTS.length - 1 ? 100 : (ltIdx / (LT_SLOTS.length - 1)) * 100}%` }}
             onChange={e => setW({ lastTreatment: LT_SLOTS[Number(e.target.value)] })}
             className="vt-s2-range" />
         </div>
