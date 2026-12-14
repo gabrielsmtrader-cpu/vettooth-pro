@@ -120,6 +120,281 @@ const OG_FIND = {
 };
 
 Object.assign(window, { OdGauge, OdExamGauges, OG_GAUGES, OG_FIND });
+/* ============================================================
+   EXAME DE OCLUSÃO PRÉ/PÓS — seleção por ícones (referência de
+   Gabriel, 2026-12-14; arte em exam-icons.js / OG_EXAM_ICONS)
+   Modelo novo: { inc, ros, right:{exc,mol,oc}, left:{exc,mol,oc} }
+   O modelo antigo (gauges numéricos por lado) é convertido na
+   leitura, sem perder os gráficos já salvos.
+   ============================================================ */
+const OG_EXAM_ANG = ['Normal', 'Steep', 'Reverse', 'Flat'];
+const OG_EXAM_ROS = ['Un-Restricted', 'Restricted', 'None'];
+const OG_EXAM_EXC = ['None', 'Restricted', 'Un-Restricted'];
+const OG_EXAM_DEF = { inc: 'Normal', ros: 'Un-Restricted', right: { exc: 'Un-Restricted', mol: 'Normal', oc: 100 }, left: { exc: 'Un-Restricted', mol: 'Normal', oc: 100 } };
+
+function ogExamNormalize(exam) {
+  if (!exam || typeof exam !== 'object') return null;
+  if (exam.inc != null || exam.ros != null || (exam.right && exam.right.exc != null) || (exam.left && exam.left.exc != null)) {
+    const side = (s, d) => ({ exc: (s && s.exc) || d.exc, mol: (s && s.mol) || d.mol, oc: s && s.oc != null ? s.oc : d.oc });
+    return { inc: exam.inc || OG_EXAM_DEF.inc, ros: exam.ros || OG_EXAM_DEF.ros, right: side(exam.right, OG_EXAM_DEF.right), left: side(exam.left, OG_EXAM_DEF.left) };
+  }
+  const seg = (segs, v) => segs[Math.min(segs.length - 1, Math.max(0, Math.floor(((v == null ? 50 : v) / 100) * segs.length - 1e-9)))];
+  const r = exam.right || {}; const l = exam.left || {};
+  const molMap = (v) => (seg(['Steep', 'Normal', 'Un-Restr.'], v) === 'Steep' ? 'Steep' : 'Normal');
+  const excMap = (v) => (seg(['Reduzida', 'Normal', 'Ampla'], v) === 'Reduzida' ? 'Restricted' : 'Un-Restricted');
+  return {
+    inc: seg(['Steep', 'Normal', 'Un-Restr.'], r.incisor != null ? r.incisor : l.incisor) === 'Steep' ? 'Steep' : 'Normal',
+    ros: seg(['Reduzido', 'Normal', 'Amplo'], r.rostral != null ? r.rostral : l.rostral) === 'Reduzido' ? 'Restricted' : 'Un-Restricted',
+    right: { exc: excMap(r.excursao), mol: molMap(r.molar), oc: r.oclusao != null ? r.oclusao : 80 },
+    left: { exc: excMap(l.excursao), mol: molMap(l.molar), oc: l.oclusao != null ? l.oclusao : 80 },
+  };
+}
+
+function ogExamSet(exam, field, value) {
+  const ex = ogExamNormalize(exam) || JSON.parse(JSON.stringify(OG_EXAM_DEF));
+  const next = { inc: ex.inc, ros: ex.ros, right: { ...ex.right }, left: { ...ex.left } };
+  if (field === 'inc') next.inc = value;
+  else if (field === 'ros') next.ros = value;
+  else if (field === 'excR') next.right.exc = value;
+  else if (field === 'excL') next.left.exc = value;
+  else if (field === 'molR') next.right.mol = value;
+  else if (field === 'molL') next.left.mol = value;
+  else if (field === 'ocR') next.right.oc = value;
+  else if (field === 'ocL') next.left.oc = value;
+  return next;
+}
+
+function OdExamPanel({ exam, onChange }) {
+  const ex = ogExamNormalize(exam) || OG_EXAM_DEF;
+  const icons = window.OG_EXAM_ICONS || {};
+  const cur = (field) => field === 'inc' ? ex.inc : field === 'ros' ? ex.ros : field === 'excR' ? ex.right.exc : field === 'excL' ? ex.left.exc : field === 'molR' ? ex.right.mol : ex.left.mol;
+  const opt = (field, value, icon, withLabel) => (
+    <button key={field + value} className={`oe-opt${cur(field) === value ? ' sel' : ''}`} onClick={() => onChange(field, value)}>
+      <img src={icons[icon]} alt={value} />
+      {withLabel ? <span>{value}</span> : null}
+    </button>
+  );
+  const angRow = (field, prefix) => <div className="oe-opts">{OG_EXAM_ANG.map((v) => opt(field, v, prefix + '-' + v.toLowerCase(), true))}</div>;
+  const excRow = (field) => <div className="oe-opts">{OG_EXAM_EXC.map((v) => opt(field, v, 'exc-' + v.toLowerCase(), false))}</div>;
+  const ocSlider = (field, val) => (
+    <div>
+      <div className="oe-pct"><input type="range" min="0" max="100" step="1" value={val} onChange={(e) => onChange(field, Number(e.target.value))} /></div>
+      <div className="oe-pctscale"><span>0%</span><span className="v">{val}%</span><span>100%</span></div>
+    </div>
+  );
+  return (
+    <div className="oe-panel">
+      <div className="oe-sec"><h3>ÂNGULO DOS INCISIVOS</h3>{angRow('inc', 'inc')}</div>
+      <div className="oe-sec"><h3>MOVIMENTO ROSTRAL / CAUDAL</h3><div className="oe-opts">{OG_EXAM_ROS.map((v) => opt('ros', v, 'ros-' + v.toLowerCase(), false))}</div></div>
+      <div className="oe-sec"><h3>EXCURSÃO LATERAL</h3>
+        <div className="oe-sides">
+          <div className="oe-side">{excRow('excR')}<div className="oe-sidelab">LADO DIREITO</div></div>
+          <div className="oe-side">{excRow('excL')}<div className="oe-sidelab">LADO ESQUERDO</div></div>
+        </div>
+      </div>
+      <div className="oe-sec"><h3>ÂNGULO DOS MOLARES</h3>
+        <div className="oe-sides">
+          <div className="oe-side">{angRow('molR', 'mol')}<div className="oe-sidelab">LADO DIREITO</div></div>
+          <div className="oe-side">{angRow('molL', 'mol')}<div className="oe-sidelab">LADO ESQUERDO</div></div>
+        </div>
+      </div>
+      <div className="oe-sec"><h3>PORCENTAGEM DE OCLUSÃO</h3>
+        <div className="oe-sides">
+          <div className="oe-side">{ocSlider('ocR', ex.right.oc)}<div className="oe-sidelab">LADO DIREITO</div></div>
+          <div className="oe-side">{ocSlider('ocL', ex.left.oc)}<div className="oe-sidelab">LADO ESQUERDO</div></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   DOCUMENTO DO ODONTOGRAMA — "Notas e Prévia" (modelo aprovado
+   por Gabriel em 2026-12-14): página 1 com exames pré/pós e
+   cobranças, página 2 com achados e anotações, páginas de anexos.
+   ============================================================ */
+function OgDocHead({ clinic, dateBR }) {
+  return (
+    <div className="odoc-head">
+      <div className="odoc-logo"><span className="odoc-logo-ic">🦷</span><span className="odoc-logo-tx">DENTALIS VET<small>Odontologia Veterinária</small></span></div>
+      <div className="odoc-head-r">
+        <div>Rua Serra Morena, 418, Mairiporã - SP</div>
+        <div>Tel: (11) 94772-13335 · contato@dentalisvet.com</div>
+        <div>@martinez.vetodonto · www.dentalisvet.com</div>
+        <div className="odoc-head-date">{dateBR}</div>
+      </div>
+    </div>
+  );
+}
+
+function OgDocGauges({ exam }) {
+  const icons = window.OG_EXAM_ICONS || {};
+  if (!exam) return <p className="odoc-empty">Exame não registrado.</p>;
+  const cell = (icon, label, value) => (
+    <div className="odoc-gauge">{icon ? <img src={icons[icon]} alt="" /> : null}<span>{label}</span><b>{value}</b></div>
+  );
+  const pct = (label, value) => (
+    <div className="odoc-gauge"><span className="odoc-pct">{value}%</span><span>{label}</span><b>{value}%</b></div>
+  );
+  return (
+    <div className="odoc-gauges">
+      {pct('Oclusão', exam.right.oc)}
+      {cell('mol-' + exam.right.mol.toLowerCase(), 'Ângulo Molares', exam.right.mol)}
+      {cell('exc-' + exam.right.exc.toLowerCase(), 'Excursão Lateral', exam.right.exc)}
+      {cell('ros-' + exam.ros.toLowerCase(), 'Mov. Rostral/Caudal', exam.ros)}
+      {cell('inc-' + exam.inc.toLowerCase(), 'Ângulo Incisivos', exam.inc)}
+      {cell('exc-' + exam.left.exc.toLowerCase(), 'Excursão Lateral', exam.left.exc)}
+      {cell('mol-' + exam.left.mol.toLowerCase(), 'Ângulo Molares', exam.left.mol)}
+      {pct('Oclusão', exam.left.oc)}
+    </div>
+  );
+}
+
+function OgDocumento({ chart }) {
+  const clinic = window.vtClinicInfo();
+  const pData = ogPatient(chart);
+  const ownerName = pData.owner || chart.clientName || '—';
+  const owner = ogOwnerData(ownerName);
+  const A = chart.anamnese || {};
+  const dateBR = (chart.examDate || '').split('-').reverse().join('/') || new Date().toLocaleDateString('pt-BR');
+  const sedRows2 = (A.sedRows || []).filter((r) => r.tempo || r.med || r.qtd);
+  const sedLegacy = (chart.sedationLog || []).filter((r) => r.hora || r.med || r.dose);
+  const sedRows = sedRows2.length
+    ? sedRows2.map((r) => ({ h: r.tempo, m: r.med, q: r.qtd }))
+    : sedLegacy.map((r) => ({ h: r.hora, m: r.med, q: r.dose + (r.obs ? ' · ' + r.obs : '') }));
+  const escore = A.cgeral === 'na' ? 'n/a' : (A.cgeral != null ? A.cgeral + '/10' : '—');
+  const trat = A.tratIdx != null ? (OC_TRAT[A.tratIdx] || '—') : '—';
+  const pre = ogExamNormalize(chart.preExam);
+  const post = ogExamNormalize(chart.postExam);
+  const notas = chart.notasPrev || {};
+  const temNotas = !!(notas.incisivos || notas.caninos || notas.premolares || chart.seeOverleaf);
+  const f5 = chart.findings5 || {};
+  const findByGroup = {};
+  Object.keys(f5).forEach((k) => { const parts = k.split('::'); (findByGroup[parts[0]] = findByGroup[parts[0]] || []).push(parts[1]); });
+  const toothFindings = [];
+  Object.entries(chart.marks || {}).forEach(([id, arr]) => (arr || []).forEach((m) => { if (m !== 'normal') toothFindings.push(id + ' ' + (window.markMeta ? window.markMeta(m).label : m)); }));
+  const items = chart.billing || [];
+  const totalBill = items.reduce((s, it) => s + ogMoney(it.price), 0);
+  const charge = chart.charge || {};
+  const findingsCount = Object.keys(f5).length + toothFindings.length;
+  const treatVal = charge.treatment != null ? charge.treatment : totalBill;
+  const callVal = charge.callback != null ? charge.callback : findingsCount * 70;
+  const taxVal = chart.imposto ? (treatVal + callVal) * OG_IMPOSTO : 0;
+  const grand = treatVal + callVal + taxVal;
+  const retIdx = charge.returnIdx || 0;
+  let proxTxt = '';
+  if (chart.nextAppt && chart.nextAppt.date) proxTxt = 'Retorno agendado — ' + chart.nextAppt.date.split('-').reverse().join('/');
+  else if (retIdx > 0 && chart.examDate) { const d = new Date(chart.examDate + 'T12:00:00'); d.setDate(d.getDate() + OG_RETURN_DAYS[retIdx]); proxTxt = 'Próxima Consulta: ' + OG_RETURN[retIdx] + ' — ' + d.toLocaleDateString('pt-BR'); }
+  let chartImg = chart.chartSnapshot || null;
+  if (!chartImg) { try { chartImg = gxLoadStore(chart.patientName || '').current; } catch (e) { chartImg = null; } }
+  if (!chartImg) chartImg = chart.drawing || null;
+  const photos = chart.photos || [];
+  const verse = <div className="odoc-verse">Lembrem-se do SENHOR, seu Deus. É ele que lhes dá força para serem bem-sucedidos, a fim de confirmar a aliança solene que fez com seus antepassados, como hoje se vê. Deuteronômio 8:18</div>;
+  const notaSec = (titulo, texto) => texto ? (
+    <div className="odoc-nota-sec"><h5>{titulo}</h5>{String(texto).split('\n').filter((l) => l.trim()).map((l, i) => <p key={i}>• {l.replace(/^•\s*/, '')}</p>)}</div>
+  ) : null;
+  return (
+    <div className="og-doc">
+      {/* ---------- PÁGINA 1 ---------- */}
+      <div className="odoc-page">
+        <OgDocHead clinic={clinic} dateBR={dateBR} />
+        <div className="odoc-grid">
+          <div><span>Cliente</span><b>{ownerName}</b></div>
+          <div><span>Celular</span><b>{owner.phone || '—'}</b></div>
+          <div><span>Telefone</span><b>{owner.phone2 || owner.tel || '—'}</b></div>
+          <div><span>Endereço</span><b>{owner.address || '—'}</b></div>
+          <div><span>Cavalo</span><b>{chart.patientName || '—'}</b></div>
+          <div><span>Sexo</span><b>{pData.sex || '—'}</b></div>
+          <div><span>Raça</span><b>{pData.breed || '—'}</b></div>
+          <div><span>Idade</span><b>{pData.age || '—'}</b></div>
+          <div><span>Ano Nasc.</span><b>{pData.birthYear || '—'}</b></div>
+          <div><span>Cor</span><b>{pData.color || '—'}</b></div>
+        </div>
+        <div className="odoc-vetline"><span>Veterinário: <b>{clinic.vet} · CRMV/SP 62214</b></span><span>Clínica: <b>{clinic.name}</b></span></div>
+        <div className="odoc-sec-t">Sedação</div>
+        {sedRows.length ? (
+          <table className="odoc-table">
+            <thead><tr><th>Horário</th><th>Sedação</th><th>Quantidade</th></tr></thead>
+            <tbody>{sedRows.map((r, i) => <tr key={i}><td>{r.h || '—'}</td><td>{r.m || '—'}</td><td>{r.q || '—'}</td></tr>)}</tbody>
+          </table>
+        ) : <p className="odoc-empty">Sem registro de sedação.</p>}
+        <div className="odoc-sedmeta">
+          <span>{A.sedNotas ? 'Observações da sedação: ' + A.sedNotas : 'Observações da sedação: —'}</span>
+          <span>Escore de condição <b>{escore}</b></span>
+        </div>
+        <div className="odoc-duo">
+          <div className="odoc-box grow"><div className="odoc-sec-t">Anotações Clínicas</div><p>{A.notas || '—'}</p></div>
+          <div className="odoc-box"><div className="odoc-sec-t">Último Tratamento</div><p className="odoc-center"><b>{trat}</b></p></div>
+        </div>
+        <div className="odoc-sec-t">Avaliação Pré-Atendimento</div>
+        <OgDocGauges exam={pre} />
+        {chartImg
+          ? <img className="odoc-chart" src={chartImg} alt="Odontograma" />
+          : <p className="odoc-empty">Gráfico ainda não salvo — use “Adicionar/Salvar” no Passo 3 para incluir o desenho aqui.</p>}
+        <div className="odoc-sec-t">Avaliação Pós-Atendimento</div>
+        <OgDocGauges exam={post} />
+        <div className="odoc-duo">
+          <div className="odoc-box grow"><div className="odoc-sec-t">Anotações</div><p>{temNotas ? 'Veja no verso' : '—'}</p></div>
+          <div className="odoc-box"><div className="odoc-sec-t">Anexos</div><p className="odoc-center">{photos.length ? '✓ ' + photos.length + ' foto(s)' : '—'}</p></div>
+        </div>
+        <div className="odoc-bill">
+          <div><span>Cobranças</span><b>{ogBRL(treatVal)}</b></div>
+          <div><span>Deslocamento</span><b>{ogBRL(callVal)}</b></div>
+          <div><span>Imposto</span><b>{ogBRL(taxVal)}</b></div>
+          <div className="tot"><span>Total</span><b>{ogBRL(grand)}</b></div>
+        </div>
+        <div className="odoc-next">{proxTxt ? <span>{proxTxt}</span> : <span>Próxima Consulta: —</span>}{charge.paid ? <span className="odoc-paid">✓ Pago</span> : null}</div>
+        <div className="odoc-sign"><div className="odoc-sign-line"></div><div>{clinic.vet}</div><div className="odoc-sign-crmv">CRMV/SP 62214</div></div>
+        {verse}
+      </div>
+      {/* ---------- PÁGINA 2 ---------- */}
+      <div className="odoc-page">
+        <OgDocHead clinic={clinic} dateBR={dateBR} />
+        <div className="odoc-cols">
+          <div className="odoc-col">
+            <div className="odoc-sec-t">Achados</div>
+            {Object.keys(OG_FIND).map((g) => (
+              <div key={g} className="odoc-find">
+                <div className="odoc-find-h">{g}</div>
+                {(findByGroup[g] || []).length
+                  ? (findByGroup[g] || []).map((it, i) => <p key={i}>{String(it).toUpperCase()}</p>)
+                  : <p className="odoc-dash">—</p>}
+              </div>
+            ))}
+            <div className="odoc-find">
+              <div className="odoc-find-h">Other</div>
+              {chart.findingsOther ? <p>{chart.findingsOther}</p> : <p className="odoc-dash">—</p>}
+              {toothFindings.length ? <p>{toothFindings.join(' · ')}</p> : null}
+            </div>
+          </div>
+          <div className="odoc-col">
+            <div className="odoc-sec-t">ANOTAÇÕES</div>
+            {notaSec('INCISIVOS', notas.incisivos)}
+            {notaSec('CANINOS', notas.caninos)}
+            {notaSec('PRÉ-MOLARES E MOLARES', notas.premolares)}
+            {chart.seeOverleaf ? notaSec('GERAIS', chart.seeOverleaf) : null}
+            {!temNotas ? <p className="odoc-empty">Sem anotações.</p> : null}
+          </div>
+        </div>
+        {verse}
+      </div>
+      {/* ---------- ANEXOS ---------- */}
+      {photos.length > 0 && (
+        <div className="odoc-page">
+          <OgDocHead clinic={clinic} dateBR={dateBR} />
+          <div className="odoc-sec-t">ATTACHMENTS</div>
+          <div className="odoc-photos">
+            {photos.map((p) => (
+              <figure key={p.id} className="odoc-photo"><img src={p.url} alt={p.name || 'Foto'} /><figcaption>{p.name || 'Foto'}</figcaption></figure>
+            ))}
+          </div>
+          {verse}
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 /* ============================================================
    PASSO 5 — TRATAMENTO
@@ -133,12 +408,21 @@ const P5_FIELDS = [
   { key: 'observacoes', label: 'Observações Gerais', ph: 'Outras observações relevantes…' },
 ];
 
+const OG_NOTA_SECTIONS = [
+  { key: 'incisivos', label: 'INCISIVOS', ph: 'Anotações dos incisivos…' },
+  { key: 'caninos', label: 'CANINOS', ph: 'Anotações dos caninos…' },
+  { key: 'premolares', label: 'PRÉ-MOLARES E MOLARES', ph: 'Anotações de pré-molares e molares…' },
+];
+
 function OdTratamentoStep({ chart, setChart, commit, go }) {
   const [openMeasures, setOpenMeasures] = ogUseState(false);
   const set = (k, v) => setChart((c) => ({ ...c, [k]: v }));
   const laudo = chart.laudo || {};
   const setLaudo = (k, v) => setChart((c) => ({ ...c, laudo: { ...(c.laudo || {}), [k]: v } }));
   const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.preExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, preExam: ex }; });
+  const setExamField = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v) }));
+  const setNotaPrev = (k, v) => setChart((c) => ({ ...c, notasPrev: { ...(c.notasPrev || {}), [k]: v } }));
+  const loadPrevNotas = () => { try { const d = (window.VtStore && window.VtStore.getData()) || {}; const h = (d.odontoHistory || {})[chart.patientName] || []; const prev = h[0] && h[0].data; if (prev && prev.notasPrev && (prev.notasPrev.incisivos || prev.notasPrev.caninos || prev.notasPrev.premolares)) { setChart((c) => ({ ...c, notasPrev: { ...prev.notasPrev } })); ogToast('Anotações do gráfico anterior carregadas.', 'ok'); } else ogToast('Nenhuma anotação anterior deste paciente.', 'err'); } catch (e) { ogToast('Nenhuma anotação anterior deste paciente.', 'err'); } };
   const f5 = chart.findings5 || {};
   const toggleF = (grp, item) => { const key = grp + '::' + item; setChart((c) => { const n = { ...(c.findings5 || {}) }; if (n[key]) delete n[key]; else n[key] = true; return { ...c, findings5: n }; }); };
   const sed = chart.sedationLog || [];
@@ -170,6 +454,17 @@ function OdTratamentoStep({ chart, setChart, commit, go }) {
       <div className="p5-grid">
         {/* ---------------- PAINEL ESQUERDO ---------------- */}
         <div className="p5-left">
+
+          {/* Anotações por seção — alimentam a página 2 do documento (Notas e Prévia) */}
+          <div className="od-card">
+            <div className="og-block-head"><h3>Anotações</h3><button className="od-add-item" onClick={loadPrevNotas}>+ LOAD PREVIOUS</button></div>
+            {OG_NOTA_SECTIONS.map((s) => (
+              <label key={s.key} className="p5-field" style={{ display: 'block', marginBottom: 10 }}>
+                <span>{s.label}</span>
+                <textarea className="od-note" style={{ minHeight: 64, width: '100%' }} placeholder={s.ph} value={(chart.notasPrev || {})[s.key] || ''} onChange={(e) => setNotaPrev(s.key, e.target.value)} />
+              </label>
+            ))}
+          </div>
           {/* Medidas Clínicas (colapsável) — preserva gauges, achados, sedação, cobrança */}
           <div className="od-card p5-collapse">
             <button className={`p5-collapse-head${openMeasures ? ' open' : ''}`} onClick={() => setOpenMeasures((v) => !v)}>
@@ -180,7 +475,7 @@ function OdTratamentoStep({ chart, setChart, commit, go }) {
               <div className="p5-collapse-body">
                 <div className="og-block">
                   <div className="og-block-head"><h3>Examinação Pré-Atendimento</h3><span className="og-hint">Arraste para ajustar</span></div>
-                  <OdExamGauges exam={chart.preExam} onChange={setExam} />
+                  <OdExamPanel exam={chart.preExam} onChange={setExamField} />
                 </div>
                 <div className="og-block">
                   <div className="og-block-head"><h3>Achados por Grupo</h3></div>
@@ -264,36 +559,7 @@ function OdTratamentoStep({ chart, setChart, commit, go }) {
             <span>Prévia do Laudo PDF</span>
             <button className="og-act pdf" onClick={doPrint}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M8 11l4 4 4-4M5 21h14" /></svg> Exportar PDF</button>
           </div>
-          <div className="p5-paper-scroll">
-            <div className="laudo-paper" id="laudo-paper">
-              <div className="laudo-head">
-                <div className="laudo-logo">🦷 <span>Dentalis Vet</span></div>
-                <div className="laudo-vet">{clinic.vet} · CRMV-SP 62214</div>
-                <div className="laudo-addr">Rua Serra Morena 418, Mairiporã-SP · (11) 94772-13335</div>
-              </div>
-              <div className="laudo-pdata">
-                <div><span>Paciente</span><b>{chart.patientName || '—'}</b></div>
-                <div><span>Espécie</span><b>{pData.species || '—'}</b></div>
-                <div><span>Tutor</span><b>{owner}</b></div>
-                <div><span>Data</span><b>{dateBR}</b></div>
-              </div>
-              <div className="laudo-title">Laudo Odontológico</div>
-              {P5_FIELDS.map((f) => (
-                <div key={f.key} className="laudo-sec">
-                  <div className="laudo-sec-t">{f.label}</div>
-                  <div className={`laudo-sec-b${laudo[f.key] ? '' : ' empty'}`}>{laudo[f.key] || '—'}</div>
-                </div>
-              ))}
-              <div className="laudo-foot">
-                <div className="laudo-date">{dateBR}</div>
-                <div className="laudo-sign">
-                  <div className="laudo-sign-line"></div>
-                  <div className="laudo-sign-name">{clinic.vet}</div>
-                  <div className="laudo-sign-crmv">CRMV-SP 62214</div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <div className="p5-paper-scroll"><OgDocumento chart={chart} /></div>
         </div>
       </div>
 
@@ -316,6 +582,7 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
   const [apptOpen, setApptOpen] = ogUseState(false);
   const set = (k, v) => setChart((c) => ({ ...c, [k]: v }));
   const setExam = (side, k, v) => setChart((c) => { const ex = { ...(c.postExam || { right: {}, left: {} }) }; ex[side] = { ...(ex[side] || {}), [k]: v }; return { ...c, postExam: ex }; });
+  const setExamField = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v) }));
   const clinic = window.vtClinicInfo();
   const pData = ogPatient(chart);
   const owner = pData.owner || chart.clientName || '—';
@@ -467,78 +734,11 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
       {/* Pós-atendimento */}
       <div className="od-card og-block">
         <div className="og-block-head"><h3>Examinação Pós-Atendimento</h3><span className="og-hint">Após o procedimento — para comparação antes × depois</span></div>
-        <OdExamGauges exam={chart.postExam} onChange={setExam} />
+        <OdExamPanel exam={chart.postExam} onChange={setExamField} />
       </div>
 
       {/* RELATÓRIO */}
-      <div className="od-card og-report" id="og-report">
-        <div className="og-rep-header">
-          <div className="og-rep-brand">
-            <div className="og-rep-logo">🦷</div>
-            <div>
-              <div className="og-rep-name">{clinic.name}</div>
-              <div className="og-rep-vet">{clinic.vet} · {clinic.crmv}</div>
-            </div>
-          </div>
-          <div className="og-rep-contact">
-            <div>{clinic.address}</div>
-            <div>Tel {clinic.phone} · {clinic.email}</div>
-            <div>{clinic.instagram}</div>
-          </div>
-        </div>
-
-        <div className="og-rep-title">Relatório Odontológico</div>
-
-        {/* Dados cliente/paciente */}
-        <div className="og-rep-sec">Dados do Cliente e Paciente</div>
-        <div className="og-rep-grid">
-          <div><span>Paciente</span><b>{chart.patientName || '—'}</b></div>
-          <div><span>Espécie / Raça</span><b>{[pData.species, pData.breed].filter((x) => x && x !== '—').join(' · ') || '—'}</b></div>
-          <div><span>Tutor / Cliente</span><b>{owner}</b></div>
-          <div><span>Telefone</span><b>{phone || '—'}</b></div>
-          <div><span>Data do exame</span><b>{dateBR || '—'}</b></div>
-          <div><span>Veterinário</span><b>{clinic.vet}</b></div>
-        </div>
-
-        {/* Sedação */}
-        <div className="og-rep-sec">Sedação</div>
-        {sed.length ? (
-          <table className="og-rep-table">
-            <thead><tr><th>Hora</th><th>Medicamento</th><th>Dose</th><th>Observação</th></tr></thead>
-            <tbody>{sed.map((r, i) => <tr key={i}><td>{r.hora || '—'}</td><td>{r.med || '—'}</td><td>{r.dose || '—'}</td><td>{r.obs || '—'}</td></tr>)}</tbody>
-          </table>
-        ) : <p className="og-rep-empty">Sem registro de sedação.</p>}
-
-        {/* Resumo de achados */}
-        <div className="og-rep-sec">Resumo de Achados</div>
-        {Object.keys(findByGroup).length === 0 && toothFindings.length === 0
-          ? <p className="og-rep-empty">Nenhum achado registrado.</p>
-          : <div className="og-rep-findings">
-              {Object.entries(findByGroup).map(([g, list]) => (
-                <div key={g} className="og-rep-fgroup"><b>{g}:</b> {list.join(', ')}</div>
-              ))}
-              {toothFindings.length > 0 && (
-                <div className="og-rep-fgroup"><b>Odontograma:</b> {toothFindings.map((t, i) => <span key={i} className="og-rep-tooth">{t.id} {t.label}</span>)}</div>
-              )}
-            </div>}
-
-        {/* Comparativo pré × pós */}
-        <div className="og-rep-sec">Comparativo Pré × Pós-Atendimento</div>
-        <div className="og-compare">
-          {['right', 'left'].map((side) => (
-            <div key={side} className="og-compare-side">
-              <div className="og-compare-title">Lado {side === 'right' ? 'Direito' : 'Esquerdo'}</div>
-              <table className="og-rep-table compact">
-                <thead><tr><th>Medida</th><th>Pré</th><th>Pós</th></tr></thead>
-                <tbody>
-                  {OG_GAUGES.map((g) => { const lab = metricLabel(g); const pre = (chart.preExam && chart.preExam[side] && chart.preExam[side][g.key] != null) ? chart.preExam[side][g.key] : g.def; const pos = (chart.postExam && chart.postExam[side] && chart.postExam[side][g.key] != null) ? chart.postExam[side][g.key] : g.def; return (
-                    <tr key={g.key}><td>{g.label}</td><td>{lab(pre)}</td><td className="og-pos">{lab(pos)}</td></tr>
-                  ); })}
-                </tbody>
-              </table>
-            </div>
-          ))}
-        </div>
+      <OgDocumento chart={chart} />
 
         {/* See overleaf */}
         <div className="og-rep-sec">Notas Adicionais (See overleaf)</div>
@@ -552,8 +752,6 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
         </div>
 
         <div className="og-rep-total"><span>Total do atendimento</span><strong>{ogBRL(grand)}</strong></div>
-      </div>
-
       {/* ações dentro da visualização */}
       <div className="og-actions og-noprint">
         <button className="og-act pdf" onClick={doExport}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M8 11l4 4 4-4M5 21h14" /></svg> Exportar PDF</button>
@@ -926,6 +1124,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
   const [showAttach, setShowAttach] = React.useState(false);
   const [lastCapture, setLastCapture] = React.useState(null);
   const [prevOpen, setPrevOpen] = React.useState(false);
+  const [examTab, setExamTab] = React.useState(null);
   const [activeView, setActiveView] = React.useState(null);
   const name = chart.patientName || '';
   const dateBR = (chart.examDate || '').split('-').reverse().join('/') || new Date().toLocaleDateString('pt-BR');
@@ -1223,7 +1422,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
       const url = window.vtEquiChartCapture && await window.vtEquiChartCapture();
       if (!url) throw Error('Captura indisponível');
       const saved = gxSaveStore(name, url, { drawing: base.toDataURL('image/png'), toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) } });
-      setLastCapture(url); setShowAttach(true);
+      setLastCapture(url); setShowAttach(true); setChart((c) => ({ ...c, chartSnapshot: url }));
       ogToast(saved ? 'Gráfico salvo no histórico do paciente.' : 'Prévia gerada. Entre na sua conta para salvar no histórico.', saved ? undefined : 'err');
     } catch (error) {
       ogToast('Não foi possível gerar a imagem do odontograma. Suas edições continuam na tela; tente novamente.', 'err');
@@ -1237,6 +1436,8 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
     setChart((c) => ({ ...c, drawing: entry.data.drawing || null, toothFills: { ...(entry.data.toothFills || {}) }, gmarks: [...(entry.data.gmarks || [])], clinicalByTooth:{ ...(entry.data.clinicalByTooth || {}) }, viewEdits:{ ...(entry.data.viewEdits || {}) } }));
   };
   const loadPrevious = () => { const s = gxLoadStore(name); if (s.current) { loadEntry({ url: s.current, data: s.currentData }); ogToast('Gráfico anterior carregado.'); } else ogToast('Nenhum gráfico salvo para este paciente.', 'err'); };
+  const setPreExam = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v) }));
+  const setPostExam = (field, v) => setChart((c) => ({ ...c, postExam: ogExamSet(c.postExam, field, v) }));;
 
   /* anexos */
   const fileRef = React.useRef(null);
@@ -1431,6 +1632,16 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
         </div>
       )}
 
+
+      {/* Exame de oclusão Pré/Pós — painéis sobre o gráfico (referência de Gabriel) */}
+      <button className="gx-exam-tab pre" onClick={() => setExamTab('pre')}>Exame Pré-Atendimento »</button>
+      <button className="gx-exam-tab post" onClick={() => setExamTab('post')}>« Exame Pós-Atendimento</button>
+      {examTab && (
+        <div className={`gx-exam-drawer ${examTab}`}>
+          <div className="gx-exam-head"><span>{examTab === 'pre' ? 'Exame Pré-Atendimento' : 'Exame Pós-Atendimento'}</span><button className="od-panel-x" onClick={() => setExamTab(null)}>×</button></div>
+          <OdExamPanel exam={examTab === 'pre' ? chart.preExam : chart.postExam} onChange={examTab === 'pre' ? setPreExam : setPostExam} />
+        </div>
+      )}
       <div className="od-step-actions"><button className="od-back-btn" onClick={() => go('anamnese')}>← Anterior</button><button className="od-next" onClick={() => go('achados')}>Próximo →</button></div>
     </div>
   );

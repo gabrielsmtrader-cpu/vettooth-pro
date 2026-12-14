@@ -949,6 +949,94 @@ body.od-wizard-embed .gx-head-btns .gx-hbtn:last-child { display:none; }
 @media print { .gx-head, .gx-sub, .gx-toolbar, .gx-controls, .gx-bottom, .gx-attach { display:none !important; } }
 </style>
 
+<style>
+/* ===== Exame de Oclusão Pré/Pós — painéis por ícones + Documento (Notas e Prévia) ===== */
+.oe-panel { padding: 4px 2px; }
+.oe-sec { border-bottom: 1px solid #e2e6ea; padding: 14px 6px 16px; }
+.oe-sec h3 { text-align: center; color: #2f5f8f; font-size: 14px; letter-spacing: .12em; margin: 0 0 12px; font-weight: 700; }
+.oe-opts { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.oe-opt { background: none; border: none; cursor: pointer; text-align: center; padding: 4px 2px; color: #9aa3ad; font-family: inherit; }
+.oe-opt img { width: 74px; height: 74px; object-fit: contain; display: block; margin: 0 auto 3px; border-radius: 50%; background: #fff; }
+.oe-opt span { font-size: 13.5px; display: block; }
+.oe-opt.sel { color: #2f5f8f; }
+.oe-opt.sel span { font-weight: 700; }
+.oe-opt.sel img { box-shadow: 0 0 0 3px #2f5f8f; filter: sepia(1) saturate(3.4) hue-rotate(178deg) brightness(.94); }
+.oe-sides { display: flex; }
+.oe-side { flex: 1; padding: 0 6px; min-width: 0; }
+.oe-side + .oe-side { border-left: 1px solid #e2e6ea; }
+.oe-sidelab { background: #e8ebee; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .14em; padding: 5px; margin: 10px -6px -6px; color: #333; }
+.oe-pct { display: flex; align-items: center; padding: 2px 8px 0; }
+.oe-pct input[type=range] { flex: 1; accent-color: #2f5f8f; height: 30px; }
+.oe-pctscale { display: flex; justify-content: space-between; font-size: 12px; color: #8a939c; padding: 0 8px; }
+.oe-pctscale .v { color: #333; font-weight: 700; font-size: 14px; }
+.gx-exam-tab { position: fixed; top: 118px; z-index: 240; background: #2f6fb2; color: #fff; border: none; font-size: 14px; font-weight: 700; padding: 10px 15px; cursor: pointer; box-shadow: 0 3px 10px rgba(20,40,70,.3); font-family: inherit; }
+.gx-exam-tab.pre { left: 0; border-radius: 0 10px 10px 0; }
+.gx-exam-tab.post { right: 0; border-radius: 10px 0 0 10px; background: #00b39b; }
+.gx-exam-drawer { position: fixed; top: 0; bottom: 0; width: min(880px, 94vw); background: #fff; z-index: 260; overflow-y: auto; box-shadow: 0 0 34px rgba(20,40,70,.35); padding-bottom: 22px; }
+.gx-exam-drawer.pre { left: 0; }
+.gx-exam-drawer.post { right: 0; }
+.gx-exam-head { background: #ccd3da; padding: 13px 18px; font-size: 17px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 2; }
+/* ===== Documento ===== */
+.og-doc { display: flex; flex-direction: column; gap: 18px; }
+.odoc-page { background: #fff; border: 1px solid #cfd6dd; box-shadow: 0 4px 18px rgba(20,40,70,.12); padding: 26px 30px 18px; font-size: 13px; color: #22303e; }
+.odoc-head { display: flex; justify-content: space-between; gap: 14px; border-bottom: 2px solid #2f5f8f; padding-bottom: 10px; }
+.odoc-logo { display: flex; align-items: center; gap: 9px; }
+.odoc-logo-ic { background: #0e5a6d; border-radius: 10px; width: 44px; height: 44px; display: grid; place-items: center; font-size: 25px; }
+.odoc-logo-tx { font-size: 19px; font-weight: 800; color: #0e5a6d; line-height: 1.05; }
+.odoc-logo-tx small { display: block; font-size: 9.5px; letter-spacing: .14em; color: #b8860b; font-weight: 700; }
+.odoc-head-r { text-align: right; font-size: 11.5px; color: #5a6a78; line-height: 1.5; }
+.odoc-head-date { font-weight: 700; color: #22303e; }
+.odoc-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px 12px; margin: 13px 0 4px; }
+.odoc-grid span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #8494a3; text-transform: uppercase; }
+.odoc-grid b { font-size: 12.5px; }
+.odoc-vetline { display: flex; justify-content: space-between; gap: 10px; background: #eef3f7; padding: 7px 10px; margin: 8px 0 4px; font-size: 12.5px; flex-wrap: wrap; }
+.odoc-sec-t { font-size: 13.5px; font-weight: 800; color: #2f5f8f; margin: 14px 0 7px; }
+.odoc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.odoc-table th { background: #e8ebee; text-align: left; padding: 5px 9px; font-size: 11px; letter-spacing: .06em; }
+.odoc-table td { border-bottom: 1px solid #e6eaee; padding: 5px 9px; }
+.odoc-sedmeta { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #45545f; margin-top: 6px; flex-wrap: wrap; }
+.odoc-duo { display: flex; gap: 12px; margin-top: 6px; }
+.odoc-box { border: 1px solid #d7dee5; padding: 4px 12px 10px; }
+.odoc-box.grow { flex: 1; }
+.odoc-box p { font-size: 12.5px; margin: 0; }
+.odoc-center { text-align: center; padding-top: 6px; }
+.odoc-gauges { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.odoc-gauge { text-align: center; width: 11.5%; min-width: 62px; }
+.odoc-gauge img { width: 52px; height: 52px; object-fit: contain; display: block; margin: 0 auto 2px; }
+.odoc-gauge span { display: block; font-size: 8.8px; color: #8494a3; line-height: 1.25; min-height: 22px; }
+.odoc-gauge b { font-size: 11px; color: #2f5f8f; }
+.odoc-pct { width: 52px; height: 52px; border: 3px solid #b9c4cd; border-radius: 50%; display: grid !important; place-items: center; margin: 0 auto 2px; font-size: 12px !important; font-weight: 800; color: #2f5f8f !important; min-height: 0 !important; }
+.odoc-chart { width: 100%; border: 1px solid #e0e5ea; margin-top: 6px; }
+.odoc-bill { display: flex; gap: 10px; margin-top: 14px; }
+.odoc-bill > div { flex: 1; background: #eef3f7; padding: 8px 12px; }
+.odoc-bill span { display: block; font-size: 10px; letter-spacing: .08em; color: #8494a3; text-transform: uppercase; }
+.odoc-bill b { font-size: 15px; }
+.odoc-bill .tot { background: #2f5f8f; color: #fff; }
+.odoc-bill .tot span { color: #cfe0ef; }
+.odoc-next { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12.5px; flex-wrap: wrap; }
+.odoc-paid { color: #0a7a5c; font-weight: 800; }
+.odoc-sign { margin: 20px 0 4px auto; width: 230px; text-align: center; font-size: 12px; }
+.odoc-sign-line { border-top: 1px solid #66727e; margin-bottom: 4px; }
+.odoc-sign-crmv { color: #8494a3; font-size: 10.5px; }
+.odoc-verse { margin-top: 14px; border-top: 1px solid #e0e5ea; padding-top: 7px; font-size: 10px; color: #93a1ad; font-style: italic; text-align: center; }
+.odoc-cols { display: flex; gap: 22px; }
+.odoc-col { flex: 1; min-width: 0; }
+.odoc-find { margin-bottom: 10px; }
+.odoc-find-h { background: #e8ebee; font-weight: 700; font-size: 12px; padding: 5px 9px; margin-bottom: 5px; }
+.odoc-find p { font-size: 12px; margin: 2px 0 2px 9px; }
+.odoc-dash { color: #aab4bd; }
+.odoc-nota-sec { margin-bottom: 12px; }
+.odoc-nota-sec h5 { font-size: 12px; letter-spacing: .06em; color: #2f5f8f; margin: 0 0 4px; }
+.odoc-nota-sec p { font-size: 12.5px; margin: 2px 0; }
+.odoc-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.odoc-photo { margin: 0; }
+.odoc-photo img { width: 100%; height: 150px; object-fit: cover; border: 1px solid #d7dee5; display: block; }
+.odoc-photo figcaption { font-size: 11px; color: #66727e; padding-top: 3px; }
+.odoc-empty { color: #93a1ad; font-size: 12.5px; padding: 6px 0; }
+@media (max-width: 760px) { .odoc-grid { grid-template-columns: repeat(2, 1fr); } .odoc-cols { flex-direction: column; } .odoc-bill { flex-wrap: wrap; } .odoc-gauge { width: 23%; } .gx-exam-tab { top: 76px; font-size: 12.5px; padding: 8px 11px; } }
+@media print { .odoc-page { box-shadow: none !important; border: none !important; page-break-after: always; margin: 0 !important; } .og-doc { gap: 0 !important; } .gx-exam-tab, .gx-exam-drawer { display: none !important; } }
+
+</style>
 <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
@@ -964,7 +1052,8 @@ body.od-wizard-embed .gx-head-btns .gx-hbtn:last-child { display:none; }
 <script type="text/babel" src="src/apps/equichart/vt-species-arch.jsx?v=20261006a"></script>
 <script type="text/babel" src="src/apps/equichart/odonto-ui.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/vt-odonto-especie.jsx"></script>
-<script type="text/babel" src="src/apps/equichart/vt-odonto-steps.jsx?v=20261214p2"></script>
+<script src="src/apps/equichart/exam-icons.js"></script>
+<script type="text/babel" src="src/apps/equichart/vt-odonto-steps.jsx?v=20261214np"></script>
 <script type="text/babel" src="src/apps/equichart/ui-components.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/panels.jsx"></script>
 <script type="text/babel" src="src/apps/equichart/app.jsx?v=20261006a"></script>
