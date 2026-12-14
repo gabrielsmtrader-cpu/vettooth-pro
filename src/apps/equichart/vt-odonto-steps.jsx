@@ -164,6 +164,8 @@ function ogExamSet(exam, field, value) {
   return next;
 }
 
+const ogIconKey = (prefix, v) => prefix + '-' + String(v).toLowerCase().replace(/-/g, '');
+
 function OdExamPanel({ exam, onChange }) {
   const ex = ogExamNormalize(exam) || OG_EXAM_DEF;
   const icons = window.OG_EXAM_ICONS || {};
@@ -174,8 +176,8 @@ function OdExamPanel({ exam, onChange }) {
       {withLabel ? <span>{value}</span> : null}
     </button>
   );
-  const angRow = (field, prefix) => <div className="oe-opts">{OG_EXAM_ANG.map((v) => opt(field, v, prefix + '-' + v.toLowerCase(), true))}</div>;
-  const excRow = (field) => <div className="oe-opts">{OG_EXAM_EXC.map((v) => opt(field, v, 'exc-' + v.toLowerCase(), false))}</div>;
+  const angRow = (field, prefix) => <div className="oe-opts">{OG_EXAM_ANG.map((v) => opt(field, v, ogIconKey(prefix, v), false))}</div>;
+  const excRow = (field) => <div className="oe-opts">{OG_EXAM_EXC.map((v) => opt(field, v, ogIconKey('exc', v), false))}</div>;
   const ocSlider = (field, val) => (
     <div>
       <div className="oe-pct"><input type="range" min="0" max="100" step="1" value={val} onChange={(e) => onChange(field, Number(e.target.value))} /></div>
@@ -185,7 +187,7 @@ function OdExamPanel({ exam, onChange }) {
   return (
     <div className="oe-panel">
       <div className="oe-sec"><h3>ÂNGULO DOS INCISIVOS</h3>{angRow('inc', 'inc')}</div>
-      <div className="oe-sec"><h3>MOVIMENTO ROSTRAL / CAUDAL</h3><div className="oe-opts">{OG_EXAM_ROS.map((v) => opt('ros', v, 'ros-' + v.toLowerCase(), false))}</div></div>
+      <div className="oe-sec"><h3>MOVIMENTO ROSTRAL / CAUDAL</h3><div className="oe-opts">{OG_EXAM_ROS.map((v) => opt('ros', v, ogIconKey('ros', v), false))}</div></div>
       <div className="oe-sec"><h3>EXCURSÃO LATERAL</h3>
         <div className="oe-sides">
           <div className="oe-side">{excRow('excR')}<div className="oe-sidelab">LADO DIREITO</div></div>
@@ -239,12 +241,12 @@ function OgDocGauges({ exam }) {
   return (
     <div className="odoc-gauges">
       {pct('Oclusão', exam.right.oc)}
-      {cell('mol-' + exam.right.mol.toLowerCase(), 'Ângulo Molares', exam.right.mol)}
-      {cell('exc-' + exam.right.exc.toLowerCase(), 'Excursão Lateral', exam.right.exc)}
-      {cell('ros-' + exam.ros.toLowerCase(), 'Mov. Rostral/Caudal', exam.ros)}
-      {cell('inc-' + exam.inc.toLowerCase(), 'Ângulo Incisivos', exam.inc)}
-      {cell('exc-' + exam.left.exc.toLowerCase(), 'Excursão Lateral', exam.left.exc)}
-      {cell('mol-' + exam.left.mol.toLowerCase(), 'Ângulo Molares', exam.left.mol)}
+      {cell(ogIconKey('mol', exam.right.mol) + '-i', 'Ângulo Molares', exam.right.mol)}
+      {cell(ogIconKey('exc', exam.right.exc) + '-i', 'Excursão Lateral', exam.right.exc)}
+      {cell(ogIconKey('ros', exam.ros) + '-i', 'Mov. Rostral/Caudal', exam.ros)}
+      {cell(ogIconKey('inc', exam.inc) + '-i', 'Ângulo Incisivos', exam.inc)}
+      {cell(ogIconKey('exc', exam.left.exc) + '-i', 'Excursão Lateral', exam.left.exc)}
+      {cell(ogIconKey('mol', exam.left.mol) + '-i', 'Ângulo Molares', exam.left.mol)}
       {pct('Oclusão', exam.left.oc)}
     </div>
   );
