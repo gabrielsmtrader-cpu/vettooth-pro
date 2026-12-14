@@ -872,12 +872,12 @@
 
     /* Slider CSS injected once */
     const S2_CSS = `
-      .vt-s2-range{-webkit-appearance:none;appearance:none;width:100%;height:18px;border-radius:5px;background:linear-gradient(to right,#148f88 0%,#148f88 var(--filled,0%),#e1e7ec var(--filled,0%),#e1e7ec 100%);cursor:pointer}
-      .vt-s2-range:focus-visible{outline:3px solid #173e68;outline-offset:5px}
-      .vt-s2-range::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:26px;background:transparent;cursor:ew-resize}
-      .vt-s2-range::-moz-range-thumb{width:18px;height:26px;background:transparent;border:none;cursor:ew-resize}
-      .vt-s2-range::-webkit-slider-runnable-track{height:18px;background:transparent}
-      .vt-s2-range::-moz-range-track{height:18px;background:transparent}
+      .vt-s2-range{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:linear-gradient(to right,#148f88 0%,#148f88 var(--filled,0%),#e1e7ec var(--filled,0%),#e1e7ec 100%) center/100% 12px no-repeat;cursor:pointer}
+      .vt-s2-range:focus-visible{outline:3px solid #173e68;outline-offset:2px}
+      .vt-s2-range::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:8px;background:#fff;border:2px solid #148f88;box-shadow:0 1px 5px rgba(16,42,60,.35);cursor:grab}
+      .vt-s2-range::-moz-range-thumb{width:24px;height:24px;border-radius:8px;background:#fff;border:2px solid #148f88;box-shadow:0 1px 5px rgba(16,42,60,.35);cursor:grab}
+      .vt-s2-range::-webkit-slider-runnable-track{height:28px;background:transparent}
+      .vt-s2-range::-moz-range-track{height:28px;background:transparent}
     `;
 
     return (
@@ -889,7 +889,7 @@
           <div style={{ fontWeight:700, fontSize:19, color:'#111', marginBottom:28 }}>Score de Condição</div>
           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:14, userSelect:'none' }}>
             {COND_LABELS.map((l, i) => (
-              <span key={i} style={{ flex:1, textAlign:'center', fontSize:13, color: (condSlider === i+1) ? '#3a7fc1' : '#888',
+              <span key={i} onClick={() => setCondScore(i + 1)} style={{ flex:1, minWidth:0, textAlign:'center', fontSize:13, cursor:'pointer', color: (condSlider === i+1) ? '#3a7fc1' : '#888',
                 fontWeight: (condSlider === i+1) ? 700 : 400 }}>{l}</span>
             ))}
           </div>
@@ -903,7 +903,7 @@
           <div style={{ fontWeight:700, fontSize:19, color:'#111', marginBottom:28 }}>Último Tratamento</div>
           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:14, userSelect:'none' }}>
             {LT_SLOTS.map((l, i) => (
-              <span key={i} style={{ flex:1, textAlign:'center', fontSize:11.5, color: ltIdx === i ? '#3a7fc1' : '#888',
+              <span key={i} onClick={() => setW({ lastTreatment: LT_SLOTS[i] })} style={{ flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', textAlign:'center', fontSize:11.5, cursor:'pointer', color: ltIdx === i ? '#3a7fc1' : '#888',
                 fontWeight: ltIdx === i ? 700 : 400, whiteSpace:'nowrap' }}>{l}</span>
             ))}
           </div>
