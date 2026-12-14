@@ -1045,13 +1045,73 @@ function vtAtFinalizado(a) {
 function vtAtValorTotal(a) {
   if (!a) return 0;
   const pm = (v) => (window.vtParseMoney ? window.vtParseMoney(v) : (Number(v) || 0));
-  if (a.fechamento && a.fechamento.total != null) return pm(a.fechamento.total);
+  if (a.fechamento && a.fechamento.total != null) {
+    const ft = pm(a.fechamento.total);
+    if (ft > 0) return ft;
+    /* Rodada Atendimento & Prontuário (p36, Partes D/E): MESMA regra
+       do prAtValorTotal (vt-prontuario.jsx) — fechamento com total 0,
+       sem lançamento gerado e com itens precificados é a assinatura
+       do vazamento de desconto da p32 (fechamento do Flock): vale a
+       soma dos itens. Fechamento gratuito de verdade segue 0. */
+    const si = Array.isArray(a.itens) ? a.itens.reduce((s, it) => s + pm(it.valor != null ? it.valor : it.valorUnit), 0) : 0;
+    if (si > 0 && !(Array.isArray(a.fechamento.lancamentoIds) && a.fechamento.lancamentoIds.length)) return si;
+    return ft;
+  }
   if (Array.isArray(a.itens) && a.itens.length) return a.itens.reduce((s, it) => s + pm(it.valor != null ? it.valor : it.valorUnit), 0);
   if (a.value != null && a.value !== '') return pm(a.value);
   return (Number(a.valorTotal) || Number(a.total) || 0) + ((a.procedimentos || []).reduce((x, pr) => x + (Number(pr.valor) || Number(pr.price) || 0), 0));
 }
 
-function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
+/* Rodada Atendimento & Prontuário (p36, Parte E): agregação ÚNICA da
+   ficha do responsável — regra geral para TODOS os clientes, sem
+   caso especial. A ficha do tutor soma, dos pacientes dele: total
+   gasto (lançamentos recebidos), saldo pendente, ticket, visitas e
+   os ORÇAMENTOS feitos para os pacientes dele. Antes, a agregação
+   vivia inline no perfil (e data.orcamentos NUNCA era lido: os
+   orçamentos não apareciam na ficha — ex.: o orçamento de
+   R$ 3.148,97 do Flock não aparecia na ficha do Celso). Os
+   predicados de lançamento são os mesmos da p32/p35: receita =
+   kind 'receita' (ou type 'entrada'/sem kind), pago = status
+   pago/Pago/recebido, valor = value (com fallback legado valor). */
+function vtTxReceitaTutor(t) { return !!t && (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type)); }
+function vtTxPagoTutor(t) { return !!t && (t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido'); }
+function vtTxValorTutor(t) { return Number(t && (t.value != null ? t.value : t.valor)) || 0; }
+/* Total do orçamento: com itens, o LÍQUIDO (itens × qtd + taxa −
+   desconto); sem itens, o total gravado. */
+function vtOrcamentoTotalTutor(o) {
+  if (!o) return 0;
+  const pm = (v) => (window.vtParseMoney ? window.vtParseMoney(v) : (Number(v) || 0));
+  const itens = Array.isArray(o.items) ? o.items : [];
+  if (itens.length) {
+    const sub = itens.reduce((s, it) => s + pm(it && (it.valor != null ? it.valor : it.valorUnit)) * (Number(it && it.qtd) || 1), 0);
+    return Math.round((sub + (Number(o.taxa) || 0) - (Number(o.desconto) || 0)) * 100) / 100;
+  }
+  return pm(o.total);
+}
+function vtTutorResumo(owner, data) {
+  const d = data || {};
+  const patients = Array.isArray(d.patients) ? d.patients : [];
+  const ats = Array.isArray(d.atendimentos) ? d.atendimentos : [];
+  const txs = (d.fin && Array.isArray(d.fin.tx)) ? d.fin.tx : [];
+  const orcs = Array.isArray(d.orcamentos) ? d.orcamentos : [];
+  const nome = (owner && owner.name) || '';
+  const pets = patients.filter((p) => p && p.owner === nome);
+  const petIds = pets.map((p) => p.id);
+  const petNames = pets.map((p) => p.name);
+  const visits = ats.filter((a) => a && (petIds.includes(a.patientId) || petNames.includes(a.patient)))
+    .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+  const atIds = visits.map((a) => a.id);
+  const clientTx = txs.filter((t) => vtTxReceitaTutor(t) && (petIds.includes(t.patientId) || petNames.includes(t.patient) || (t.atId && atIds.includes(t.atId)) || t.owner === nome || (owner && owner.id && t.clientId === owner.id)));
+  const txPendentes = clientTx.filter((t) => !vtTxPagoTutor(t));
+  const pendente = txPendentes.reduce((s, t) => s + vtTxValorTutor(t), 0);
+  const totalPago = clientTx.filter(vtTxPagoTutor).reduce((s, t) => s + vtTxValorTutor(t), 0);
+  const orcamentos = orcs.filter((o) => o && (petIds.includes(o.patientId) || petNames.includes(o.patientName) || (o.atId && atIds.includes(o.atId))))
+    .map((o) => ({ id: o.id, patientId: o.patientId || null, patientName: o.patientName || '', atId: o.atId || null, date: o.date || '', status: o.status || '', total: vtOrcamentoTotalTutor(o) }));
+  return { pets, visits, visitsFin: visits.filter(vtAtFinalizado), clientTx, txPendentes, pendente, totalPago, totalGasto: totalPago, orcamentos, ultimaVisita: visits.length ? visits[0].date : null };
+}
+window.vtTutorResumo = vtTutorResumo;
+
+function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimento }) {
   const [tab, setClTab] = vtUseState('clientes');
   const [q, setQ] = vtUseState('');
   const [cliLayout, setCliLayout] = vtUseState('grid');
@@ -1106,45 +1166,40 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
   }, [focusOwnerName]);
 
   if (profile) {
-    const pets = petsOf(profile);
-    const ats = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.atendimentos) || []; })();
-    const allPetIds = pets.map((p) => p.id);
-    const allPetNames = pets.map((p) => p.name);
-    const visits = ats.filter((a) => allPetIds.includes(a.patientId) || allPetNames.includes(a.patient)).sort((a, b) => (b.id || '').localeCompare(a.id || ''));
+    /* Rodada Atendimento & Prontuário (p36, Parte E): TODA a
+       agregação da ficha do responsável vem da função única
+       vtTutorResumo (pacientes, visitas, lançamentos, pendente,
+       total gasto e ORÇAMENTOS) — a mesma regra para todos os
+       clientes, sem caso especial. Os nomes abaixo são preservados
+       para o restante do render (cards, série mensal, pendências). */
+    const dataTutor = (() => { const d = window.VtStore && window.VtStore.getData(); return d || {}; })();
+    const R = vtTutorResumo(profile, { patients, atendimentos: dataTutor.atendimentos, fin: dataTutor.fin, orcamentos: dataTutor.orcamentos });
+    const pets = R.pets;
+    const visits = R.visits;
     const money = (n) => window.vtMoney(n);
     const valOf = (a) => vtAtValorTotal(a);
     // Rodada 2, item 10: gasto/ticket/série mensal só de atendimentos
     // finalizados/concluídos — agendado/em andamento não é gasto.
-    const visitsFin = visits.filter((a) => vtAtFinalizado(a));
+    const visitsFin = R.visitsFin;
     /* Rodada Ficha Completa (Parte E): totalGasto/ticketMedio nascem
-       dos LANÇAMENTOS (logo abaixo, totalPago) — a soma por
-       atendimentos era uma segunda fonte, divergente do Financeiro. */
-    const ultimaVisita = visits.length ? visits[0].date : null;
+       dos LANÇAMENTOS (totalPago) — a soma por atendimentos era uma
+       segunda fonte, divergente do Financeiro. */
+    const ultimaVisita = R.ultimaVisita;
     const petName = (a) => { const pp = pets.find((x) => x.id === a.patientId || x.name === a.patient); return pp ? pp.name : (a.patient || '—'); };
     const whatsNum = (profile.whats && profile.whats !== '—') ? profile.whats : '';
     const telNum = (profile.phone && profile.phone !== '—') ? profile.phone : '';
     const outroNum = (profile.phone2 && profile.phone2 !== '—') ? profile.phone2 : '';
 
     // Transações financeiras pendentes vinculadas a este tutor
-    const finData = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.fin) || {}; })();
-    const allTx = finData.tx || [];
-    /* Rodada Ficha Completa (Parte E — causa raiz): a leitura anterior
-       usava t.pago / t.tipo / t.valor — campos que NÃO existem em
-       fin.tx (o real é kind / status / value, com patient = nome do
-       paciente e atId/patientId de vínculo). pendente e totalPago eram
-       SEMPRE 0: "Saldo pendente" R$ 0 e selo "Em dia" vacuosos.
-       Agora a MESMA regra da ficha do paciente: receitas vinculadas
-       aos pets do tutor por nome, patientId ou atId. */
-    const allAtIds = visits.map((a) => a.id);
-    const isReceitaT = (t) => t && (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type));
-    const clientTx = allTx.filter((t) => isReceitaT(t) && (allPetIds.includes(t.patientId) || allPetNames.includes(t.patient) || (t.atId && allAtIds.includes(t.atId)) || t.owner === profile.name || t.clientId === profile.id));
-    const isPagoT = (t) => t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido';
-    const valT = (t) => Number(t.value != null ? t.value : t.valor) || 0;
-    const pendente = clientTx.filter((t) => !isPagoT(t)).reduce((s, t) => s + valT(t), 0);
-    const totalPago = clientTx.filter(isPagoT).reduce((s, t) => s + valT(t), 0);
-    const txPendentes = clientTx.filter((t) => !isPagoT(t));
-    const totalGasto = totalPago;
+    const clientTx = R.clientTx;
+    const isPagoT = vtTxPagoTutor;
+    const valT = vtTxValorTutor;
+    const pendente = R.pendente;
+    const totalPago = R.totalPago;
+    const txPendentes = R.txPendentes;
+    const totalGasto = R.totalGasto;
     const ticketMedio = visitsFin.length ? totalGasto / visitsFin.length : 0;
+    const orcamentosTutor = R.orcamentos;
 
     // Status financeiro
     const statusFin = pendente === 0 ? 'em-dia' : pendente > 500 ? 'inadimplente' : 'pendente';
@@ -1273,7 +1328,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
                   {txPendentes.slice(0, 5).map((t, i) => (
                     <div key={t.id || i} className="vt-clin-row" style={{ background: '#fffbeb', borderRadius: 8, padding: '6px 10px' }}>
                       <span style={{ fontSize: 13 }}>{t.desc || t.description || 'Cobrança'}{t.date ? ' · ' + t.date : ''}</span>
-                      <b style={{ color: 'var(--amber)' }}>{money(Number(t.valor) || 0)}</b>
+                      <b style={{ color: 'var(--amber)' }}>{money(valT(t))}</b>
                     </div>
                   ))}
                   {txPendentes.length > 5 && <div className="vt-muted" style={{ fontSize: 12, textAlign: 'center', paddingTop: 4 }}>+ {txPendentes.length - 5} pendências</div>}
@@ -1295,6 +1350,28 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient }) {
                 <div key={a.id || i} className="vt-clin-row">
                   <span>{a.date || '—'} · <b style={{ color: 'var(--ink)' }}>{petName(a)}</b> · {a.type || a.procedure || 'Atendimento'}{a.vet ? ' · ' + String(a.vet).replace('M.V. ', '') : ''}</span>
                   <b>{valOf(a) ? money(valOf(a)) : ''}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Rodada Atendimento & Prontuário (p36, Parte E): os
+            orçamentos feitos para os pacientes DESTE responsável —
+            data, paciente, status e total, com abertura direta no
+            atendimento de origem (ou na ficha do paciente). Regra
+            geral: aparece em TODOS os clientes, vazio quando não há. */}
+        <div className="vt-card vt-sec" style={{ marginTop: 16 }}>
+          <h3 className="vt-sec-title">Orçamentos dos pacientes <span className="vt-count-badge">{orcamentosTutor.length}</span></h3>
+          {orcamentosTutor.length === 0 ? <p className="vt-muted" style={{ fontSize: 13 }}>Nenhum orçamento para os animais deste responsável.</p> : (
+            <div className="vt-clin-rows">
+              {orcamentosTutor.map((o, i) => (
+                <div key={o.id || i} className="vt-clin-row">
+                  <span>{o.date || '—'} · <b style={{ color: 'var(--ink)' }}>{o.patientName || '—'}</b> · {o.status || 'pendente'}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <b>{money(o.total)}</b>
+                    <button className="vt-link" onClick={() => { if (o.atId && openAtendimento) openAtendimento(o.patientId, o.atId, { module: 'pacientes', patientId: o.patientId }); else if (o.patientId && openPatient) openPatient(o.patientId); }}>Abrir</button>
+                  </span>
                 </div>
               ))}
             </div>

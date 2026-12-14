@@ -685,7 +685,7 @@ window.vtAlertaPerdaPeso = function (patient, data) {
   return { anterior, atual, perdaKg, perdaPct };
 };
 
-function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer }) {
+function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer, onBackToAtendimento }) {
   const p = patient;
   const dead = p.status === 'Óbito';
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
@@ -863,7 +863,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
     <div>
       {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={onOpenOdonto} />}
       {docHub && (() => { const dH2 = (window.VtStore && window.VtStore.getData()) || {}; const atH2 = (dH2.atendimentos || []).find((x) => x.id === docHub.atId); return atH2 ? <DocEditor tipo={docHub.tipo} patient={p} at={atH2} initialBody={docHub.body != null ? docHub.body : undefined} savedDoc={!!docHub.docId} onClose={() => setDocHub(null)} onSave={saveDocHub} /> : null; })()}
-      <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}</div>
+      <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}{onBackToAtendimento && <button onClick={onBackToAtendimento} style={{ marginLeft: 12 }}>↩ Voltar ao atendimento</button>}</div>
 
       <div className="pf-grid">
         <div className="pf-main">
@@ -1850,6 +1850,14 @@ function PatientSavedModal({ patient, onList, onAgendar }) {
 function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento, focusPatientId, clearFocus }) {
   const [view, setView] = vtUseState({ mode: 'list' });
   const [postSave, setPostSave] = vtUseState(null);
+  /* Rodada Atendimento & Prontuário (p36, Parte A): retorno
+     contextual ao atendimento — quando a ficha é aberta clicando no
+     nome/foto do paciente DENTRO de um atendimento, o módulo de
+     Atendimentos grava window.vtReturnToAtendimento; aqui ele é
+     consumido (uma vez) e a ficha ganha o botão "Voltar ao
+     atendimento", que reabre o MESMO atendimento pelo mecanismo de
+     foco já existente (openAtendimento com origem na ficha). */
+  const [retAt, setRetAt] = vtUseState(null);
   const [patients, setPatients] = vtUseState(() => {
     const d = window.VtStore && window.VtStore.getData();
     return (d && d.patients) || [];
@@ -1866,6 +1874,7 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
     } else if (focusPatientId) {
       const p = patients.find((x) => x.id === focusPatientId);
       if (p) setView({ mode: 'profile', patient: p });
+      if (p && window.vtReturnToAtendimento && window.vtReturnToAtendimento.patientId === p.id) { setRetAt(window.vtReturnToAtendimento); window.vtReturnToAtendimento = null; }
       if (clearFocus) clearFocus();
     }
   }, [focusPatientId]);
@@ -1886,7 +1895,7 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
     window.vtToast(`Status alterado para ${status}.`, 'ok');
   };
 
-  if (view.mode === 'profile') return <><PatientProfile patient={view.patient} onBack={() => setView({ mode: 'list' })} onOpenOdonto={(pid) => openOdonto(pid, { module: 'pacientes', patientId: pid || view.patient.id })} goAgenda={goAgenda} atendimentos={atendimentos} openAtendimento={openAtendimento} onEdit={() => setView({ mode: 'edit', patient: view.patient })} onStatus={setStatus} onAfterTransfer={(updated, next) => { setPatients(next); setView({ mode: 'profile', patient: updated }); }} />{postSave && <PatientSavedModal patient={postSave} onList={() => { setPostSave(null); setView({ mode: 'list' }); }} onAgendar={() => { const nome = postSave.name; setPostSave(null); if (openAgendaNew) openAgendaNew(nome); }} />}</>;
+  if (view.mode === 'profile') return <><PatientProfile patient={view.patient} onBack={() => setView({ mode: 'list' })} onOpenOdonto={(pid) => openOdonto(pid, { module: 'pacientes', patientId: pid || view.patient.id })} goAgenda={goAgenda} atendimentos={atendimentos} openAtendimento={openAtendimento} onEdit={() => setView({ mode: 'edit', patient: view.patient })} onStatus={setStatus} onBackToAtendimento={retAt && openAtendimento ? () => { const r = retAt; setRetAt(null); openAtendimento(r.patientId, r.atendimentoId, { module: 'pacientes', patientId: r.patientId }); } : null} onAfterTransfer={(updated, next) => { setPatients(next); setView({ mode: 'profile', patient: updated }); }} />{postSave && <PatientSavedModal patient={postSave} onList={() => { setPostSave(null); setView({ mode: 'list' }); }} onAgendar={() => { const nome = postSave.name; setPostSave(null); if (openAgendaNew) openAgendaNew(nome); }} />}</>;
   if (view.mode === 'new') return <NewPatientForm initial={view.initial} onBack={() => setView({ mode: 'list' })} onSave={addPatient} />;
   if (view.mode === 'edit') return <NewPatientForm initial={view.patient} onBack={() => setView({ mode: 'profile', patient: view.patient })} onSave={addPatient} />;
   return <PatientsList patients={patients} onOpen={(p) => setView({ mode: 'profile', patient: p })} onNew={() => setView({ mode: 'new' })} />;

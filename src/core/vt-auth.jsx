@@ -20,7 +20,29 @@ window.VtStore = (function () {
       };
     } catch (e) { return { users: {}, data: {} }; }
   }
-  function saveDB(db) { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+  /* Rodada Atendimento & Prontuário (p36, Parte C): saveDB NÃO lança
+     mais. Um anexo grande (data URL dentro do JSON único) estoura a
+     cota do localStorage (~5 MB) e o setItem lançava
+     QuotaExceededError sem tratamento: o autosave do prontuário
+     morria no meio (o cabeçalho ficava em "Salvando…") e a
+     finalização quebrava EM SILÊNCIO — o Gabriel subiu um anexo e
+     "não conseguia finalizar", sem nenhum aviso. Agora a falha fica
+     registrada (saveError) e o setData a transforma em aviso
+     explícito; quem precisa (a finalização) confere o resultado e
+     não finge sucesso. */
+  let lastSaveError = null;
+  let lastSaveToastAt = 0;
+  function saveDB(db) {
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      lastSaveError = null;
+      return true;
+    } catch (e) {
+      lastSaveError = { message: (e && e.message) || String(e), at: Date.now() };
+      return false;
+    }
+  }
+  function saveError() { return lastSaveError; }
 
   const CORE_ARRAY_FIELDS = [
     'patients', 'owners', 'atendimentos', 'agendaAppts', 'inventory',
@@ -399,10 +421,21 @@ window.VtStore = (function () {
   }
   function setData(patch) {
     const key = localStorage.getItem(SESSION_KEY);
-    if (!key) return;
+    if (!key) return false;
     const db = loadDB();
     db.data[key] = normalizeData({ ...normalizeData(db.data[key]), ...(isObject(patch) ? patch : {}) });
-    saveDB(db);
+    const ok = saveDB(db);
+    if (!ok) {
+      // Aviso explícito (com trava de repetição: o autosave chama
+      // setData a cada 650 ms e não pode empilhar o mesmo alerta).
+      const agora = Date.now();
+      if (agora - lastSaveToastAt > 10000 && typeof window !== 'undefined' && typeof window.vtToast === 'function') {
+        lastSaveToastAt = agora;
+        window.vtToast('Não foi possível salvar: o armazenamento local do app está cheio. Anexos grandes são a causa mais comum — remova ou reduza o anexo maior para voltar a salvar.', 'err');
+      }
+      return false;
+    }
+    return true;
   }
 
   // Reexecuta a migração estrutural de forma segura a partir da tela de erro.
@@ -450,5 +483,5 @@ window.VtStore = (function () {
     return { ok: true };
   }
 
-  return { register, login, logout: clearSession, currentUser, getData, setData, repairData, exportData, importData, changePassword, updateProfile, requestReset, confirmReset, migrate, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, login, logout: clearSession, currentUser, getData, setData, repairData, exportData, importData, changePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
 })();

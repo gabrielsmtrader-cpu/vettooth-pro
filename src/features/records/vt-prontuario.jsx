@@ -180,6 +180,10 @@ function prBlank(patient, base) {
      base antiga/desatualizada ainda traga consultModelLocked, ela NÃO
      vence: a única trava válida é a da seleção no PrConsulta. */
   novoAt.consultModelLocked = false;
+  /* Rodada Atendimento & Prontuário (p36, Parte B): a seleção também
+     nasce limpa — consultModelChosen só é gravado na seleção que o
+     Gabriel faz no PrConsulta (e na autocura de registro antigo). */
+  novoAt.consultModelChosen = false;
   return novoAt;
 }
 
@@ -274,7 +278,7 @@ function prSalvarPesoPaciente(patientId, atId, valor) {
 }
 
 /* ---------- Cabeçalho ---------- */
-function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, onEditPeso }) {
+function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, onEditPeso, onOpenFicha }) {
   const [metaExpanded, setMetaExpanded] = pUse(false);
   const [pesoEdit, setPesoEdit] = pUse(null);
   const p = patient;
@@ -302,13 +306,29 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
   };
 
   // Dados do responsável
+  /* Rodada Atendimento & Prontuário (p36, Parte A): os dados do
+     responsável moram TAMBÉM no cadastro do paciente (cpf, e-mail,
+     whats, telefones e endereço embutidos no registro do paciente) —
+     a leitura antiga olhava SÓ o cadastro de responsáveis
+     (data.owners, casado por nome) e, para tutores que só existem
+     via paciente (ex.: o Celso, tutor do Flock, sem registro em
+     owners), telefone/CPF/endereço apareciam VAZIOS no cabeçalho
+     apesar de estarem no cadastro. Agora as duas fontes se
+     completam: o que está no paciente vence; o cadastro de
+     responsáveis cobre o que faltar. */
   const ownerData = (() => {
     const d = window.VtStore && window.VtStore.getData();
     return ((d && d.owners) || []).find((o) => o.name === p.owner) || {};
   })();
-  const ownerPhone = ownerData.phone && ownerData.phone !== '—' ? ownerData.phone : (ownerData.whats || '');
-  const ownerCpf = ownerData.doc || ownerData.cpf || '';
-  const ownerAddr = [ownerData.address || ownerData.logradouro, ownerData.city, ownerData.state].filter(Boolean).join(', ');
+  const naoVazio = (v) => (v && v !== '—') ? v : '';
+  const ownerPhone = naoVazio(p.whats) || naoVazio(p.phone) || naoVazio(ownerData.whats) || naoVazio(ownerData.phone) || '';
+  const ownerPhone2 = naoVazio(p.phone2) || naoVazio(ownerData.phone2) || '';
+  const ownerCpf = naoVazio(p.cpf) || naoVazio(ownerData.doc) || naoVazio(ownerData.cpf) || '';
+  const ownerEmail = naoVazio(p.email) || naoVazio(ownerData.email) || '';
+  const addrObj = (p.address && (p.address.street || p.address.cep || p.address.city)) ? p.address : null;
+  const ownerAddr = addrObj
+    ? [addrObj.street, addrObj.num, addrObj.complement, addrObj.district, addrObj.city && addrObj.state ? addrObj.city + '/' + addrObj.state : (addrObj.city || addrObj.state), addrObj.cep ? 'CEP ' + addrObj.cep : ''].filter(Boolean).join(', ')
+    : [ownerData.address || ownerData.logradouro, ownerData.city, ownerData.state].filter(Boolean).join(', ');
 
   const meta = [
     ['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex + (p.neutered ? ' · castrado' : '')],
@@ -316,7 +336,9 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
     ['Tutor', p.owner], (p.property && p.property.name ? ['Propriedade', p.property.name] : ['Convênio', p.plan || '—']),
     ['Veterinário', at.vet.replace('M.V. ', '')], ['Data', at.date + ' · ' + at.time],
     ...(ownerPhone ? [['Tel. responsável', ownerPhone]] : []),
+    ...(ownerPhone2 ? [['Outro telefone', ownerPhone2]] : []),
     ...(ownerCpf   ? [['CPF/CNPJ', ownerCpf]]         : []),
+    ...(ownerEmail ? [['E-mail do tutor', ownerEmail]] : []),
     ...(ownerAddr  ? [['Endereço', ownerAddr]]          : []),
   ];
   const statusCls = at.status === 'finalizado' ? 'finalizado' : at.status === 'arquivado' ? 'arquivado' : 'andamento';
@@ -333,9 +355,9 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
     <div className="pr-head">
       <button className="pr-back" onClick={onBack}><VtIcon name="chevron" size={15} /> {backLabel || 'Atendimentos'}</button>
       <div className="pr-head-top">
-        <PetAvatar p={p} lg />
+        <span onClick={onOpenFicha || undefined} title={onOpenFicha ? 'Abrir a ficha completa do paciente' : undefined} style={onOpenFicha ? { cursor: 'pointer', flex: 'none' } : { flex: 'none' }}><PetAvatar p={p} lg /></span>
         <div className="pr-id">
-          <div className="pr-name">{p.name} <StatusPill status={p.status} /> <span className="pr-prot">Prontuário {p.id}</span></div>
+          <div className="pr-name"><span onClick={onOpenFicha || undefined} title={onOpenFicha ? 'Abrir a ficha completa do paciente' : undefined} style={onOpenFicha ? { cursor: 'pointer', textDecoration: 'underline dotted' } : null}>{p.name}</span> <StatusPill status={p.status} /> <span className="pr-prot">Prontuário {p.id}</span></div>
           <div className="pr-idchips">{idChips.map((c, i) => <span key={i} className="pr-idchip">{c}</span>)}</div>
           <div className="pr-metarow" style={metaExpanded ? {} : { maxHeight: '2.4em', overflow: 'hidden', maskImage: 'linear-gradient(to right, black 70%, transparent 100%)' }}>
             {meta.map(([l, v], i) => l === 'Peso atual'
@@ -433,7 +455,7 @@ function PrResumo({ at, patient, history, weights, go }) {
             <h3 className="vt-sec-title">Consultas anteriores</h3>
             {anteriores.slice(0, 5).map((h, i) => (
               <details key={h.atId || i} style={{ borderTop: i ? '1px solid var(--line)' : 'none', padding: '8px 0' }}>
-                <summary style={{ cursor: 'pointer', fontSize: 13.5 }}><b>{h.tipoResolvido || h.title}</b> <span style={{ color: 'var(--muted)' }}>· {h.date}{h.vet ? ' · ' + h.vet : ''}</span></summary>
+                <summary style={{ cursor: 'pointer', fontSize: 13.5 }}><b>{h.tipoResolvido || h.title}</b> <span style={{ color: 'var(--muted)' }}>· {h.date}{h.vet ? ' · ' + h.vet : ''}{h.consultaEmAndamento ? ' · em andamento' : ''}</span></summary>
                 <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: 'var(--ink-2)', marginTop: 6 }}>{h.relatorio}</div>
                 {h.odontoChartImg && <img src={h.odontoChartImg} alt="Odontograma anotado na consulta" style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 8, background: '#fff', marginTop: 8 }} />}
               </details>
@@ -523,12 +545,12 @@ function PrHistorico({ history }) {
                   <div className="vt-at-meta">
                     <span className="vt-tag">{e.cat}</span>
                     {e.vet && <span style={{ color: e.color }}>● {e.vet}</span>}
-                    {e.value && <span className="vt-at-val">{e.value}</span>}
+                    {e.valorTotal > 0 ? <span className="vt-at-val">{window.PR.money(e.valorTotal)}</span> : (e.value ? <span className="vt-at-val">{e.value}</span> : null)}
                   </div>
                   {e.notes && <div className="vt-at-notes">{e.notes}</div>}
                   {e.relatorio && (
                     <details style={{ marginTop: 6 }}>
-                      <summary className="vt-link" style={{ cursor: 'pointer', padding: 0 }}>Relatório da consulta</summary>
+                      <summary className="vt-link" style={{ cursor: 'pointer', padding: 0 }}>Relatório da consulta{e.consultaEmAndamento ? ' (em andamento)' : ''}</summary>
                       <div className="vt-at-notes" style={{ whiteSpace: 'pre-wrap', marginTop: 6 }}>{e.relatorio}</div>
                     </details>
                   )}
@@ -768,7 +790,12 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
     // pelo núcleo vt-flow.js dentro de onFinalizar — não gravar fechamento
     // aqui, senão o núcleo o leria como "já finalizado".
     const finalAt = { ...at, status: 'finalizado', value: money(totalCobrar) };
-    if (onFinalizar) onFinalizar(finalAt, info);
+    /* Rodada Atendimento & Prontuário (p36, Parte C): se o onFinalizar
+       devolver false, a finalização NÃO foi salva (ex.: armazenamento
+       cheio por anexo grande) — a tela de sucesso NÃO pode aparecer:
+       o erro já foi avisado por lá (nomeando o anexo) e o Gabriel
+       corrige e tenta de novo nesta mesma tela. */
+    if (onFinalizar) { if (onFinalizar(finalAt, info) === false) return; }
     else onCommit(finalAt);
     setSent(true);
   };
@@ -1014,7 +1041,7 @@ function WaTemplatesModal({ at, patient, vaccines, onClose }) {
 }
 
 /* ---------- Shell do prontuário ---------- */
-function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit, onAddWeight, onSaveVaccines, onFinalizar, onOpenOdonto, backLabel }) {
+function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit, onAddWeight, onSaveVaccines, onFinalizar, onOpenOdonto, backLabel, onOpenPatient }) {
   const [at, setAt] = pUse(() => prEnsure(atendimento, patient));
   const [tab, setTab] = pUse('resumo');
   const [procSub, setProcSub] = pUse(null); // sub-seleção dentro de Procedimentos
@@ -1099,7 +1126,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
   return (
     <div className="pr">
       <div className="pr-top">
-        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} onEditPeso={handleEditPeso} />
+        <PrHeader at={at} patient={patient} saving={saving} onBack={onBack} onAction={action} go={go} tab={tab} backLabel={backLabel} onEditPeso={handleEditPeso} onOpenFicha={onOpenPatient ? () => { onCommit(at); onOpenPatient(patient.id); } : null} />
         {/* módulos do atendimento: pílulas compactas no cabeçalho fixo
             (Visão Geral/Histórico clínico ficam na linha de ações do PrHeader) */}
         <div className="pr-modbar">
@@ -1230,14 +1257,38 @@ function prAtFinalizado(a) {
 }
 function prAtValorTotal(a) {
   if (!a) return 0;
-  if (a.fechamento && a.fechamento.total !== null && a.fechamento.total !== undefined && a.fechamento.total !== '') return prPM(a.fechamento.total);
-  if (Array.isArray(a.itens) && a.itens.length) {
-    return a.itens.reduce((s, it) => s + prPM(it && (it.valor !== null && it.valor !== undefined ? it.valor : it.valorUnit)), 0);
+  const somaItens = () => Array.isArray(a.itens) ? a.itens.reduce((s, it) => s + prPM(it && (it.valor !== null && it.valor !== undefined ? it.valor : it.valorUnit)), 0) : 0;
+  if (a.fechamento && a.fechamento.total !== null && a.fechamento.total !== undefined && a.fechamento.total !== '') {
+    const ft = prPM(a.fechamento.total);
+    if (ft > 0) return ft;
+    /* Rodada Atendimento & Prontuário (p36, Parte D): fechamento com
+       total 0, SEM nenhum lançamento gerado e com itens precificados
+       é a assinatura do vazamento de desconto corrigido na p32 (o
+       fechamento do Flock: total 0, desconto 380, itens somando 380 —
+       a consulta existiu e foi paga, mas o histórico mostrava R$ 0).
+       Nesse caso, e SÓ nele, o valor do atendimento é a soma dos
+       itens. Fechamento gratuito de verdade (itens zerados) segue 0. */
+    const si = somaItens();
+    if (si > 0 && !(Array.isArray(a.fechamento.lancamentoIds) && a.fechamento.lancamentoIds.length)) return si;
+    return ft;
   }
+  if (Array.isArray(a.itens) && a.itens.length) return somaItens();
   if (a.value !== null && a.value !== undefined && a.value !== '') return prPM(a.value);
   const base = prPM(a.valorTotal !== null && a.valorTotal !== undefined ? a.valorTotal : a.total);
   const procs = (a.procedimentos || []).reduce((s, p) => s + prPM(p && p.valor), 0);
   return base + procs;
+}
+
+/* Rodada Atendimento & Prontuário (p36, Parte D): consulta com
+   CONTEÚDO registrado — o mesmo predicado da trava da consulta
+   (window.vtConsultaIniciada, de vt-atendimentos.jsx, carregado
+   antes deste arquivo; fallback mínimo se ele faltar). É o critério
+   para a consulta salva (mesmo sem finalizar) gerar o seu registro
+   próprio no histórico do paciente. */
+function prAtTemConsulta(a) {
+  if (!a) return false;
+  if (window.vtConsultaIniciada) return window.vtConsultaIniciada(a);
+  return !!((a.queixa && String(a.queixa).trim()) || (a.diag && a.diag.principal) || (a.fichaOdonto && Object.keys(a.fichaOdonto).length) || (a.exames || []).length);
 }
 
 /* Rodada Ficha Completa (Parte C): tipo de consulta RESOLVIDO —
@@ -1295,6 +1346,25 @@ function prRelatorioConsulta(at, patient, consultTypes) {
   if (txt(F.escovacao)) anam.push('Escovação: ' + txt(F.escovacao));
   if (txt(F.ossosPetiscos)) anam.push('Ossos/petiscos: ' + txt(F.ossosPetiscos));
   sec('Anamnese', anam);
+  // Rodada Atendimento & Prontuário (p36, Parte D): exame físico
+  // GERAL (a grade de parâmetros do atendimento — temperatura, FC,
+  // FR, peso, ECC...) e a revisão por SISTEMAS. Sem isto, o relatório
+  // de uma consulta de Clínica Geral saía sem a seção de exame: só o
+  // exame oral da ficha odontológica era composto.
+  const exLabelsG = {};
+  ((window.PR && window.PR.examParams) || []).forEach((q) => { exLabelsG[q.k] = q.l + (q.u ? ' (' + q.u + ')' : ''); });
+  const exameGeral = [];
+  Object.keys(at.exame || {}).forEach((k) => { const t = txt((at.exame || {})[k]); if (t) exameGeral.push((exLabelsG[k] || k) + ': ' + t); });
+  if (txt(at.exameObs)) exameGeral.push('Observações do exame: ' + txt(at.exameObs));
+  sec('Exame físico', exameGeral);
+  const sist = [];
+  Object.keys(at.sistemas || {}).forEach((k) => {
+    const v = (at.sistemas || {})[k];
+    if (!v) return;
+    if (typeof v === 'object') { const partes = [txt(v.s), txt(v.obs)].filter(Boolean); if (partes.length) sist.push(k + ': ' + partes.join(' — ')); }
+    else if (txt(v)) sist.push(k + ': ' + txt(v));
+  });
+  sec('Sistemas', sist);
   // Exame físico oral (ficha odontológica)
   const FE = F.exame || {};
   const exLabels = { labios: 'Lábios', saliva: 'Saliva', mucosas: 'Mucosas', oclusao: 'Oclusão', linfonodo: 'Linfonodos', halito: 'Hálito', lingua: 'Língua', palato: 'Palato', gengiva: 'Gengiva' };
@@ -1325,7 +1395,24 @@ function prRelatorioConsulta(at, patient, consultTypes) {
   // Exames solicitados
   const exs = (at.exames || []).map((e) => (typeof e === 'string' ? e : (e && e.nome))).filter(Boolean);
   if (exs.length) sec('Exames solicitados', [exs.join(', ')]);
-  if (txt(at.retorno)) sec('Retorno', [txt(at.retorno)]);
+  /* Rodada Atendimento & Prontuário (p36, Parte D): o retorno mora
+     em at.final.retorno (aba Finalizar) ou em retornoData/
+     retornoTipo/retornoHora — at.retorno, lido antes, não é campo
+     do atendimento e a seção nunca aparecia no relatório. */
+  const ret = [];
+  if (txt(at.final && at.final.retorno)) ret.push('Retorno previsto para ' + txt(at.final.retorno));
+  if (txt(at.retornoData)) ret.push('Retorno' + (txt(at.retornoTipo) ? ' (' + txt(at.retornoTipo) + ')' : '') + ': ' + txt(at.retornoData) + (txt(at.retornoHora) ? ' às ' + txt(at.retornoHora) : ''));
+  if (txt(at.retorno)) ret.push(txt(at.retorno));
+  sec('Retorno', ret);
+  /* Rodada Atendimento & Prontuário (p36, Parte D): os VALORES do
+     atendimento no próprio registro — total pela regra única
+     (prAtValorTotal) e, havendo fechamento, a forma e o estado do
+     pagamento. */
+  const vals = [];
+  const vt36 = prAtValorTotal(at);
+  if (vt36 > 0) vals.push('Valor total: ' + (window.PR ? window.PR.money(vt36) : vt36));
+  if (at.fechamento) vals.push(at.fechamento.pago ? 'Pagamento: recebido' + (at.fechamento.forma ? ' (' + at.fechamento.forma + ')' : '') + (at.fechamento.parcelas > 1 ? ' em ' + at.fechamento.parcelas + 'x' : '') : 'Pagamento: pendente');
+  sec('Valores', vals);
   return L.join('\n');
 }
 window.vtRelatorioConsulta = prRelatorioConsulta;
@@ -1355,7 +1442,15 @@ function buildHistory(patient, weights) {
     // de consulta cadastrado) e o RELATÓRIO da consulta composto do
     // prontuário — o Histórico clínico mostra o texto, o PDF inclui.
     atId: a.id, tipoResolvido: prTipoConsulta(a, d.consultTypes),
-    relatorio: prAtFinalizado(a) ? prRelatorioConsulta(a, patient, d.consultTypes) : '',
+    /* Rodada Atendimento & Prontuário (p36, Parte D): o relatório NÃO
+       é mais só de atendimento finalizado. Regra do Gabriel: tudo que
+       foi feito em consulta gera um registro próprio e conferível no
+       histórico — consulta SALVA (autosave) com conteúdo, mesmo sem
+       finalizar (ex.: quando a finalização falhou), também compõe o
+       relatório, marcada como em andamento. Atendimento agendado e
+       vazio segue sem relatório. */
+    relatorio: (prAtFinalizado(a) || prAtTemConsulta(a)) ? prRelatorioConsulta(a, patient, d.consultTypes) : '',
+    consultaEmAndamento: !prAtFinalizado(a) && prAtTemConsulta(a),
     // Rodada Consulta Odonto (p33): a imagem do odontograma ESTÁTICO
     // anotado na consulta odontológica viaja FORA do texto do
     // relatório (que é texto puro escapado nos dois consumidores) —

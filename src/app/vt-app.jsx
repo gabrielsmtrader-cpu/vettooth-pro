@@ -1092,7 +1092,7 @@ function App() {
         <main className={`vt-content${(flush || isOdonto) ? ' flush' : ''}`}>
           {active === 'dashboard' && <Dashboard key={'dash-'+dataVer} setActive={setActive} user={user} />}
           {active === 'pacientes' && <PacientesModule key={'pac-'+dataVer} openOdonto={openOdonto} goAgenda={() => setActive('agenda')} openAgendaNew={openAgendaNew} openAtendimento={openAtendimento} focusPatientId={focusPatient} clearFocus={() => setFocusPatient(null)} />}
-          {active === 'clientes' && <ClientesModule key={'cli-'+dataVer} openPatient={openPatient} focusOwnerName={focusOwner} clearFocus={() => setFocusOwner(null)} />}
+          {active === 'clientes' && <ClientesModule key={'cli-'+dataVer} openPatient={openPatient} openAtendimento={openAtendimento} focusOwnerName={focusOwner} clearFocus={() => setFocusOwner(null)} />}
           {active === 'agenda' && <AgendaModule key={'ag-'+dataVer} focusNewPatient={focusAgenda} clearAgendaFocus={() => setFocusAgenda(null)} onIniciarAtendimento={iniciarAtendimentoFromAgenda} />}
           {active === 'odontograma' && <Odontograma patientId={odontoPatient} examId={odontoEdit?.examId} initialData={odontoEdit?.initialData} onClose={closeOdonto} />}
           {active === 'atendimentos' && <AtendimentosModule key={'at-'+dataVer} openPatient={openPatient} openOdonto={openOdonto} focus={focusAtend} clearFocus={() => setFocusAtend(null)} />}

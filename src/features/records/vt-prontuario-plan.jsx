@@ -934,6 +934,23 @@ const FILE_KINDS = { pdf: ['#e0533c', 'PDF'], img: ['#14a8a0', 'IMG'], doc: ['#2
    A solução estrutural (Supabase Storage) fica registrada no resumo
    da rodada P0 — não há bucket/políticas verificáveis no código. */
 const ANEXO_MAX_BYTES = 4 * 1024 * 1024;
+/* Rodada Atendimento & Prontuário (p36, Parte C): teto do
+   ARMAZENAMENTO TOTAL. O limite de 4 MB é POR ARQUIVO, mas o banco
+   inteiro vive numa chave só do localStorage (limite prático de
+   ~5 MB por origem) e um arquivo de ~3,9 MB vira ~5,3 MB em base64:
+   somado ao workspace atual (~2,7 MB), TODA gravação passava a
+   falhar com QuotaExceededError — era o "não consigo finalizar" do
+   Gabriel (a falha era silenciosa; a p36 também corrigiu o saveDB
+   para avisar). A decisão de caber/não caber é desta função pura:
+   tamanho atual estimado do workspace + tamanho codificado do
+   arquivo novo <= teto seguro de 4,5 MB. Acima disso, o arquivo é
+   recusado AQUI, nomeado, antes de entrar e travar o app. */
+const VT_STORAGE_BUDGET = Math.floor(4.5 * 1024 * 1024);
+function vtAnexoCabeNoStorage(tamanhoAtual, tamanhoCodificadoNovo) {
+  return (Number(tamanhoAtual) || 0) + (Number(tamanhoCodificadoNovo) || 0) <= VT_STORAGE_BUDGET;
+}
+window.vtAnexoCabeNoStorage = vtAnexoCabeNoStorage;
+const vtTamanhoWorkspace = () => { try { return JSON.stringify((window.VtStore && window.VtStore.getData()) || {}).length; } catch (e) { return 0; } };
 function PrAnexos({ at, patch }) {
   const [drag, setDrag] = lUse(false);
   const inp = lRef(null);
@@ -948,24 +965,47 @@ function PrAnexos({ at, patch }) {
   const addFiles = (fileList) => {
     const arr = Array.from(fileList || []);
     if (!arr.length) return;
-    const aceitos = [];
-    arr.forEach((file) => {
-      if (file.size > ANEXO_MAX_BYTES) window.vtToast(`"${file.name}" tem ${fmtSize(file.size)} e passa do limite de 4 MB por arquivo — não foi anexado.`, 'err');
-      else aceitos.push(file);
-    });
-    if (!aceitos.length) return;
-    /* Lê todos os aceitos e grava UMA vez no fim: cada patch usa a
-       lista do render atual, então gravar arquivo a arquivo (como o
-       código antigo fazia com as imagens) perdia anexos quando vários
-       eram enviados de uma vez. */
+    /* Rodada Atendimento & Prontuário (p36, Parte C): a preparação
+       passa pelo helper único da p18 (window.vtPrepAnexoFile):
+       foto grande é REDUZIDA para caber no teto em vez de recusada,
+       e qualquer recusa volta nomeando o arquivo. Antes, este módulo
+       lia o arquivo CRU via FileReader — uma foto de celular de
+       4 MB+ entrava como data URL de ~5,5 MB, estourava a cota do
+       localStorage em toda gravação e derrubava a finalização em
+       silêncio. Além do teto por arquivo, cada arquivo preparado
+       passa pela checagem de ORÇAMENTO TOTAL do armazenamento
+       (vtAnexoCabeNoStorage): se não couber, é recusado aqui,
+       nomeado, e o atendimento continua íntegro e finalizável. */
     const novos = [];
-    let pendentes = aceitos.length;
+    let pendentes = arr.length;
+    let base = vtTamanhoWorkspace();
     const concluir = () => { if (--pendentes === 0 && novos.length) patch({ anexos: [...(at.anexos || []), ...novos] }); };
-    aceitos.forEach((file) => {
-      const r = new FileReader();
-      r.onload = () => { novos.push({ nome: file.name, kind: kindOf(file.name, file.type), size: fmtSize(file.size), preview: r.result }); concluir(); };
-      r.onerror = () => { window.vtToast(`Não foi possível ler "${file.name}".`, 'err'); concluir(); };
-      r.readAsDataURL(file);
+    const aceitar = (file, prep) => {
+      const codificado = (prep.preview || '').length;
+      if (!vtAnexoCabeNoStorage(base, codificado)) {
+        window.vtToast(`"${file.name}" não cabe no armazenamento local do app, que está quase cheio — não foi anexado. Remova anexos antigos ou envie um arquivo menor.`, 'err');
+        concluir();
+        return;
+      }
+      base += codificado;
+      novos.push(prep);
+      concluir();
+    };
+    arr.forEach((file) => {
+      if (window.vtPrepAnexoFile) {
+        window.vtPrepAnexoFile(file, (prep, erro) => {
+          if (erro) { window.vtToast(erro, 'err'); concluir(); return; }
+          aceitar(file, prep);
+        });
+      } else if (file.size > ANEXO_MAX_BYTES) {
+        window.vtToast(`"${file.name}" tem ${fmtSize(file.size)} e passa do limite de 4 MB por arquivo — não foi anexado.`, 'err');
+        concluir();
+      } else {
+        const r = new FileReader();
+        r.onload = () => aceitar(file, { nome: file.name, kind: kindOf(file.name, file.type), size: fmtSize(file.size), preview: r.result });
+        r.onerror = () => { window.vtToast(`Não foi possível ler "${file.name}".`, 'err'); concluir(); };
+        r.readAsDataURL(file);
+      }
     });
   };
   /* Abre o arquivo de verdade numa nova aba (blob a partir do data URL

@@ -784,6 +784,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     return <Prontuario patient={view.patient} atendimento={view.at} weights={weightsFor(view.patient.id)} vaccines={vaccinesFor(view.patient.id)} backLabel={prontBackLabel}
       onBack={() => { if (prontBackDest.action === 'openPatient' && openPatient) openPatient(prontBackDest.patientId); else setView({ mode: 'list' }); }} onCommit={commit}
       onAddWeight={(w) => addWeight(view.patient, w)} onSaveVaccines={(list) => saveVaccines(view.patient, list, view.at.id)}
+      onOpenPatient={(pid) => { window.vtReturnToAtendimento = { patientId: pid, atendimentoId: view.at.id }; if (openPatient) openPatient(pid); }}
       onFinalizar={(at, info) => {
         if (info) {
           // Caminho único de finalização (vt-flow.js, idempotente por atId):
@@ -792,7 +793,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
           // O orçamento aprovado já vem somado em info.items (P1-5).
           const F = window.vtFlow;
           const money = (n) => window.vtMoney(n);
-          if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
+          if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return false; }
           const d = (store && store.getData()) || {};
           // Rodada 2 (item 5): respeita o "Pagamento já recebido" da aba
           // Finalizar do prontuário (antes era fixo pago:false/forma:null
@@ -802,13 +803,28 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
             window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');
             setView({ mode: 'list' });
             setTab('realizados');
-            return;
+            return false;
           }
           if (store) store.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+          /* Rodada Atendimento & Prontuário (p36, Parte C): conferir a
+             PERSISTÊNCIA antes de comemorar. Se a gravação falhou
+             (armazenamento cheio — ex.: anexo grande no atendimento),
+             o fechamento NÃO está no banco: avisar nomeando o maior
+             anexo e FICAR nesta tela para corrigir e tentar de novo,
+             em vez de sair comemorando uma finalização que não existe
+             (era o "não consigo finalizar" silencioso do Gabriel). */
+          const conf = (store && store.getData()) || {};
+          const atSalvo = (conf.atendimentos || []).find((a) => a.id === at.id);
+          if (!atSalvo || !atSalvo.fechamento || atSalvo.fechamento.atId !== at.id) {
+            const maior = (at.anexos || []).filter((f) => f && f.preview).sort((x, y) => String(y.preview).length - String(x.preview).length)[0];
+            window.vtToast('A finalização NÃO foi salva' + (maior ? ' — o armazenamento local está cheio; o anexo "' + maior.nome + '" é o maior deste atendimento' : ' — o armazenamento local está cheio') + '. Remova ou reduza o anexo e finalize de novo.', 'err');
+            return false;
+          }
           commit(res.at);
           setView({ mode: 'list' });
           setTab('realizados');
           window.vtToast('Atendimento finalizado! ' + money(res.fechamento.total) + ' enviado para Finanças.', 'ok');
+          return true;
         } else {
           commit(at); setDarBaixa(at);
         }
