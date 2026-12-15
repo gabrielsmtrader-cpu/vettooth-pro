@@ -190,7 +190,7 @@
   const WAVE_PATTERNS = [
     { upper:[37,171,10],  lower:[163,250,11], upperCarve:[171,268,5.5], lowerCarve:[33,163,5.5] },
     { upper:[37,126,14], lower:[125,205,13], upperCarve:[126,222,5], lowerCarve:[33,125,5.5] },
-    { upper:[126,222,13], lower:[180,301,15] },
+    { upper:[126,222,12], lower:[205,301,12], upperCarve:[222,324,9,'hook'], lowerCarve:[125,205,8] },
     { upper:[82,171,13], lower:[150,250,11] },
     { upper:[95,205,11], lower:[170,301,17] },
   ];
@@ -233,14 +233,19 @@
   // borda oclusal desvia PARA DENTRO do dente (superior sobe, inferior
   // desce), zero nas pontas e máximo no meio do trecho. sign = direção
   // do desvio em y: superior suprimido = -1; inferior suprimido = +1.
+  function waveBump(t, hook) {
+    let b = Math.pow(Math.sin(Math.PI * t), 1.2);
+    if (hook && t > 0.9) b *= 1 - Math.pow((t - 0.9) / 0.1, 1.2);
+    return b;
+  }
   function waveCurvePath(edge, span, sign, mirror) {
-    const [x0, x1, depth] = span;
+    const [x0, x1, depth, tag] = span;
     const pts = [];
     const N = 18;
     for (let i = 0; i <= N; i++) {
       const t = i / N;
       const x = x0 + (x1 - x0) * t;
-      const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+      const bump = waveBump(t, tag === 'hook');
       const y = waveEdgeY(edge, x) + sign * depth * bump;
       pts.push([mirror ? 495.53 - x : x, y]);
     }
@@ -251,13 +256,13 @@
   // encurta de verdade, como no encaixe). Avança 3 unidades para dentro
   // do dente a partir da borda, para cobrir a linha original inteira.
   function waveCarvePath(edge, span, upper, sign, mirror) {
-    const [x0, x1, depth] = span;
+    const [x0, x1, depth, tag] = span;
     const N = 18;
     const top = [], bottom = [];
     for (let i = 0; i <= N; i++) {
       const t = i / N;
       const x = x0 + (x1 - x0) * t;
-      const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+      const bump = waveBump(t, tag === 'hook');
       const mx = mirror ? 495.53 - x : x;
       // Limite do lado oposto à curva: 3 unidades ALÉM da borda original,
       // para a região branca cobrir e apagar a linha da borda antiga.
@@ -285,7 +290,7 @@
       (walls || []).forEach((wx, wi) => {
         if (wx <= span[0] + 2 || wx >= span[1] - 2) return;
         const t = (wx - span[0]) / (span[1] - span[0]);
-        const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+        const bump = waveBump(t, span[3] === 'hook');
         const yE = waveEdgeY(edge, wx);
         const mx = mirror ? 495.53 - wx : wx;
         curves.push(e('path', { key:key + '-wall' + wi, 'data-wave-wall':side, d:`M${mx.toFixed(1)} ${yE.toFixed(1)} L${mx.toFixed(1)} ${(yE + sign * span[2] * bump).toFixed(1)}`, fill:'none', stroke:ink, strokeWidth:1.8 }));
