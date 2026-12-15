@@ -658,11 +658,35 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
      campo novo que a migração NÃO apaga), OU a consulta já tem
      conteúdo (só se preenche dentro do formulário, logo o modelo já
      foi escolhido). Atendimento novo, só com a sugestão da Agenda,
-     segue abrindo no seletor livre (p34 preservada). */
+     segue abrindo no seletor livre (p34 preservada).
+     NOTA p37 (Trava Definitiva): a regra de fixação acima foi
+     substituída — a soma de sinais (trava OU escolha OU conteúdo)
+     travava a Consulta em Clínica Geral sem seleção, porque o
+     predicado disparava com conteúdo de fora da ficha (pedido de
+     exame) e a autocura gravava a trava a partir do falso positivo.
+     Da p37 em diante: a SELEÇÃO só faz reabrir no formulário (com
+     troca livre enquanto a ficha está vazia) e a TRAVA é só o
+     conteúdo real, pelo predicado auditado. Ver o bloco da decisão
+     logo abaixo. */
+  /* Rodada Consulta — Trava Definitiva (p37): a TRAVA não é mais a
+     soma de sinais da p36 — trava é CONTEÚDO, e só conteúdo. O
+     predicado auditado (vtConsultaIniciada, p37) responde "a ficha
+     deste atendimento tem conteúdo real digitado?": pedido de exame
+     (lançado fora da Consulta), texto-lixo e select isolado de outra
+     ficha não contam mais. A SELEÇÃO (consultModelChosen) continua
+     fazendo a Consulta reabrir direto no formulário do modelo
+     (p36-B), mas, com o formulário completamente vazio, o Gabriel
+     pode TROCAR de modelo pelo seletor — desfazer um toque errado
+     não custa um atendimento novo. consultModelLocked vira só o
+     registro gravado da trava (escrito pela autocura quando há
+     conteúdo); sozinho, sem conteúdo, ele não fixa nada. */
   const consultaIniciadaB = window.vtConsultaIniciada ? window.vtConsultaIniciada(at)
-    : !!((at.queixa && String(at.queixa).trim()) || (at.diag && at.diag.principal) || (at.exames || []).length);
-  const modeloFixo = !!(at.consultModelLocked || at.consultModelChosen || consultaIniciadaB);
-  const [view, setView] = eUse(modeloFixo ? 'form' : 'pick');
+    : !!((at.queixa && /[\p{L}\p{N}]/u.test(String(at.queixa))) || (at.diag && at.diag.principal));
+  const conteudoReal = !!consultaIniciadaB;
+  const escolhido = !!at.consultModelChosen;
+  const travado = conteudoReal;
+  const abreForm = !!(escolhido || conteudoReal);
+  const [view, setView] = eUse(abreForm ? 'form' : 'pick');
   const [novoExame, setNovoExame] = eUse('');
   const activeId = at.consultModel || 'geral';
   const activeM  = models.find((m) => m.id === activeId) || models[0];
@@ -675,23 +699,32 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
   const PR_VETS  = window.vtVets();
   const selVet   = PR_VETS.find((v) => at.vet.includes(v.name)) || PR_VETS[0];
 
-  /* p36 Parte B (autocura): consulta com o modelo já fixo mas sem a
-     trava gravada ganha a trava — o registro converge para o estado
-     certo e os demais leitores (migração, histórico) enxergam o
-     modelo definido. Roda uma vez por montagem; depois da gravação a
-     condição se desfaz e não há laço. */
+  /* Autocura (p36, refeita na p37): converge o registro gravado à
+     verdade do conteúdo, nos DOIS sentidos, uma vez por montagem.
+     Com conteúdo real e sem a trava gravada: grava a trava (e a
+     escolha) — a direção que a p36 já fazia. SEM conteúdo real e com
+     a trava gravada: DESGRAVA a trava — é o autorreparo dos registros
+     que a autocura antiga travou por falso positivo (pedido de exame,
+     texto-lixo, select de outra ficha) e que a migração p37 não
+     alcançou (ex.: cópia divergente da sincronização). Depois da
+     gravação a condição se desfaz e não há laço. */
   React.useEffect(() => {
-    if (modeloFixo && !at.consultModelLocked) patch({ consultModelLocked: true, consultModelChosen: true });
+    if (conteudoReal && !at.consultModelLocked) patch({ consultModelLocked: true, consultModelChosen: true });
+    else if (!conteudoReal && at.consultModelLocked) patch({ consultModelLocked: false });
     // eslint-disable-next-line
   }, []);
 
   const useModel = (m) => {
-    /* Rodada Consulta Travada (p33): com o modelo já definido neste
-       atendimento, a troca é recusada — outra consulta (outro tipo) é
-       um NOVO atendimento (outro serviço/profissional). A seleção
-       abaixo é o ponto exato da trava: grava consultModelLocked junto
-       do modelo escolhido, no mesmo patch. */
-    if (modeloFixo) { window.vtToast('O modelo desta consulta já está definido neste atendimento. Para outra consulta, abra um novo atendimento.', 'err'); return; }
+    /* Rodada Consulta Travada (p33) + Trava Definitiva (p37): a
+       troca só é recusada quando a consulta já tem CONTEÚDO real —
+       aí o modelo está definido neste atendimento e outra consulta
+       (outro tipo) é um NOVO atendimento (outro serviço/
+       profissional). Com o formulário ainda vazio, selecionar é
+       livre e reversível: a seleção abaixo grava consultModelChosen
+       (a Consulta reabre neste formulário), mas NÃO grava a trava —
+       quem trava é o primeiro conteúdo digitado, via predicado e
+       autocura. */
+    if (travado) { window.vtToast('O modelo desta consulta já está definido neste atendimento. Para outra consulta, abra um novo atendimento.', 'err'); return; }
     /* B3: casa por MODELO (c.model === m.id), não por label — nenhum label de tipo do seed é igual ao label do modelo, então por label o preço nunca era aplicado. */
     const tipos = window.vtConsults ? window.vtConsults() : [];
     let ct = tipos.find((c) => c.model === m.id) || null;
@@ -716,7 +749,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
        (que, vindo de vtConsults ou dos padrões de fábrica, é o legado). */
     const precoResolvido = ct ? (window.vtConsultPriceFor ? window.vtConsultPriceFor(ct, patient ? patient.species : null) : ct.price) : null;
     const precoConsulta = precoResolvido ? precoResolvido : null;
-    const patchObj = { type: m.label, motivo: at.motivo || m.label, consultModel: m.id, consultModelLocked: true, consultModelChosen: true, ...(precoConsulta ? { value: precoConsulta } : {}) };
+    /* p37: na TROCA com o formulário vazio, o motivo herdado do
+       rótulo do modelo anterior acompanha o novo modelo; um motivo
+       personalizado (diferente do rótulo anterior) é preservado. E a
+       seleção grava consultModelLocked: false — seleção não é trava. */
+    const prevM = at.consultModel ? models.find((x) => x.id === at.consultModel) : null;
+    const motivoSel = (!at.motivo || (prevM && at.motivo === prevM.label)) ? m.label : at.motivo;
+    const patchObj = { type: m.label, motivo: motivoSel, consultModel: m.id, consultModelLocked: false, consultModelChosen: true, ...(precoConsulta ? { value: precoConsulta } : {}) };
     /* AB2 (B3): se a aba Finalizar já persistiu itens editados
        (at.itens + _itensEditados, sem fechamento), montarItens/
        buildChargeItems passam a ler os itens CONGELADOS e a linha da
@@ -766,7 +805,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>Modelo Livre</h2>
             <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>Consulta personalizada sem estrutura pré-definida</p>
           </div>
-          {modeloFixo ? (
+          {travado ? (
             <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${livreC}40`, background: `${livreC}10`, color: livreC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
               🔒 {tipoResolvido} · fixo neste atendimento
             </span>
@@ -938,7 +977,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>Odontologia</h2>
             <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>Avaliação periodontal, odontograma e protocolo dental</p>
           </div>
-          {modeloFixo ? (
+          {travado ? (
             <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${odC}40`, background: `${odC}10`, color: odC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
               🔒 {tipoResolvido} · fixo neste atendimento
             </span>
@@ -1220,7 +1259,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--ink)' }}>{activeM.label}</h2>
           <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--muted)' }}>{activeM.desc}</p>
         </div>
-        {modeloFixo ? (
+        {travado ? (
           <span title="Modelo definido neste atendimento — para outra consulta, abra um novo atendimento" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: `1.5px solid ${activeC}40`, background: `${activeC}10`, color: activeC, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
             🔒 {tipoResolvido} · fixo neste atendimento
           </span>

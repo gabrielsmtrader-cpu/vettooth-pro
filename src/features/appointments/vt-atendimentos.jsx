@@ -463,10 +463,13 @@ function FinalizarAtendimentoModal({ at, onClose, onConfirm }) {
 /* "Preenchido" p/ fins de conteúdo: texto com conteúdo após remover
    tags HTML (campo rico vazio grava '<p></p>') e espaços; array com
    itens; objeto com algum valor preenchido (recursivo); número ≠ 0;
-   booleano true. */
+   booleano true. Rodada Consulta — Trava Definitiva (p37): texto só
+   conta se tiver LETRA ou DÍGITO — lixo de pontuação (' /', '—', '/')
+   não é conteúdo de consulta (era um dos disparos do falso positivo
+   que travava a Consulta em Clínica Geral). */
 function vtTravaTemValor(v) {
   if (v === null || v === undefined) return false;
-  if (typeof v === 'string') return v.replace(/<[^>]*>/g, '').trim() !== '';
+  if (typeof v === 'string') return /[\p{L}\p{N}]/u.test(v.replace(/<[^>]*>/g, ''));
   if (typeof v === 'number') return v !== 0 && !Number.isNaN(v);
   if (typeof v === 'boolean') return v;
   if (Array.isArray(v)) return v.some(vtTravaTemValor);
@@ -482,22 +485,48 @@ function vtTravaTemValor(v) {
    módulo Consulta — preenchida, é consulta digitada por ele. */
 function vtConsultaIniciada(at) {
   if (!at || typeof at !== 'object') return false;
-  const campos = ['queixa', 'anamnese', 'exame', 'exameObs', 'roteiro', 'sistemas',
+  /* Rodada Consulta — Trava Definitiva (p37): 'exames'/'examesComp'
+     SAÍRAM da lista. Pedido de exame é lançado no módulo Pedido de
+     Exames (vt-prontuario-plan.jsx), separado da Consulta, e contava
+     como "consulta iniciada" sem o Gabriel abrir a ficha — com o
+     modelo default 'geral' gravado no registro, a Consulta abria
+     travada em Clínica Geral e a autocura da p36 eternizava a trava.
+     Para o HISTÓRICO (p36-D), o pedido de exame segue valendo como
+     registro da visita: quem lê é prAtTemConsulta (vt-prontuario.jsx),
+     com critério próprio e mais largo, declarado lá. */
+  const campos = ['queixa', 'anamnese', 'exame', 'roteiro', 'sistemas',
     'tratamento', 'proximosPassos', 'obsInterna', 'medicacoesUso', 'duracao',
     'anamneseGeral', 'apetite', 'hidrica', 'miccao', 'evacuacao', 'emese',
-    'vacinaStatus', 'comorbidades', 'checklistTriagem', 'examesComp', 'exames',
+    'vacinaStatus', 'comorbidades', 'checklistTriagem',
     'tempC', 'fc', 'fr', 'tpc', 'mucosas', 'hidratacao', 'linfonodos', 'ausculta',
     'palpacao', 'ecc', 'diagPresuntivo', 'diagDiferenciais', 'conduta',
     'prognostico', 'retorno'];
   for (let i = 0; i < campos.length; i++) { if (vtTravaTemValor(at[campos[i]])) return true; }
+  /* exameObs: na ficha da consulta é TEXTO (observações do exame
+     físico); no Pedido de Exames o mesmo campo é usado como mapa por
+     nome de exame. Só a forma de texto é conteúdo da consulta. */
+  if (typeof at.exameObs === 'string' && vtTravaTemValor(at.exameObs)) return true;
   const dg = at.diag || {};
   if (['principal', 'secundarios', 'diferencial', 'suspeitas', 'obs'].some((k) => vtTravaTemValor(dg[k]))) return true;
   const F = at.fichaOdonto || {};
-  /* fichaOdonto: qualquer chave com valor é conteúdo da consulta
-     odontológica (anamnese da ficha, exame, chartImg da p33, parecer,
-     conduta) — menos examesOutrosSync, que é só o carimbo de
-     sincronização do campo de texto ao lado. */
-  if (Object.keys(F).some((k) => k !== 'examesOutrosSync' && vtTravaTemValor(F[k]))) return true;
+  /* fichaOdonto (p37): contam os campos SUBSTANTIVOS da ficha — os
+     textos da anamnese (histDental, histAnestesico, comorbidades,
+     alimFrequencia), o exame com item marcado/preenchido, a anotação
+     do odontograma estático (chartImg, p33), parecer/conduta
+     (parecer, tratamentoRecomendado, medicacaoPreOp, observacoes,
+     examesOutros) e os tipos de alimentação marcados. Os selects
+     rápidos Sim/Não e de escovação (medicacoesSN, ossosPetiscos,
+     escovacao, aceitaManipular) NÃO contam sozinhos: um toque isolado
+     neles — inclusive num registro de outro modelo — não é consulta
+     realizada. examesOutrosSync segue fora (é só o carimbo de
+     sincronização do campo de texto ao lado). */
+  const fTextos = ['histDental', 'histAnestesico', 'comorbidades', 'alimFrequencia',
+    'parecer', 'tratamentoRecomendado', 'medicacaoPreOp', 'observacoes', 'examesOutros'];
+  for (let i = 0; i < fTextos.length; i++) { if (vtTravaTemValor(F[fTextos[i]])) return true; }
+  if (vtTravaTemValor(F.chartImg)) return true;
+  if (Array.isArray(F.alimTipos) && F.alimTipos.length) return true;
+  const FE = F.exame || {};
+  if (Object.keys(FE).some((k) => vtTravaTemValor(FE[k]))) return true;
   return false;
 }
 function vtMigraTravaConsulta(lista) {
@@ -507,8 +536,27 @@ function vtMigraTravaConsulta(lista) {
       : at
   ));
 }
+/* Rodada Consulta — Trava Definitiva (p37): reparo dos registros que a
+   autocura da p36 travou SEM seleção e SEM consulta de verdade — o
+   falso positivo do predicado antigo (pedido de exame lançado fora da
+   Consulta, texto-lixo na queixa, select isolado de outra ficha)
+   virava consultModelLocked + consultModelChosen gravados. Registro
+   SEM conteúdo real (predicado auditado acima) com a trava e/ou a
+   "escolha" gravadas volta a destravado E não-escolhido: a Consulta
+   reabre no seletor livre. Com conteúdo real, NADA muda — a consulta
+   segue travada no modelo dela (ex.: a do Flock, em Odontologia).
+   Idempotente como função (aplicar 2× muda o mesmo que 1×); o
+   chamador roda uma vez por workspace (flag _migTravaConsultaP37). */
+function vtMigraTravaConsultaP37(lista) {
+  return (lista || []).map((at) => (
+    at && (at.consultModelLocked || at.consultModelChosen) && !vtConsultaIniciada(at)
+      ? { ...at, consultModelLocked: false, consultModelChosen: false }
+      : at
+  ));
+}
 window.vtConsultaIniciada = vtConsultaIniciada;
 window.vtMigraTravaConsulta = vtMigraTravaConsulta;
+window.vtMigraTravaConsultaP37 = vtMigraTravaConsultaP37;
 
 /* Módulo global Atendimentos — lista + prontuário eletrônico completo */
 function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
@@ -525,9 +573,19 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
        workspace marca que já rodou: sem ela, migra e persiste na hora
        (lista corrigida + flag, no mesmo setData); com ela, nunca mais
        roda — seleção legítima da p34 em diante está a salvo. */
-    if (d && store && !d._migTravaConsultaP34) {
-      const migrados = vtMigraTravaConsulta(lista);
-      store.setData({ atendimentos: migrados, _migTravaConsultaP34: true });
+    /* Rodada Consulta — Trava Definitiva (p37): o reparo das travas
+       forjadas pela autocura da p36 (vtMigraTravaConsultaP37, acima)
+       entra na MESMA passagem e com a sua própria flag
+       (_migTravaConsultaP37): qualquer flag pendente roda a sua
+       migração e persiste lista + flags juntas; com as duas gravadas,
+       nenhuma roda de novo — a seleção que o Gabriel fizer da p37 em
+       diante está a salvo. */
+    if (d && store && (!d._migTravaConsultaP34 || !d._migTravaConsultaP37)) {
+      let migrados = lista;
+      const flags = {};
+      if (!d._migTravaConsultaP34) { migrados = vtMigraTravaConsulta(migrados); flags._migTravaConsultaP34 = true; }
+      if (!d._migTravaConsultaP37) { migrados = vtMigraTravaConsultaP37(migrados); flags._migTravaConsultaP37 = true; }
+      store.setData({ atendimentos: migrados, ...flags });
       return migrados;
     }
     return lista;

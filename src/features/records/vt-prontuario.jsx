@@ -184,6 +184,33 @@ function prBlank(patient, base) {
      nasce limpa — consultModelChosen só é gravado na seleção que o
      Gabriel faz no PrConsulta (e na autocura de registro antigo). */
   novoAt.consultModelChosen = false;
+  /* Rodada Consulta — Trava Definitiva (p37): atendimento novo NUNCA
+     nasce com conteúdo de consulta. O Object.assign acima importa a
+     base inteira — se uma conversão/template um dia copiar um campo
+     da ficha para a base (ex.: a queixa da ficha do evento da
+     Agenda), o predicado de conteúdo (vtConsultaIniciada) dispararia
+     já no nascimento e a Consulta abriria travada num modelo que o
+     Gabriel não escolheu. Os campos de conteúdo renascem limpos
+     aqui, qualquer que seja a base. Quem tem conteúdo de verdade é o
+     registro EXISTENTE — e ele não passa por este reset: o prEnsure
+     atribui o registro por cima do esqueleto. */
+  novoAt.queixa = '';
+  novoAt.anamnese = {}; novoAt.exame = {}; novoAt.exameObs = '';
+  novoAt.roteiro = {}; novoAt.sistemas = {};
+  novoAt.diag = { principal: '', secundarios: '', diferencial: '', suspeitas: '', obs: '' };
+  delete novoAt.fichaOdonto;
+  novoAt.tratamento = ''; novoAt.proximosPassos = ''; novoAt.obsInterna = '';
+  novoAt.medicacoesUso = ''; novoAt.comorbidades = [];
+  novoAt.exames = [];
+  delete novoAt.duracao; delete novoAt.examesComp;
+  delete novoAt.anamneseGeral; delete novoAt.apetite; delete novoAt.hidrica;
+  delete novoAt.miccao; delete novoAt.evacuacao; delete novoAt.emese;
+  delete novoAt.vacinaStatus; delete novoAt.checklistTriagem;
+  delete novoAt.tempC; delete novoAt.fc; delete novoAt.fr; delete novoAt.tpc;
+  delete novoAt.mucosas; delete novoAt.hidratacao; delete novoAt.linfonodos;
+  delete novoAt.ausculta; delete novoAt.palpacao; delete novoAt.ecc;
+  delete novoAt.diagPresuntivo; delete novoAt.diagDiferenciais;
+  delete novoAt.conduta; delete novoAt.prognostico; delete novoAt.retorno;
   return novoAt;
 }
 
@@ -1280,15 +1307,21 @@ function prAtValorTotal(a) {
 }
 
 /* Rodada Atendimento & Prontuário (p36, Parte D): consulta com
-   CONTEÚDO registrado — o mesmo predicado da trava da consulta
-   (window.vtConsultaIniciada, de vt-atendimentos.jsx, carregado
-   antes deste arquivo; fallback mínimo se ele faltar). É o critério
-   para a consulta salva (mesmo sem finalizar) gerar o seu registro
-   próprio no histórico do paciente. */
+   CONTEÚDO registrado — é o critério para a consulta salva (mesmo
+   sem finalizar) gerar o seu registro próprio no histórico do
+   paciente. Rodada Consulta — Trava Definitiva (p37): o critério do
+   HISTÓRICO é deliberadamente MAIS LARGO que o da trava da consulta.
+   Para a trava vale o predicado auditado (window.vtConsultaIniciada,
+   de vt-atendimentos.jsx, carregado antes deste arquivo) — conteúdo
+   da ficha, e só. Para o histórico, o pedido de exame lançado na
+   visita também é registro dela (o relatório abaixo lista os exames
+   pedidos), então exames/examesComp presentes bastam aqui — sem
+   travar modelo nenhum. Fallback mínimo se o predicado faltar. */
 function prAtTemConsulta(a) {
   if (!a) return false;
+  if ((a.exames || []).length || (a.examesComp || []).length) return true;
   if (window.vtConsultaIniciada) return window.vtConsultaIniciada(a);
-  return !!((a.queixa && String(a.queixa).trim()) || (a.diag && a.diag.principal) || (a.fichaOdonto && Object.keys(a.fichaOdonto).length) || (a.exames || []).length);
+  return !!((a.queixa && String(a.queixa).trim()) || (a.diag && a.diag.principal) || (a.fichaOdonto && Object.keys(a.fichaOdonto).length));
 }
 
 /* Rodada Ficha Completa (Parte C): tipo de consulta RESOLVIDO —
