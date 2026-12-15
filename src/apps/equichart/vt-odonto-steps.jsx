@@ -1009,14 +1009,16 @@ const GX_COLORS = ['#111111', '#ef4444', '#2a6fdb', '#1f8a5b', '#e8852b'];
 const gxIsStamp = (t) => t && (t.startsWith('mk-') || t.startsWith('st-'));
 const GX_CLINICAL = { 'mk-atr':'atr', 'mk-sharp':'sharp', 'mk-ramp':'ramp', 'mk-hook':'hook', 'mk-wave':'wave', 'mk-frac':'fracture' };
 // Ciclos observados nos recursos e seletores do Pimbury Dental:
-// ATR/ETR = 3 estados; rampa, gancho e onda = 6; borda afiada = 4.
+// ATR/ETR = 3 estados; rampa e gancho = 6; borda afiada = 4;
+// onda = 5 padrões por lado (superior + inferior juntos) e o 6º toque
+// volta ao normal — conferido nos prints de referência (2026-12-15).
 // Os booleanos continuam sendo gravados para abrir prontuários anteriores.
 const GX_CLINICAL_CYCLES = {
   'mk-atr': ['atr', 3],
   'mk-sharp': ['sharp', 4],
   'mk-ramp': ['ramp', 6],
   'mk-hook': ['hook', 6],
-  'mk-wave': ['wave', 6],
+  'mk-wave': ['wave', 5],
 };
 function gxClinicalEdit(previous, tool, color) {
   const next = { ...previous, color };

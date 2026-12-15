@@ -152,20 +152,66 @@
     const sharp = clinicalStage(edit, 'sharp', 4);
     const ramp = clinicalStage(edit, 'ramp', 6);
     const hook = clinicalStage(edit, 'hook', 6);
-    const wave = clinicalStage(edit, 'wave', 6);
     const atrDepth = h * ([0,.14,.22,.32][atr] || 0);
     const sharpDepth = h * (sharp ? .16 + sharp*.055 : 0);
     const rampDepth = h * (ramp ? .18 + ramp*.075 : 0);
     const hookDepth = h * (hook ? .2 + hook*.075 : 0);
-    const waveDepth = h * (wave ? .14 + wave*.07 : 0);
     return {
-      atr, sharp, ramp, hook, wave,
+      atr, sharp, ramp, hook,
       atrRect:{ x, y:upper ? edge-atrDepth : edge, width:w, height:atrDepth },
       sharpPath:`M${x} ${edge} L${x+w*.25} ${edge+inward*sharpDepth} L${x+w*.5} ${edge} L${x+w*.75} ${edge+inward*sharpDepth} L${x+w} ${edge} Z`,
       rampPath:`M${x} ${edge} L${x} ${edge+inward*rampDepth} L${x+w} ${edge} Z`,
       hookPath:`M${x} ${edge} L${x} ${edge+inward*hookDepth} Q${x+w*(.38+.025*hook)} ${edge+inward*hookDepth*.16} ${x+w} ${edge} Z`,
-      wavePath:`M${x} ${edge} Q${x+w*.25} ${edge+inward*waveDepth} ${x+w*.5} ${edge} Q${x+w*.75} ${edge-inward*waveDepth*.55} ${x+w} ${edge} L${x+w} ${edge+inward*h*.05} Q${x+w*.75} ${edge-inward*waveDepth*.15} ${x+w*.5} ${edge+inward*h*.05} Q${x+w*.25} ${edge+inward*waveDepth*.55} ${x} ${edge+inward*h*.05} Z`,
     };
+  }
+
+  // Onda (Waves) — comportamento conferido nos prints de referência do
+  // Gabriel (2026-12-15): um toque em qualquer dente posterior da arcada
+  // aplica o padrão naquele lado inteiro (superior + inferior ao mesmo
+  // tempo); são 5 padrões e o 6º toque volta ao normal. O desenho NÃO é
+  // uma lentezinha dentro de cada dente: é uma banda preta única por
+  // arcada, fora dos dentes, colada na linha oclusal da vista lateral,
+  // cobrindo ~3 dentes e mudando de posição/profundidade a cada padrão.
+  // Coordenadas no espaço local do SVG lateral esquerdo (Q1/Q4); o lado
+  // direito (Q2/Q3) é o espelho x' = 495.53 - x da mesma arte.
+  const WAVE_UPPER_EDGE = [[37,214],[82,222],[122,228],[171,228],[222,232],[268,235],[321,237]];
+  const WAVE_LOWER_EDGE = [[41,237],[82,258],[125,267],[163,275],[205,280],[250,288],[301,303]];
+  // [x0, x1, profundidade] da banda superior e da inferior, padrão 1..5.
+  const WAVE_PATTERNS = [
+    { upper:[42,150,9],  lower:[163,285,11] },
+    { upper:[42,126,20], lower:[105,205,18] },
+    { upper:[126,222,13], lower:[180,301,15] },
+    { upper:[82,171,13], lower:[150,250,11] },
+    { upper:[95,205,11], lower:[170,301,17] },
+  ];
+  function waveEdgeY(edge, x) {
+    for (let i = 1; i < edge.length; i++) {
+      if (x <= edge[i][0]) {
+        const [x0,y0] = edge[i-1], [x1,y1] = edge[i];
+        return y0 + (y1-y0) * ((x-x0) / (x1-x0 || 1));
+      }
+    }
+    return edge[edge.length-1][1];
+  }
+  function waveBandPath(edge, span, upper, mirror) {
+    let [x0,x1,depth] = span;
+    if (mirror) { const m = v => 495.53 - v; [x0,x1] = [m(x1), m(x0)]; }
+    const mx = (x0+x1)/2;
+    const y0 = waveEdgeY(edge, mirror ? 495.53-x0 : x0);
+    const y1 = waveEdgeY(edge, mirror ? 495.53-x1 : x1);
+    const ym = waveEdgeY(edge, mirror ? 495.53-mx : mx);
+    // Banda fora do dente: superior desce a partir da borda oclusal,
+    // inferior sobe a partir dela; pontas afiladas nos dois extremos.
+    const bulge = upper ? ym + depth*2 : ym - depth*2;
+    return `M${x0} ${y0} Q${mx} ${bulge} ${x1} ${y1} Q${mx} ${ym} ${x0} ${y0} Z`;
+  }
+  function WaveBands({ stage, color, mirror }) {
+    const pattern = WAVE_PATTERNS[stage-1];
+    if (!pattern) return null;
+    return e('g', { 'data-wave-stage':stage, pointerEvents:'none', fill:color || '#111' },
+      e('path', { 'data-wave-band':'upper', d:waveBandPath(WAVE_UPPER_EDGE, pattern.upper, true, mirror) }),
+      e('path', { 'data-wave-band':'lower', d:waveBandPath(WAVE_LOWER_EDGE, pattern.lower, false, mirror) }),
+    );
   }
 
   function EquinePiece({ piece, paint, edit = {}, position = {}, selected, onToothClick }) {
@@ -202,7 +248,6 @@
         clinical.sharp > 0 && e('path', { d:clinical.sharpPath }),
         clinical.ramp > 0 && e('path', { d:clinical.rampPath }),
         clinical.hook > 0 && e('path', { d:clinical.hookPath }),
-        clinical.wave > 0 && e('path', { d:clinical.wavePath }),
         edit.fracture && edit.fractureMode !== 'cycle' && e('path', { d:fracture.line, fill:'none', stroke:'#dc2626', strokeWidth:2.4 }),
       ),
     );
@@ -267,6 +312,20 @@
             const paint = fillsByTooth[piece.toothId] || (findings.length ? mark(findings[0]).color : '');
             return e(EquinePiece, { key:piece.key, piece, paint, edit:clinicalByTooth[piece.toothId] || {}, position:viewEdits[piece.key] || {}, selected:selectedId === piece.toothId, onToothClick });
           }),
+          // Onda: banda única por arcada na vista lateral deste lado
+          // (índice 0 = Q1/Q4, índice 2 = Q2/Q3 espelhado). O estágio é
+          // o mesmo em todos os dentes posteriores do lado; o maior
+          // valor vence para prontuários antigos abrirem sem migração.
+          index !== 1 && (() => {
+            const quadrants = index === 0 ? ['1','4'] : ['2','3'];
+            let stage = 0, color = '';
+            quadrants.forEach(q => [6,7,8,9,10,11].forEach(p => {
+              const edit = clinicalByTooth[q + String(p).padStart(2,'0')] || {};
+              const s = clinicalStage(edit, 'wave', 5);
+              if (s > stage) { stage = s; color = edit.color || ''; }
+            }));
+            return stage > 0 ? e(WaveBands, { key:'wave', stage, color, mirror:index === 2 }) : null;
+          })(),
         )),
       ),
     );
