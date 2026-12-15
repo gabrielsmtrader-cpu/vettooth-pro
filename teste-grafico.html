@@ -90,6 +90,8 @@ const POLYS = {"111": [[[11.5, 67.0], [10.6, 82.6], [16.8, 98.2], [16.8, 116.1],
 const LAT = {"111": 1, "110": 1, "109": 1, "108": 1, "107": 1, "106": 1, "206": 1, "207": 1, "208": 1, "209": 1, "210": 1, "211": 1, "306": 1, "307": 1, "308": 1, "309": 1, "310": 1, "311": 1, "411": 1, "410": 1, "409": 1, "408": 1, "407": 1, "406": 1, "105": 0, "104": 0, "405": 0, "404": 0, "204": 0, "205": 0, "304": 0, "305": 0};
 const FRONT_IDX = {"103": 0, "102": 0, "101": 0, "201": 0, "202": 0, "203": 0, "403": 0, "402": 0, "401": 0, "301": 0, "302": 0, "303": 0};
 const VIEWS = {"111": ["occUR", "latQ1"], "110": ["occUR", "latQ1"], "109": ["occUR", "latQ1"], "108": ["occUR", "latQ1"], "107": ["occUR", "latQ1"], "106": ["occUR", "latQ1", "close"], "206": ["occUL", "latQ2", "close"], "207": ["occUL", "latQ2"], "208": ["occUL", "latQ2"], "209": ["occUL", "latQ2"], "210": ["occUL", "latQ2"], "211": ["occUL", "latQ2"], "306": ["occLL", "latQ3", "close"], "307": ["occLL", "latQ3"], "308": ["occLL", "latQ3"], "309": ["occLL", "latQ3"], "310": ["occLL", "latQ3"], "311": ["occLL", "latQ3"], "411": ["occLR", "latQ4"], "410": ["occLR", "latQ4"], "409": ["occLR", "latQ4"], "408": ["occLR", "latQ4"], "407": ["occLR", "latQ4"], "406": ["occLR", "latQ4", "close"], "105": ["latQ1", "close"], "104": ["latQ1", "close"], "405": ["latQ4", "close"], "404": ["latQ4", "close"], "204": ["latQ2", "close"], "205": ["latQ2", "close"], "304": ["latQ3", "close"], "305": ["latQ3", "close"], "103": ["front", "close"], "102": ["front"], "101": ["front"], "201": ["front"], "202": ["front"], "203": ["front", "close"], "403": ["front"], "402": ["front"], "401": ["front"], "301": ["front"], "302": ["front"], "303": ["front"]};
+// POLYS vem normalizado 1000x1000; o gráfico tem 395.5 de altura -> comprime o Y
+Object.keys(POLYS).forEach(t => { POLYS[t] = POLYS[t].map(poly => poly.map(q => [q[0], Math.round(q[1] * 0.3955 * 10) / 10])); });
 const W = 1133, H = 448;
 const state = {}; let selected = null, tool = 'select', color = '#111111', incPattern = null;
 const undoStack = [];
@@ -385,11 +387,13 @@ window.addEventListener('pointermove', ev => {
 window.addEventListener('pointerup', () => { toothDrag = null; });
 // ---------- localização do dente pelo ponto (precisão ao toque) ----------
 function pointInPoly(pt, poly){ let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1]; if (((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi)) inside = !inside; } return inside; }
+function distSeg(p, a, b){ const vx = b[0] - a[0], vy = b[1] - a[1]; const wx = p.x - a[0], wy = p.y - a[1]; const c2 = vx * vx + vy * vy; const t = c2 ? Math.max(0, Math.min(1, (vx * wx + vy * wy) / c2)) : 0; const dx = wx - t * vx, dy = wy - t * vy; return Math.hypot(dx, dy); }
+function distToPoly(pt, poly){ if (pointInPoly(pt, poly)) return 0; let m = 1e9; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) m = Math.min(m, distSeg(pt, poly[j], poly[i])); return m; }
 function toothAt(pt){
   const tids = Object.keys(POLYS);
   for (const tid of tids) for (let idx = 0; idx < POLYS[tid].length; idx++) if (pointInPoly(pt, POLYS[tid][idx])) return { tid, idx };
-  let best = null, bd = 34;
-  tids.forEach(tid => POLYS[tid].forEach((poly, idx) => { const b = pbox(poly); const d = Math.hypot(b.cx - pt.x, b.cy - pt.y) - Math.max(b.w, b.h) / 2; if (d < bd){ bd = d; best = { tid, idx }; } }));
+  let best = null, bd = 22;
+  tids.forEach(tid => POLYS[tid].forEach((poly, idx) => { const d = distToPoly(pt, poly); if (d < bd){ bd = d; best = { tid, idx }; } }));
   return best;
 }
 // ---------- toque no dente ----------
