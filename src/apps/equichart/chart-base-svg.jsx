@@ -177,8 +177,16 @@
   const WAVE_UPPER_EDGE = [[37,214],[82,222],[122,228],[171,228],[222,232],[268,235],[321,237]];
   const WAVE_LOWER_EDGE = [[41,237],[82,258],[125,267],[163,275],[205,280],[250,288],[301,303]];
   // [x0, x1, profundidade] da banda superior e da inferior, padrão 1..5.
+  // Correção do Gabriel (2026-12-15 08:01): além do aumento de volume
+  // (a banda), a onda também redesenha a LINHA DE CURVATURA no próprio
+  // dente — a borda oclusal dos dentes vizinhos à banda fica curva,
+  // seguindo o mesmo perfil. upperCurve/lowerCurve = [x0, x1, prof.]
+  // do trecho em que a linha curva substitui a borda reta do dente.
+  // Por enquanto só o padrão 1 foi especificado por ele (superior:
+  // dentes 106–107; inferior: dentes 409–410, com a banda de 406 ao
+  // início do 408).
   const WAVE_PATTERNS = [
-    { upper:[42,150,9],  lower:[163,285,11] },
+    { upper:[42,150,9],  lower:[192,298,11], upperCurve:[218,318,7], lowerCurve:[84,168,6] },
     { upper:[42,126,20], lower:[105,205,18] },
     { upper:[126,222,13], lower:[180,301,15] },
     { upper:[82,171,13], lower:[150,250,11] },
@@ -205,12 +213,72 @@
     const bulge = upper ? ym + depth*2 : ym - depth*2;
     return `M${x0} ${y0} Q${mx} ${bulge} ${x1} ${y1} Q${mx} ${ym} ${x0} ${y0} Z`;
   }
+  // Linha de curvatura da onda SOBRE o dente: segue a borda oclusal do
+  // trecho, desviando suavemente em direção à arcada oposta (superior
+  // desce, inferior sobe), zero nas pontas e máximo no meio do trecho.
+  function waveCurvePath(edge, span, upper, mirror) {
+    const [x0, x1, depth] = span;
+    const pts = [];
+    const N = 18;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const x = x0 + (x1 - x0) * t;
+      const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+      const y = waveEdgeY(edge, x) + (upper ? 1 : -1) * depth * bump;
+      pts.push([mirror ? 495.53 - x : x, y]);
+    }
+    return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+  }
+  // Trecho reto da borda oclusal (para apagar a borda original antes de
+  // desenhar a curva por cima, lendo como o próprio contorno do dente).
+  function waveEdgePath(edge, span, mirror) {
+    const [x0, x1] = span;
+    const pts = [];
+    const N = 8;
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + (x1 - x0) * (i / N);
+      pts.push([mirror ? 495.53 - x : x, waveEdgeY(edge, x)]);
+    }
+    return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+  }
+  // Extensão do corpo do dente até a linha de curvatura: preenche a
+  // região entre a borda reta original e a curva com a cor do dente,
+  // para a curva ler como o novo contorno do dente (e não uma linha
+  // flutuando fora dele). Avança 3 unidades para dentro do dente para
+  // cobrir o trecho apagado da borda original.
+  function waveExtensionPath(edge, span, upper, mirror) {
+    const [x0, x1, depth] = span;
+    const dir = upper ? 1 : -1;
+    const N = 18;
+    const top = [], bottom = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const x = x0 + (x1 - x0) * t;
+      const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+      const mx = mirror ? 495.53 - x : x;
+      top.push([mx, waveEdgeY(edge, x) - dir * 3]);
+      bottom.push([mx, waveEdgeY(edge, x) + dir * depth * bump]);
+    }
+    const pts = [...top, ...bottom.reverse()];
+    return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
+  }
   function WaveBands({ stage, color, mirror }) {
     const pattern = WAVE_PATTERNS[stage-1];
     if (!pattern) return null;
-    return e('g', { 'data-wave-stage':stage, pointerEvents:'none', fill:color || '#111' },
-      e('path', { 'data-wave-band':'upper', d:waveBandPath(WAVE_UPPER_EDGE, pattern.upper, true, mirror) }),
-      e('path', { 'data-wave-band':'lower', d:waveBandPath(WAVE_LOWER_EDGE, pattern.lower, false, mirror) }),
+    const ink = color || '#111';
+    const curves = [];
+    [['upperCurve', WAVE_UPPER_EDGE, true], ['lowerCurve', WAVE_LOWER_EDGE, false]].forEach(([key, edge, isUpper]) => {
+      const span = pattern[key];
+      if (!span) return;
+      const side = isUpper ? 'upper' : 'lower';
+      curves.push(e('path', { key:key + '-erase', 'data-wave-curve-erase':side, d:waveEdgePath(edge, [span[0] + 2, span[1] - 2], mirror), fill:'none', stroke:'#fff', strokeWidth:4.5, strokeLinecap:'round' }));
+      curves.push(e('path', { key:key + '-ext', 'data-wave-curve-ext':side, d:waveExtensionPath(edge, span, isUpper, mirror), fill:'#f5f5f5', stroke:'none' }));
+      curves.push(e('path', { key, 'data-wave-curve':side, d:waveCurvePath(edge, span, isUpper, mirror), fill:'none', stroke:ink, strokeWidth:1.8, strokeLinecap:'round' }));
+    });
+    return e('g', { 'data-wave-stage':stage, pointerEvents:'none' },
+      e('path', { 'data-wave-band':'upper', d:waveBandPath(WAVE_UPPER_EDGE, pattern.upper, true, mirror), fill:ink }),
+      e('path', { 'data-wave-band':'lower', d:waveBandPath(WAVE_LOWER_EDGE, pattern.lower, false, mirror), fill:ink }),
+      ...curves,
     );
   }
 
