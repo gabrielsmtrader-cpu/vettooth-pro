@@ -183,10 +183,12 @@
   // borda oclusal dele curva PARA DENTRO do dente (o dente encurta,
   // seguindo a mesma onda), para as arcadas se encaixarem como na
   // boca real. upperCarve/lowerCarve = [x0, x1, prof.] do trecho de
-  // supressão. Padrão 1: banda superior 111–109 → suprime 409–410;
-  // banda inferior 406–início do 408 → suprime 106–107.
+  // supressão. Padrão 1: banda superior 111–109 → suprime 411–409;
+  // banda inferior 408–407 → suprime 108–107 (medido na foto de
+  // referência dele de 2026-12-15 10:59: banda inferior NÃO cobre o
+  // 406, e as supressões são suaves, a fileira segue uma onda só).
   const WAVE_PATTERNS = [
-    { upper:[42,150,9],  lower:[192,298,11], upperCarve:[218,318,6], lowerCarve:[84,168,5.5] },
+    { upper:[42,150,9],  lower:[180,265,11], upperCarve:[172,300,4], lowerCarve:[45,178,4.5] },
     { upper:[42,126,20], lower:[105,205,18] },
     { upper:[126,222,13], lower:[180,301,15] },
     { upper:[82,171,13], lower:[150,250,11] },
