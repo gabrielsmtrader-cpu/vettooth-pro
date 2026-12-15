@@ -40,6 +40,15 @@ svg.chart{width:100%;display:block}
 .psw.on{border-color:#0e7c86;box-shadow:0 0 0 2px #0e7c86}
 .ageRow{display:flex;align-items:center;gap:10px;margin-top:12px}
 .ageRow input{flex:1}
+
+.toothEl .selp{fill:#0e7c86;fill-opacity:0;stroke:#0e7c86;stroke-width:2.6;stroke-opacity:0;pointer-events:none}
+.toothEl.sel .selp{fill-opacity:.16;stroke-opacity:1}
+.toothEl .fillp{stroke:none;pointer-events:none}
+.toothEl .hitp{fill:#fff;fill-opacity:0;stroke:none;cursor:pointer}
+.cover{fill:#fff;stroke:none;opacity:0;pointer-events:none}
+.stamp text{font-family:inherit}
+.regbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.regbtns button{font-size:12.5px;padding:6px 10px}
 </style></head><body>
 <div class="top"><div><b>Passo 3 — Gráfico</b> <span>teste v5 · funções do vídeo</span></div>
 <button id="incBtn">+ INCISOR VIEW</button></div>
@@ -55,7 +64,7 @@ svg.chart{width:100%;display:block}
   <div id="zoomBox"></div>
   <div class="zoomBtns"><button id="zIn">+</button><button id="zOut">−</button><button id="zReset">⌂</button></div>
 </div>
-<p class="hint">Pinça ou rodinha do mouse dá <b>zoom</b>; arrastar move o gráfico. O botão <b>pintar</b> abre a paleta (4 cores sólidas + 4 hachuradas) que vale para pintar o dente e para o lápis. Com uma ferramenta ativa, toque no dente para aplicar.</p>
+<p class="hint">Pinça ou rodinha do mouse dá <b>zoom</b>; arrastar move o gráfico. O botão <b>pintar</b> abre a paleta (4 cores sólidas + 4 hachuradas) que vale para pintar o dente e para o lápis. Cada dente é um <b>elemento</b>: toque seleciona; a ferramenta <b>mover</b> arrasta o dente; o botão de <b>degrau</b> cicla normal → degrau → retirado. Crista, pontas, rampa e gancho mudam a borda do próprio dente (toque de novo para avançar o estado).</p>
 <div class="toolbar" id="toolbar"></div>
 <div id="panel"></div>
 <div id="sum">Nenhum dente marcado ainda.</div>
@@ -79,6 +88,7 @@ const ICONS = {"cusp": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAlCA
 const POLYS = {"111": [[[11.5, 67.0], [10.6, 82.6], [16.8, 98.2], [16.8, 116.1], [25.6, 142.9], [36.2, 151.8], [40.6, 165.2], [66.2, 165.2], [66.2, 55.8], [18.5, 55.8]], [[38.0, 395.1], [39.7, 417.4], [53.8, 430.8], [60.9, 442.0], [66.2, 444.2], [67.1, 401.8], [56.5, 395.1]]], "110": [[[73.3, 75.9], [74.1, 122.8], [75.9, 136.2], [77.7, 138.4], [90.9, 138.4], [93.6, 149.6], [93.6, 142.9], [97.1, 138.4], [98.0, 125.0], [109.4, 120.5], [111.2, 113.8], [111.2, 80.4], [105.9, 80.4], [105.0, 73.7], [90.0, 73.7], [85.6, 67.0], [84.7, 73.7]], [[71.5, 406.2], [70.6, 442.0], [72.4, 446.4], [92.7, 457.6], [98.9, 455.4], [99.7, 412.9], [86.5, 412.9]]], "109": [[[120.9, 64.7], [120.0, 120.5], [122.7, 140.6], [139.5, 140.6], [146.5, 147.3], [155.3, 147.3], [158.9, 136.2], [165.0, 129.5], [165.9, 82.6], [158.0, 78.1], [157.1, 73.7], [141.2, 73.7], [138.6, 64.7]], [[106.8, 419.6], [106.8, 459.8], [133.3, 459.8], [135.0, 430.8], [134.2, 417.4]]], "108": [[[175.6, 80.4], [175.6, 127.2], [177.4, 136.2], [190.6, 138.4], [195.1, 158.5], [203.0, 151.8], [203.0, 125.0], [207.4, 118.3], [221.5, 118.3], [222.4, 133.9], [225.9, 142.9], [225.9, 64.7], [184.5, 64.7], [182.7, 75.9]], [[177.4, 415.2], [175.6, 444.2], [176.5, 466.5], [201.2, 466.5], [201.2, 412.9]]], "107": [[[223.3, 73.7], [225.1, 93.8], [224.2, 131.7], [225.9, 138.4], [238.3, 140.6], [245.4, 122.8], [246.2, 127.2], [241.8, 147.3], [248.9, 151.8], [255.1, 145.1], [256.0, 140.6], [252.4, 129.5], [254.2, 125.0], [262.1, 133.9], [265.7, 129.5], [266.5, 80.4], [263.0, 64.7], [247.1, 71.4], [242.7, 60.3], [235.7, 60.3]], [[215.4, 419.6], [211.8, 468.8], [245.4, 468.8], [245.4, 419.6], [238.3, 412.9], [221.5, 410.7]]], "106": [[[276.3, 113.8], [279.8, 122.8], [280.7, 136.2], [286.8, 136.2], [293.9, 120.5], [291.3, 142.9], [304.5, 145.1], [306.3, 127.2], [308.9, 131.7], [320.4, 118.3], [325.7, 100.4], [336.3, 96.0], [338.0, 82.6], [333.6, 73.7], [325.7, 75.9], [317.7, 55.8], [298.3, 51.3], [289.5, 62.5], [281.6, 58.0], [277.1, 69.2]], [[244, 415], [288, 412], [290, 440], [282, 470], [248, 472], [242, 445]], [[426.3, 167.4], [427.2, 180.8], [433.4, 205.4], [461.6, 209.8], [458.1, 174.1], [453.7, 160.7], [443.1, 154.0]]], "206": [[[640.8, 84.8], [643.4, 107.1], [677.0, 160.7], [699.0, 160.7], [707.9, 151.8], [714.0, 129.5], [714.0, 58.0], [712.3, 73.7], [710.5, 58.0], [705.2, 51.3], [695.5, 55.8], [681.4, 40.2], [673.4, 53.6], [662.8, 51.3]], [[747.6, 421.9], [752.9, 473.2], [784.6, 468.8], [783.8, 410.7], [759.0, 410.7]], [[573.7, 167.4], [556.9, 154.0], [545.5, 160.7], [541.9, 171.9], [538.4, 209.8], [566.6, 205.4]]], "207": [[[711.4, 62.5], [711.4, 158.5], [772.3, 158.5], [772.3, 55.8], [765.2, 67.0], [744.9, 44.6], [733.5, 62.5], [718.4, 44.6], [712.3, 73.7]], [[789.9, 412.9], [792.6, 464.3], [817.3, 466.5], [823.5, 462.1], [822.6, 412.9]]], "208": [[[769.6, 55.8], [769.6, 165.2], [825.2, 165.2], [825.2, 49.1], [815.5, 71.4], [798.8, 49.1], [793.5, 49.1], [784.6, 69.2]], [[827.0, 417.4], [827.9, 448.7], [830.5, 462.1], [861.4, 455.4], [859.7, 417.4]]], "209": [[[823.5, 49.1], [823.5, 160.7], [878.2, 160.7], [876.4, 51.3], [872.0, 49.1], [866.7, 69.2], [845.5, 46.9], [837.6, 69.2], [832.3, 69.2]], [[866.7, 419.6], [866.7, 455.4], [892.3, 453.1], [890.6, 419.6]]], "210": [[[875.6, 51.3], [875.6, 158.5], [928.5, 158.5], [928.5, 67.0], [924.1, 55.8], [902.9, 58.0], [894.1, 49.1], [886.1, 64.7]], [[897.6, 412.9], [897.6, 453.1], [914.4, 448.7], [925.0, 439.7], [925.0, 412.9]]], "211": [[[971.8, 69.2], [962.0, 58.0], [949.7, 62.5], [944.4, 46.9], [938.2, 49.1], [932.9, 71.4], [925.9, 60.3], [925.9, 167.4], [944.4, 167.4], [947.9, 156.2], [957.6, 149.6], [972.6, 89.3]], [[932.0, 442.0], [955.0, 417.4], [958.5, 401.8], [932.0, 401.8]]], "306": [[[701.7, 870.5], [675.2, 875.0], [654.9, 899.6], [652.3, 912.9], [657.5, 944.2], [673.4, 959.8], [701.7, 966.5]], [[801.4, 587.1], [798.8, 582.6], [767.9, 607.1], [767.9, 660.7], [783.8, 651.8], [797.9, 636.2], [801.4, 627.2]], [[575, 270], [610, 265], [615, 320], [600, 358], [578, 350], [572, 305]]], "307": [[[756.4, 863.8], [745.8, 857.1], [737.0, 866.1], [718.4, 861.6], [713.2, 886.2], [707.0, 872.8], [699.0, 870.5], [699.0, 973.2], [756.4, 973.2]], [[799, 576], [830, 558], [837, 620], [811, 647], [795, 629]]], "308": [[[753.8, 861.6], [753.8, 973.2], [811.1, 973.2], [810.2, 877.2], [796.1, 861.6], [782.0, 870.5], [767.9, 866.1], [761.7, 877.2]], [[871.1, 555.8], [875.6, 591.5], [896.7, 580.4], [896.7, 558.0], [894.1, 549.1], [877.3, 549.1]]], "309": [[[865.8, 879.5], [863.2, 895.1], [859.7, 877.2], [846.4, 861.6], [832.3, 872.8], [818.2, 866.1], [812.9, 888.4], [808.5, 875.0], [808.5, 973.2], [865.8, 973.2]], [[898.5, 542.4], [902.9, 564.7], [906.4, 573.7], [933.8, 551.3], [929.4, 535.7], [904.7, 535.7]]], "310": [[[916.2, 877.2], [912.6, 897.3], [909.1, 877.2], [897.6, 863.8], [869.4, 870.5], [863.2, 895.1], [863.2, 973.2], [916.2, 973.2]], [[925, 549], [955, 536], [960, 598], [931, 621], [920, 585]]], "311": [[[915.3, 879.5], [913.5, 957.6], [917.0, 964.3], [954.1, 962.1], [961.2, 948.7], [971.8, 942.0], [970.9, 924.1], [952.3, 879.5], [921.4, 872.8]], [[959.4, 488.8], [954.1, 491.1], [935.6, 515.6], [935.6, 537.9], [938.2, 549.1], [954.1, 529.0], [962.9, 508.9]]], "411": [[[88.3, 872.8], [52.1, 877.2], [34.4, 919.6], [32.7, 935.3], [36.2, 944.2], [46.8, 950.9], [88.3, 950.9]], [[38.0, 488.8], [35.3, 506.7], [50.3, 535.7], [59.1, 546.9], [61.8, 544.6], [67.1, 515.6], [45.9, 488.8]]], "410": [[[86.5, 870.5], [86.5, 953.1], [146.5, 953.1], [146.5, 875.0], [141.2, 888.4], [133.3, 868.3], [107.7, 863.8], [96.2, 877.2], [91.8, 895.1]], [[70.6, 524.6], [68.8, 535.7], [68.8, 553.6], [89.1, 573.7], [91.8, 573.7], [94.4, 567.0], [99.7, 540.2], [73.3, 520.1]]], "409": [[[144.7, 877.2], [144.7, 953.1], [202.1, 953.1], [202.1, 872.8], [190.6, 888.4], [185.3, 866.1], [171.2, 872.8], [157.1, 861.6]], [[105.0, 540.2], [101.5, 555.8], [101.5, 578.1], [114.7, 589.3], [122.7, 591.5], [124.4, 587.1], [127.1, 551.3]]], "408": [[[199.5, 875.0], [199.5, 950.9], [254.2, 950.9], [254.2, 863.8], [246.2, 866.1], [241.0, 879.5], [237.4, 870.5], [223.3, 875.0], [210.9, 863.8]], [[166.8, 567.0], [164.2, 607.1], [190.6, 627.2], [190.6, 578.1], [182.7, 571.4]]], "407": [[[251.5, 863.8], [251.5, 948.7], [306.3, 948.7], [306.3, 868.3], [294.8, 870.5], [288.6, 883.9], [284.2, 863.8]], [[178, 600], [210, 595], [215, 650], [205, 690], [180, 685], [175, 640]]], "406": [[[304.5, 868.3], [304.5, 946.4], [343.3, 946.4], [350.4, 912.9], [348.6, 897.3], [328.3, 872.8]], [[191, 580], [232, 574], [237, 654], [210, 667], [194, 643]], [[431.6, 270.1], [426.3, 287.9], [427.2, 296.9], [433.4, 317.0], [445.7, 328.1], [457.2, 290.2], [457.2, 276.8]]], "105": [[[315.1, 464.3], [318.6, 468.8], [320.4, 484.4], [324.8, 491.1], [326.6, 484.4], [325.7, 466.5]], [[373.3, 142.9], [372.5, 156.2], [376.9, 178.6], [381.3, 189.7], [384.8, 187.5], [388.3, 176.3], [388.3, 154.0], [379.5, 140.6]]], "104": [[[365.4, 484.4], [365.4, 513.4], [368.9, 531.2], [368.9, 546.9], [376.0, 551.3], [372.5, 508.9], [368.0, 488.8]], [[464.3, 145.1], [461.6, 160.7], [461.6, 174.1], [466.0, 212.1], [468.7, 216.5], [476.6, 216.5], [473.1, 171.9], [467.8, 149.6]]], "405": [[[323.0, 705.4], [320.4, 705.4], [308.0, 723.2], [311.6, 734.4], [316.0, 736.6], [321.3, 721.0]], [[404.2, 252.2], [398.9, 261.2], [396.3, 283.5], [391.9, 296.9], [398.9, 301.3], [406.9, 290.2], [407.8, 265.6]]], "404": [[[353.9, 738.8], [343.3, 718.8], [331.9, 732.1], [331.9, 763.4]], [[471.3, 281.2], [465.1, 281.2], [452.8, 323.7], [454.5, 334.8], [468.7, 303.6], [472.2, 290.2]]], "204": [[[653.1, 488.8], [642.5, 482.1], [633.7, 544.6], [649.6, 531.2]], [[534.9, 145.1], [531.3, 151.8], [525.2, 178.6], [522.5, 216.5], [531.3, 216.5], [534.0, 209.8], [537.5, 180.8], [537.5, 156.2]]], "205": [[[684.0, 459.8], [676.1, 464.3], [676.1, 486.6], [678.7, 479.9], [679.6, 468.8]], [[625.8, 142.9], [619.6, 140.6], [611.7, 151.8], [610.8, 171.9], [614.3, 187.5], [618.7, 189.7], [623.1, 176.3], [627.5, 149.6]]], "304": [[[643.4, 738.8], [659.3, 756.7], [659.3, 723.2], [654.0, 718.8]], [[557, 283], [574, 279], [578, 318], [570, 366], [558, 352], [554, 315]]], "305": [[[675.2, 703.1], [675.2, 712.1], [678.7, 729.9], [683.1, 741.1], [687.6, 736.6], [691.1, 723.2], [684.9, 718.8]], [[594.0, 252.2], [590.5, 263.4], [590.5, 287.9], [595.8, 299.1], [604.6, 299.1], [605.5, 296.9], [601.9, 287.9], [597.5, 256.7]]], "103": [[[448.4, 596.0], [440.4, 647.3], [439.5, 698.7], [448.4, 698.7]], [[484, 136], [490, 142], [489, 228], [484, 230]]], "102": [[[459.8, 573.7], [452.8, 580.4], [444.0, 618.3], [440.4, 647.3], [439.5, 698.7], [463.4, 698.7], [464.3, 636.2]]], "101": [[[489.0, 571.4], [476.6, 580.4], [470.4, 600.4], [467.8, 645.1], [467.8, 698.7], [469.5, 700.9], [500.4, 698.7], [496.9, 609.4], [492.5, 578.1]]], "201": [[[509.3, 575.9], [505.7, 587.1], [505.7, 698.7], [535.7, 700.9], [534.0, 633.9], [528.7, 582.6]]], "202": [[[541.0, 573.7], [538.4, 607.1], [540.2, 700.9], [560.5, 703.1], [560.5, 665.2], [555.2, 609.4], [550.8, 589.3]]], "203": [[[557.8, 631.7], [557.8, 703.1], [560.5, 703.1], [561.3, 683.0]], [[523.4, 156.2], [519.0, 178.6], [517.2, 218.8]]], "403": [[[437, 748], [443, 775], [442, 840], [437, 842], [434, 795]]], "402": [[[445.7, 761.2], [446.6, 810.3], [455.4, 861.6], [463.4, 875.0], [466.9, 828.1], [466.0, 761.2]]], "401": [[[470.4, 761.2], [470.4, 812.5], [474.0, 866.1], [481.0, 886.2], [486.3, 883.9], [491.6, 892.9], [496.0, 881.7], [499.6, 850.4], [503.1, 763.4]]], "301": [[[508.4, 761.2], [505.7, 799.1], [507.5, 877.2], [511.9, 890.6], [529.6, 888.4], [536.6, 841.5], [539.3, 761.2]]], "302": [[[561.3, 761.2], [542.8, 761.2], [541.0, 843.8], [543.7, 877.2], [547.2, 875.0], [555.2, 850.4], [559.6, 810.3]]], "303": [[[561.3, 761.2], [556.0, 761.2], [556.0, 843.8], [560.5, 796.9]]]};
 const LAT = {"111": 1, "110": 1, "109": 1, "108": 1, "107": 1, "106": 1, "206": 1, "207": 1, "208": 1, "209": 1, "210": 1, "211": 1, "306": 1, "307": 1, "308": 1, "309": 1, "310": 1, "311": 1, "411": 1, "410": 1, "409": 1, "408": 1, "407": 1, "406": 1, "105": 0, "104": 0, "405": 0, "404": 0, "204": 0, "205": 0, "304": 0, "305": 0};
 const FRONT_IDX = {"103": 0, "102": 0, "101": 0, "201": 0, "202": 0, "203": 0, "403": 0, "402": 0, "401": 0, "301": 0, "302": 0, "303": 0};
+const VIEWS = {"111": ["occUR", "latQ1"], "110": ["occUR", "latQ1"], "109": ["occUR", "latQ1"], "108": ["occUR", "latQ1"], "107": ["occUR", "latQ1"], "106": ["occUR", "latQ1", "close"], "206": ["occUL", "latQ2", "close"], "207": ["occUL", "latQ2"], "208": ["occUL", "latQ2"], "209": ["occUL", "latQ2"], "210": ["occUL", "latQ2"], "211": ["occUL", "latQ2"], "306": ["occLL", "latQ3", "close"], "307": ["occLL", "latQ3"], "308": ["occLL", "latQ3"], "309": ["occLL", "latQ3"], "310": ["occLL", "latQ3"], "311": ["occLL", "latQ3"], "411": ["occLR", "latQ4"], "410": ["occLR", "latQ4"], "409": ["occLR", "latQ4"], "408": ["occLR", "latQ4"], "407": ["occLR", "latQ4"], "406": ["occLR", "latQ4", "close"], "105": ["latQ1", "close"], "104": ["latQ1", "close"], "405": ["latQ4", "close"], "404": ["latQ4", "close"], "204": ["latQ2", "close"], "205": ["latQ2", "close"], "304": ["latQ3", "close"], "305": ["latQ3", "close"], "103": ["front", "close"], "102": ["front"], "101": ["front"], "201": ["front"], "202": ["front"], "203": ["front", "close"], "403": ["front"], "402": ["front"], "401": ["front"], "301": ["front"], "302": ["front"], "303": ["front"]};
 const W = 1133, H = 448;
 const state = {}; let selected = null, tool = 'select', color = '#111111', incPattern = null;
 const undoStack = [];
@@ -89,48 +99,61 @@ function bboxOf(p){
   return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
 }
 function latPoly(tid){ const ps = document.querySelectorAll('.polylayer polygon[data-tooth="' + tid + '"]'); const i = LAT[tid]; return ps[i] || null; }
+const COLS = { azul: '#1d7ae0', vermelho: '#e63946', verde: '#2fa84f', preto: '#111111' };
+function el(tag){ return document.createElementNS('http://www.w3.org/2000/svg', tag); }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 
 // ---------- monta um gráfico (principal ou do modal) ----------
 function buildChart(modal){
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', modal ? '455 225 250 225' : '0 0 ' + W + ' ' + H);
-  svg.setAttribute('class', 'chart');
-  const im = document.createElementNS(NS, 'image');
-  im.setAttribute('href', IMG); im.setAttribute('x', 0); im.setAttribute('y', 0); im.setAttribute('width', W); im.setAttribute('height', H);
-  svg.appendChild(im);
-  const defs = document.createElementNS(NS, 'defs'); svg.appendChild(defs);
-  [['azul', '#1d7ae0'], ['vermelho', '#e63946'], ['verde', '#2fa84f'], ['preto', '#111111']].forEach(([nm, cor]) => {
-    const pat = document.createElementNS(NS, 'pattern');
-    pat.id = 'hatch-' + nm; pat.setAttribute('width', '7'); pat.setAttribute('height', '7');
-    pat.setAttribute('patternUnits', 'userSpaceOnUse'); pat.setAttribute('patternTransform', 'rotate(45)');
-    const ln = document.createElementNS(NS, 'line');
-    ln.setAttribute('x1', '0'); ln.setAttribute('y1', '0'); ln.setAttribute('x2', '0'); ln.setAttribute('y2', '7');
-    ln.setAttribute('stroke', cor); ln.setAttribute('stroke-width', '3.4');
-    pat.appendChild(ln); defs.appendChild(pat);
+  const svg = el('svg'); svg.setAttribute('viewBox', '0 0 1000 395.5');
+  svg.style.cssText = 'width:100%;height:auto;display:block';
+  const defs = el('defs'); svg.appendChild(defs);
+  Object.keys(COLS).forEach(k => {
+    const p = el('pattern'); p.setAttribute('id', 'hatch-' + k + (modal ? 'm' : '')); p.setAttribute('width', '7'); p.setAttribute('height', '7'); p.setAttribute('patternUnits', 'userSpaceOnUse'); p.setAttribute('patternTransform', 'rotate(45)');
+    const r = el('rect'); r.setAttribute('width', '7'); r.setAttribute('height', '7'); r.setAttribute('fill', 'white'); p.appendChild(r);
+    const l = el('line'); l.setAttribute('x1', '0'); l.setAttribute('y1', '0'); l.setAttribute('x2', '0'); l.setAttribute('y2', '7'); l.setAttribute('stroke', COLS[k]); l.setAttribute('stroke-width', '2.6'); p.appendChild(l); defs.appendChild(p);
   });
-  const gFx = document.createElementNS(NS, 'g'); gFx.setAttribute('class', 'fxlayer'); svg.appendChild(gFx);
-  const gPoly = document.createElementNS(NS, 'g'); gPoly.setAttribute('class', 'polylayer'); svg.appendChild(gPoly);
-  Object.keys(POLYS).forEach(tid => {
-    POLYS[tid].forEach((poly, i) => {
-      const p = document.createElementNS(NS, 'polygon');
-      p.setAttribute('points', poly.map(q => (q[0]/1000*W) + ',' + (q[1]/1000*H)).join(' '));
-      p.dataset.tooth = tid; p.dataset.idx = i;
-      p.setAttribute('fill', 'transparent'); p.setAttribute('fill-opacity', '0');
-      p.setAttribute('stroke', 'none'); p.style.cursor = 'pointer';
-      p.addEventListener('pointerdown', ev => { ev.stopPropagation(); onToothTap(tid, svgPt(svg, ev)); });
-      gPoly.appendChild(p);
-      if (LAT[tid] === i){
-        const cp = document.createElementNS(NS, 'clipPath'); cp.id = (modal ? 'mclip-' : 'clip-') + tid;
-        const pc = p.cloneNode(); pc.removeAttribute('style'); cp.appendChild(pc); defs.appendChild(cp);
-      }
+  // clips por dente (e variantes de perfil p/ rampa/gancho)
+  Object.keys(POLYS).forEach(tid => { POLYS[tid].forEach((pts, idx) => {
+    const cp = el('clipPath'); cp.setAttribute('id', 'tclip-' + tid + '-' + idx + (modal ? 'm' : ''));
+    const pg = el('polygon'); pg.setAttribute('points', pts); cp.appendChild(pg); defs.appendChild(cp);
+    const bb = pbox(pts);
+    [['rampA', 0.55], ['rampB', 0.55]].forEach(([nm]) => {
+      const c2 = el('clipPath'); c2.setAttribute('id', nm + '-' + tid + '-' + idx + (modal ? 'm' : ''));
+      const isUp = tid[0] === '1' || tid[0] === '2'; // superiores: borda oclusal embaixo
+      const sh = (bb.y1 - bb.y0);
+      let poly;
+      if (nm === 'rampA') poly = isUp ? [[bb.x0 - 5, bb.y0 - 5], [bb.x1 + 5, bb.y0 - 5], [bb.x1 + 5, bb.y1 - sh * 0.25], [bb.x0 - 5, bb.y1 + 5]] : [[bb.x0 - 5, bb.y1 + 5], [bb.x1 + 5, bb.y1 + 5], [bb.x1 + 5, bb.y0 + sh * 0.25], [bb.x0 - 5, bb.y0 - 5]];
+      else poly = isUp ? [[bb.x0 - 5, bb.y0 - 5], [bb.x1 + 5, bb.y0 - 5], [bb.x1 + 5, bb.y1 + 5], [bb.x0 - 5, bb.y1 - sh * 0.25]] : [[bb.x0 - 5, bb.y1 + 5], [bb.x1 + 5, bb.y1 + 5], [bb.x1 + 5, bb.y0 - 5], [bb.x0 - 5, bb.y0 + sh * 0.25]];
+      const p2 = el('polygon'); p2.setAttribute('points', poly.map(q => q.map(v => Math.round(v * 10) / 10).join(',')).join(' ')); c2.appendChild(p2); defs.appendChild(c2);
     });
-  });
-  const gCups = document.createElementNS(NS, 'g'); gCups.setAttribute('class', 'cupslayer'); svg.appendChild(gCups);
-  const gInc = document.createElementNS(NS, 'polygon');
-  gInc.setAttribute('class', 'incpoly'); gInc.setAttribute('fill', '#111'); gInc.setAttribute('opacity', '0'); svg.appendChild(gInc);
-  const gDraw = document.createElementNS(NS, 'g'); gDraw.setAttribute('class', 'drawlayer'); svg.appendChild(gDraw);
+  }); });
+  const base = el('image'); base.setAttribute('href', IMG); base.setAttribute('x', '0'); base.setAttribute('y', '0'); base.setAttribute('width', '1000'); base.setAttribute('height', '395.5'); svg.appendChild(base);
+  const gCover = el('g'); gCover.setAttribute('class', 'coverlayer'); svg.appendChild(gCover);
+  const gTeeth = el('g'); gTeeth.setAttribute('class', 'teethlayer'); svg.appendChild(gTeeth);
+  const gWave = el('g'); gWave.setAttribute('class', 'wavelayer'); svg.appendChild(gWave);
+  const gDraw = el('g'); gDraw.setAttribute('class', 'drawlayer'); svg.appendChild(gDraw);
+  const gInc = el('g'); gInc.setAttribute('class', 'inclayer'); svg.appendChild(gInc);
+  if (!modal) {
+    Object.keys(POLYS).forEach(tid => { POLYS[tid].forEach((pts, idx) => {
+      const cov = el('polygon'); cov.setAttribute('points', pts); cov.setAttribute('class', 'cover'); cov.dataset.tooth = tid; cov.dataset.idx = idx; gCover.appendChild(cov);
+      const g = el('g'); g.setAttribute('class', 'toothEl'); g.dataset.tooth = tid; g.dataset.idx = idx;
+      const slant = el('g'); slant.setAttribute('class', 'slantg');
+      const pic = el('image'); pic.setAttribute('href', IMG); pic.setAttribute('x', '0'); pic.setAttribute('y', '0'); pic.setAttribute('width', '1000'); pic.setAttribute('height', '395.5'); pic.setAttribute('clip-path', 'url(#tclip-' + tid + '-' + idx + ')'); slant.appendChild(pic);
+      const fp = el('polygon'); fp.setAttribute('points', pts); fp.setAttribute('class', 'fillp'); slant.appendChild(fp);
+      g.appendChild(slant);
+      const fx = el('g'); fx.setAttribute('class', 'toothfx'); g.appendChild(fx);
+      const sel = el('polygon'); sel.setAttribute('points', pts); sel.setAttribute('class', 'selp'); g.appendChild(sel);
+      const hit = el('polygon'); hit.setAttribute('points', pts); hit.setAttribute('class', 'hitp'); hit.dataset.tooth = tid; hit.dataset.idx = idx; g.appendChild(hit);
+      gTeeth.appendChild(g);
+    }); });
+  } else {
+    const pl = el('g'); pl.setAttribute('class', 'polylayer'); svg.appendChild(pl);
+    Object.keys(POLYS).forEach(tid => { POLYS[tid].forEach((pts, idx) => {
+      const p = el('polygon'); p.setAttribute('points', pts); p.setAttribute('class', 'tooth'); p.dataset.tooth = tid; p.dataset.idx = idx; pl.appendChild(p);
+    }); });
+    const cp2 = el('g'); cp2.setAttribute('class', 'cupslayer'); svg.appendChild(cp2);
+  }
   return svg;
 }
 document.getElementById('zoomBox').appendChild(buildChart(false));
@@ -175,94 +198,138 @@ document.getElementById('zIn').onclick = () => { scale = Math.min(4, scale * 1.3
 document.getElementById('zOut').onclick = () => { scale = Math.max(1, scale / 1.3); if (scale === 1){ tx = 0; ty = 0; } applyZoom(); };
 document.getElementById('zReset').onclick = () => { scale = 1; tx = 0; ty = 0; applyZoom(); };
 
-// ---------- pintura dos dentes ----------
+// ---------- estado por região (cada dente = um ELEMENTO) ----------
+let rstate = {}; let selReg = null;
+function RS(tid, idx){ const k = tid + ':' + idx; return rstate[k] = rstate[k] || { fx: {}, deg: 0, pos: { dx: 0, dy: 0, rot: 0 }, slant: null }; }
+function pbox(pts){ const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }; }
+function waveLayer(){ return document.querySelector('#zoomBox .wavelayer'); }
+function drawLayer(){ return document.querySelector('#zoomBox .drawlayer'); }
+// ---------- desfazer por snapshot (ação por ação, igual ao vídeo) ----------
+let snapStack = [];
+function snap(){ try { snapStack.push(JSON.stringify({ s: state, r: rstate, d: drawLayer().innerHTML, w: waveLayer().innerHTML, i: incPattern })); if (snapStack.length > 90) snapStack.shift(); } catch (e) {} }
+function doUndo(){ const raw = snapStack.pop(); if (!raw) return; const o = JSON.parse(raw); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, o.s); rstate = o.r; drawLayer().innerHTML = o.d; waveLayer().innerHTML = o.w; incPattern = o.i; repaint(); }
+function pushUndo(){ snap(); }
+// ---------- pintura / render ----------
 function markColor(st){ return st === 'Achado' ? '#e63946' : st === 'Tratamento' ? '#1d7ae0' : st === 'Extração' ? '#111111' : null; }
 function repaint(){
+  document.querySelectorAll('#zoomBox .toothEl').forEach(g => {
+    const tid = g.dataset.tooth, idx = +g.dataset.idx, st = state[tid], rs = RS(tid, idx);
+    const fp = g.querySelector('.fillp');
+    let fill = 'transparent', fo = '0';
+    if (st && st.paint){ fill = st.paint.hatch ? 'url(#hatch-' + st.paint.name + ')' : st.paint.hex; fo = st.paint.hatch ? '.95' : '.5'; }
+    else if (st && st.status){ fill = markColor(st.status); fo = '.45'; }
+    fp.setAttribute('fill', fill); fp.setAttribute('fill-opacity', fo);
+    const bb = pbox(POLYS[tid][idx]);
+    const up = tid[0] === '1' || tid[0] === '2';
+    const dy = rs.pos.dy + (rs.deg === 1 ? (up ? -6 : 6) : 0);
+    g.setAttribute('transform', 'translate(' + rs.pos.dx + ' ' + dy + ') rotate(' + rs.pos.rot + ' ' + bb.cx + ' ' + bb.cy + ')');
+    g.style.display = rs.deg === 2 ? 'none' : '';
+    g.querySelector('.slantg').setAttribute('clip-path', rs.slant ? 'url(#' + rs.slant + '-' + tid + '-' + idx + ')' : '');
+    const cov = document.querySelector('#zoomBox .cover[data-tooth="' + tid + '"][data-idx="' + idx + '"]');
+    if (cov) cov.setAttribute('opacity', (rs.deg === 2 || rs.slant || Math.abs(rs.pos.dx) > 1 || Math.abs(rs.pos.dy) > 1 || Math.abs(rs.pos.rot) > 2) ? '1' : '0');
+    g.classList.toggle('sel', !!selReg && selReg.tid === tid && selReg.idx === idx);
+    renderFxRegion(g, tid, idx, bb);
+  });
   document.querySelectorAll('.polylayer polygon[data-tooth]').forEach(p => {
     const tid = tidOf(p), st = state[tid];
     let fill = 'transparent', fo = '0', stroke = 'none', sw = '0';
-    if (st && st.paint){ fill = st.paint.hatch ? 'url(#hatch-' + st.paint.name + ')' : st.paint.hex; fo = st.paint.hatch ? '.95' : '.5'; }
+    if (st && st.paint){ fill = st.paint.hatch ? 'url(#hatch-' + st.paint.name + 'm)' : st.paint.hex; fo = st.paint.hatch ? '.95' : '.5'; }
     else if (st && st.status){ fill = markColor(st.status); fo = '.45'; }
     if (tid === selected){ stroke = '#0e7c86'; sw = '3'; if (fo === '0'){ fill = '#0e7c86'; fo = '.28'; } }
     p.setAttribute('fill', fill); p.setAttribute('fill-opacity', fo); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', sw);
   });
-  renderFx(); renderInc(); renderSummary(); renderPanel();
+  renderInc(); renderSummary(); renderPanel();
 }
-// ---------- efeitos de borda oclusal (módulo 2) ----------
-function edgeInfo(tid){
-  const p = latPoly(tid); if (!p) return null;
-  const pts = p.getAttribute('points').split(' ').map(s => s.split(',').map(Number));
-  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const upper = tid[0] === '1' || tid[0] === '2'; // superiores: borda é a de baixo
-  return {x0, x1, y0, y1, edgeY: upper ? y1 : y0, upper, w: x1 - x0, h: y1 - y0};
-}
-function fxShape(tid, kind){
-  const e = edgeInfo(tid); if (!e) return '';
-  const dir = e.upper ? -1 : 1, y = e.edgeY, hh = e.h;
-  if (kind === 'cusp'){
-    let s = '', n = 5, r = e.w / (n * 1.7);
-    for (let i = 0; i < n; i++){ const cx = e.x0 + e.w * (i + .5) / n; s += '<circle cx="' + cx + '" cy="' + (y + dir * r * .15) + '" r="' + r + '"/>'; }
-    return s;
+// ---------- efeitos no elemento (crista, pontas, rampa, gancho, degrau) ----------
+function renderFxRegion(g, tid, idx, bb){
+  const fxg = g.querySelector('.toothfx'); fxg.innerHTML = '';
+  const rs = RS(tid, idx), fx = rs.fx, view = (VIEWS[tid] || [])[idx] || '';
+  const up = tid[0] === '1' || tid[0] === '2';
+  const s = up ? 1 : -1, edgeY = up ? bb.y1 : bb.y0;
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); fxg.appendChild(n); return n; };
+  if (rs.deg === 1) add('rect', { x: bb.x0, y: up ? edgeY : edgeY - bb.h * 0.22, width: bb.w, height: bb.h * 0.22, fill: '#111' });
+  if (fx.cusp && view.indexOf('lat') === 0){
+    const n = 5, seg = bb.w / n; let d = 'M' + bb.x0 + ' ' + edgeY;
+    for (let i = 0; i < n; i++) d += ' q ' + (seg / 2) + ' ' + (s * bb.h * 0.38) + ' ' + seg + ' 0';
+    d += ' L' + bb.x1 + ' ' + (edgeY - s * bb.h * 0.10) + ' L' + bb.x0 + ' ' + (edgeY - s * bb.h * 0.10) + ' Z';
+    add('path', { d, fill: '#111' });
   }
-  if (kind === 'peak') return '<polygon points="' + (e.x0 + e.w * .3) + ',' + y + ' ' + (e.x0 + e.w * .5) + ',' + (y + dir * hh * .55) + ' ' + (e.x0 + e.w * .7) + ',' + y + '"/>';
-  if (kind === 'ramp1') return '<polygon points="' + e.x0 + ',' + y + ' ' + e.x1 + ',' + (y + dir * hh * .5) + ' ' + e.x1 + ',' + y + '"/>';
-  if (kind === 'ramp2') return '<polygon points="' + e.x0 + ',' + (y + dir * hh * .5) + ' ' + e.x1 + ',' + y + ' ' + e.x0 + ',' + y + '"/>';
-  if (kind === 'raise') return '<rect x="' + e.x0 + '" y="' + (e.upper ? y - hh * .3 : y) + '" width="' + e.w + '" height="' + hh * .3 + '"/>';
-  if (kind === 'waves'){
-    let d = 'M' + e.x0 + ' ' + y; const seg = e.w / 6;
-    for (let i = 0; i < 6; i++) d += ' q ' + (seg / 2) + ' ' + (dir * hh * .3) + ' ' + seg + ' 0';
-    return '<path d="' + d + ' L' + e.x1 + ' ' + (y + dir * hh * .45) + ' L' + e.x0 + ' ' + (y + dir * hh * .45) + ' Z"/>';
+  if (fx.peak){
+    if (view.indexOf('occ') === 0){
+      const stp = fx.peak, top = stp <= 2, big = stp === 2 || stp === 4;
+      const yB = top ? bb.y0 : bb.y1, ss = top ? -1 : 1, hh = bb.h * (big ? 0.42 : 0.2);
+      let d = '';
+      for (let i = 0; i < 4; i++){ const xa = bb.x0 + bb.w * (i + 0.12) / 4, xb = bb.x0 + bb.w * (i + 0.88) / 4, xm = (xa + xb) / 2; d += 'M' + xa + ' ' + yB + ' L' + xm + ' ' + (yB + ss * hh) + ' L' + xb + ' ' + yB + ' Z '; }
+      add('path', { d, fill: '#111' });
+    } else {
+      const w2 = bb.w * 0.17, hh = bb.h * 0.34, cxm = bb.cx;
+      add('polygon', { points: (cxm - w2) + ',' + edgeY + ' ' + (cxm - w2 * 0.45) + ',' + (edgeY + s * hh) + ' ' + cxm + ',' + (edgeY + s * hh * 0.45) + ' ' + (cxm + w2 * 0.45) + ',' + (edgeY + s * hh) + ' ' + (cxm + w2) + ',' + edgeY, fill: '#111' });
+    }
   }
-  return '';
+  if (fx.ramp1 === 1 || fx.ramp1 === 2) add('polygon', { points: bb.x0 + ',' + edgeY + ' ' + bb.x1 + ',' + edgeY + ' ' + bb.x1 + ',' + (edgeY + s * bb.h * (fx.ramp1 === 2 ? 0.62 : 0.34)), fill: '#111' });
+  if (fx.ramp2 === 1 || fx.ramp2 === 2){ const hh = bb.h * (fx.ramp2 === 2 ? 0.66 : 0.38); add('path', { d: 'M' + bb.x0 + ' ' + edgeY + ' L' + bb.x1 + ' ' + edgeY + ' L' + bb.x1 + ' ' + (edgeY + s * hh * 0.35) + ' Q ' + (bb.x0 + bb.w * 0.62) + ' ' + (edgeY + s * hh) + ' ' + (bb.x0 + bb.w * 0.3) + ' ' + (edgeY + s * hh * 0.55) + ' Z', fill: '#111' }); }
 }
-function renderFx(){
-  document.querySelectorAll('.fxlayer').forEach(g => {
-    const modal = g.closest('.modal') !== null; g.innerHTML = '';
-    Object.keys(state).forEach(tid => {
-      const fx = state[tid] && state[tid].fx; if (!fx) return;
-      const grp = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      grp.setAttribute('clip-path', 'url(#' + (modal ? 'mclip-' : 'clip-') + tid + ')');
-      grp.setAttribute('fill', '#111'); grp.innerHTML = fxShape(tid, fx);
-      g.appendChild(grp);
-    });
-  });
-}
-// ---------- padrão dos incisivos ----------
-const INC_PATS = {
-  plano:   [[447, 736], [568, 736], [568, 756], [447, 756]],
-  direita: [[447, 730], [568, 742], [568, 762], [447, 750]],
-  esquerda:[[447, 742], [568, 730], [568, 750], [447, 762]],
-  v:       [[447, 730], [507, 748], [568, 730], [568, 750], [507, 766], [447, 750]]
-};
+// ---------- padrão dos incisivos (só nas arcadas frontais) ----------
+function frontBox(tids){ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; tids.forEach(t => { const i = FRONT_IDX[t]; if (i == null) return; const b = pbox(POLYS[t][i]); x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); y0 = Math.min(y0, b.y0); y1 = Math.max(y1, b.y1); }); return { x0, x1, y0, y1, cx: (x0 + x1) / 2 }; }
 function renderInc(){
-  document.querySelectorAll('.incpoly').forEach(p => {
-    if (!incPattern){ p.setAttribute('opacity', '0'); return; }
-    p.setAttribute('points', INC_PATS[incPattern].map(q => q.join(',')).join(' '));
-    p.setAttribute('opacity', '0.9');
+  document.querySelectorAll('#zoomBox .inclayer').forEach(g => {
+    g.innerHTML = ''; if (!incPattern) return;
+    const U = frontBox(['101', '102', '103', '201', '202', '203']), L = frontBox(['301', '302', '303', '401', '402', '403']);
+    const NS = 'http://www.w3.org/2000/svg';
+    const add = (d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', '#111'); p.setAttribute('opacity', '0.92'); g.appendChild(p); };
+    const yU = U.y1, yL = L.y0, h = 9;
+    if (incPattern === 'plano'){ add('M' + U.x0 + ' ' + yU + ' Q ' + U.cx + ' ' + (yU + h * 1.7) + ' ' + U.x1 + ' ' + yU + ' Q ' + U.cx + ' ' + (yU - h * 0.4) + ' ' + U.x0 + ' ' + yU + ' Z'); add('M' + L.x0 + ' ' + yL + ' Q ' + L.cx + ' ' + (yL - h * 1.7) + ' ' + L.x1 + ' ' + yL + ' Q ' + L.cx + ' ' + (yL + h * 0.4) + ' ' + L.x0 + ' ' + yL + ' Z'); }
+    if (incPattern === 'reto'){ add('M' + U.x0 + ' ' + yU + ' L' + U.x1 + ' ' + yU + ' L' + U.x1 + ' ' + (yU + h) + ' L' + U.x0 + ' ' + (yU + h) + ' Z'); add('M' + L.x0 + ' ' + (yL - h) + ' L' + L.x1 + ' ' + (yL - h) + ' L' + L.x1 + ' ' + yL + ' L' + L.x0 + ' ' + yL + ' Z'); }
+    if (incPattern === 'direita'){ add('M' + U.x0 + ' ' + yU + ' L' + U.x1 + ' ' + (yU + h * 0.4) + ' L' + U.x1 + ' ' + (yU + h * 1.5) + ' L' + U.x0 + ' ' + (yU + h) + ' Z'); add('M' + L.x0 + ' ' + (yL - h) + ' L' + L.x1 + ' ' + (yL - h * 1.5) + ' L' + L.x1 + ' ' + (yL - h * 0.4) + ' L' + L.x0 + ' ' + yL + ' Z'); }
+    if (incPattern === 'esquerda'){ add('M' + U.x0 + ' ' + (yU + h * 0.4) + ' L' + U.x1 + ' ' + yU + ' L' + U.x1 + ' ' + (yU + h) + ' L' + U.x0 + ' ' + (yU + h * 1.5) + ' Z'); add('M' + L.x0 + ' ' + (yL - h * 1.5) + ' L' + L.x1 + ' ' + (yL - h) + ' L' + L.x1 + ' ' + yL + ' L' + L.x0 + ' ' + (yL - h * 0.4) + ' Z'); }
+    if (incPattern === 'v'){ add('M' + U.x0 + ' ' + yU + ' L' + U.cx + ' ' + (yU + h * 1.6) + ' L' + U.x1 + ' ' + yU + ' L' + U.x1 + ' ' + (yU + h * 0.7) + ' L' + U.cx + ' ' + (yU + h * 2.2) + ' L' + U.x0 + ' ' + (yU + h * 0.7) + ' Z'); add('M' + L.x0 + ' ' + yL + ' L' + L.cx + ' ' + (yL - h * 1.6) + ' L' + L.x1 + ' ' + yL + ' L' + L.x1 + ' ' + (yL - h * 0.7) + ' L' + L.cx + ' ' + (yL - h * 2.2) + ' L' + L.x0 + ' ' + (yL - h * 0.7) + ' Z'); }
   });
-  document.querySelectorAll('.pat').forEach(b => b.classList.toggle('on', b.dataset.pat === incPattern));
+  document.querySelectorAll('.pat').forEach(b2 => b2.classList.toggle('on', b2.dataset.pat === incPattern));
 }
-// ---------- desenho livre / carimbos ----------
+// ---------- onda (botão ≈): faixa sob o trecho da fileira ----------
+function toggleWave(tid, idx){
+  const view = (VIEWS[tid] || [])[idx]; if (!view || view.indexOf('lat') !== 0) return;
+  const key = view + ':' + tid; const ex = waveLayer().querySelector('[data-wave="' + key + '"]');
+  if (ex){ ex.remove(); return; }
+  const bb = pbox(POLYS[tid][idx]); const up = tid[0] === '1' || tid[0] === '2'; const s = up ? 1 : -1;
+  const y = up ? bb.y1 : bb.y0, Wd = bb.w * 1.35, Hh = bb.h * 0.55;
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M' + (bb.cx - Wd) + ' ' + y + ' Q ' + bb.cx + ' ' + (y + s * Hh * 1.6) + ' ' + (bb.cx + Wd) + ' ' + y + ' Q ' + bb.cx + ' ' + (y - s * Hh * 0.5) + ' ' + (bb.cx - Wd) + ' ' + y + ' Z');
+  p.setAttribute('fill', '#111'); p.setAttribute('data-wave', key); waveLayer().appendChild(p);
+}
+// ---------- fratura (botão raio): trinca no dente ----------
+function crackAcross(tid, idx){
+  const bb = pbox(POLYS[tid][idx]); const NS = 'http://www.w3.org/2000/svg';
+  const pl = document.createElementNS(NS, 'polyline'); let pts = ''; const n = 6;
+  for (let i = 0; i <= n; i++){ const x = bb.x0 + bb.w * i / n; const y = bb.cy + (i === 0 || i === n ? 0 : (i % 2 ? -1 : 1) * bb.h * 0.16); pts += x.toFixed(1) + ',' + y.toFixed(1) + ' '; }
+  pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2.4'); pl.setAttribute('stroke-linejoin', 'round');
+  drawLayer().appendChild(pl);
+}
+// ---------- carimbos do módulo 3 (diastema, ulceração, C, U, T) ----------
+function stampGlyph(kind, x, y){
+  const NS = 'http://www.w3.org/2000/svg'; const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'stamp');
+  if (kind === 'mirror') g.innerHTML = '<g stroke="#111" stroke-width="3"><line x1="' + (x - 9) + '" y1="' + (y - 16) + '" x2="' + (x - 9) + '" y2="' + (y + 16) + '"/><line x1="' + (x + 9) + '" y1="' + (y - 16) + '" x2="' + (x + 9) + '" y2="' + (y + 16) + '"/></g><polygon points="' + (x - 9) + ',' + (y - 6) + ' ' + (x - 1) + ',' + (y - 1) + ' ' + (x - 9) + ',' + (y + 4) + '" fill="#111"/><polygon points="' + (x + 9) + ',' + (y - 4) + ' ' + (x + 1) + ',' + (y + 1) + ' ' + (x + 9) + ',' + (y + 6) + '" fill="#111"/>';
+  else if (kind === 'check') g.innerHTML = '<circle cx="' + x + '" cy="' + y + '" r="13" fill="none" stroke="#111" stroke-width="3"/><polygon points="' + (x - 8) + ',' + (y - 8) + ' ' + (x + 8) + ',' + (y - 8) + ' ' + x + ',' + (y + 9) + '" fill="#111"/>';
+  else { const ch = kind === 'letterC' ? 'C' : kind === 'letterU' ? 'U' : 'T'; g.innerHTML = '<circle cx="' + x + '" cy="' + y + '" r="13" fill="#fff" stroke="#111" stroke-width="2.6"/><text x="' + x + '" y="' + (y + 6) + '" text-anchor="middle" font-size="17" font-weight="800" fill="#111">' + ch + '</text>'; }
+  drawLayer().appendChild(g);
+}
+// ---------- desenho livre / borracha / arrastar dente ----------
 let drawCtx = null;
-function drawLayer(){ return document.querySelector('#zoomBox .drawlayer'); }
 wrap.addEventListener('pointerdown', ev => {
   if (pointers.size > 1) return;
   const svg = document.querySelector('#zoomBox svg');
   const pt = svgPt(svg, ev);
-  if (['pencil','circle','line','arrow'].includes(tool)){
-    drawCtx = {tool, start: pt, el: null};
-  }
+  if (['pencil', 'circle', 'line', 'arrow', 'bolt'].includes(tool)){ snap(); drawCtx = { tool, start: pt, el: null, n: 0 }; }
+  if (tool === 'eraser') snap();
 });
 wrap.addEventListener('pointermove', ev => {
   if (tool === 'eraser' && pointers.size === 1){
     const svg0 = document.querySelector('#zoomBox svg'); const pt0 = svgPt(svg0, ev);
-    [...drawLayer().children].forEach(el => {
-      try { const bb = el.getBBox();
-        if (pt0.x > bb.x - 8 && pt0.x < bb.x + bb.width + 8 && pt0.y > bb.y - 8 && pt0.y < bb.y + bb.height + 8){
-          const parent = el.parentNode; parent.removeChild(el);
-          undoStack.push({ undo: () => parent.appendChild(el) });
-        } } catch (e) {}
+    [...drawLayer().children].forEach(elm => {
+      try { const bb = elm.getBBox();
+        if (pt0.x > bb.x - 8 && pt0.x < bb.x + bb.width + 8 && pt0.y > bb.y - 8 && pt0.y < bb.y + bb.height + 8) elm.remove();
+      } catch (e) {}
     });
     return;
   }
@@ -270,70 +337,71 @@ wrap.addEventListener('pointermove', ev => {
   const svg = document.querySelector('#zoomBox svg'); const pt = svgPt(svg, ev);
   const NS = 'http://www.w3.org/2000/svg';
   if (!drawCtx.el){
-    if (drawCtx.tool === 'pencil'){ drawCtx.el = document.createElementNS(NS, 'polyline'); drawCtx.el.setAttribute('fill', 'none'); drawCtx.el.setAttribute('points', pt.x + ',' + pt.y); }
+    if (drawCtx.tool === 'pencil' || drawCtx.tool === 'bolt'){ drawCtx.el = document.createElementNS(NS, 'polyline'); drawCtx.el.setAttribute('fill', 'none'); drawCtx.el.setAttribute('points', pt.x + ',' + pt.y); }
     else if (drawCtx.tool === 'circle'){ drawCtx.el = document.createElementNS(NS, 'ellipse'); drawCtx.el.setAttribute('fill', 'none'); }
     else { drawCtx.el = document.createElementNS(NS, 'line'); if (drawCtx.tool === 'arrow') drawCtx.el.setAttribute('marker-end', 'url(#arrM)'); }
     drawCtx.el.setAttribute('stroke', color); drawCtx.el.setAttribute('stroke-width', document.getElementById('width').value);
-    drawCtx.el.setAttribute('stroke-linecap', 'round'); drawLayer().appendChild(drawCtx.el);
+    drawCtx.el.setAttribute('stroke-linecap', 'round'); drawCtx.el.setAttribute('stroke-linejoin', 'round'); drawLayer().appendChild(drawCtx.el);
   }
   const s = drawCtx.start;
   if (drawCtx.tool === 'pencil') drawCtx.el.setAttribute('points', drawCtx.el.getAttribute('points') + ' ' + pt.x + ',' + pt.y);
+  else if (drawCtx.tool === 'bolt'){ drawCtx.n++; const j = (drawCtx.n % 2 ? 5 : -5); drawCtx.el.setAttribute('points', drawCtx.el.getAttribute('points') + ' ' + pt.x + ',' + (pt.y + j)); }
   else if (drawCtx.tool === 'circle'){ drawCtx.el.setAttribute('cx', (s.x + pt.x) / 2); drawCtx.el.setAttribute('cy', (s.y + pt.y) / 2); drawCtx.el.setAttribute('rx', Math.abs(pt.x - s.x) / 2); drawCtx.el.setAttribute('ry', Math.abs(pt.y - s.y) / 2); }
   else { drawCtx.el.setAttribute('x1', s.x); drawCtx.el.setAttribute('y1', s.y); drawCtx.el.setAttribute('x2', pt.x); drawCtx.el.setAttribute('y2', pt.y); }
 });
 wrap.addEventListener('pointerup', () => {
-  if (drawCtx && drawCtx.el){
-    if (drawCtx.tool === 'circle'){
-      const rx = parseFloat(drawCtx.el.getAttribute('rx') || 0), ry = parseFloat(drawCtx.el.getAttribute('ry') || 0);
-      if (rx < 5 && ry < 5){
-        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        ring.setAttribute('cx', drawCtx.start.x); ring.setAttribute('cy', drawCtx.start.y); ring.setAttribute('r', '9');
-        ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', color); ring.setAttribute('stroke-width', '2.6');
-        drawCtx.el.remove(); drawLayer().appendChild(ring); undoStack.push(ring); drawCtx = null; return;
-      }
+  if (drawCtx && drawCtx.el && drawCtx.tool === 'circle'){
+    const rx = parseFloat(drawCtx.el.getAttribute('rx') || 0), ry = parseFloat(drawCtx.el.getAttribute('ry') || 0);
+    if (rx < 5 && ry < 5){
+      const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      ring.setAttribute('cx', drawCtx.start.x); ring.setAttribute('cy', drawCtx.start.y); ring.setAttribute('r', '9');
+      ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', color); ring.setAttribute('stroke-width', '2.6');
+      drawCtx.el.remove(); drawLayer().appendChild(ring);
     }
-    undoStack.push(drawCtx.el);
   }
   drawCtx = null;
 });
+// arrastar o ELEMENTO dente (ferramenta mover)
+let toothDrag = null;
+document.querySelector('#zoomBox svg').addEventListener('pointerdown', ev => {
+  if (tool !== 'move') return;
+  const g = ev.target.closest ? ev.target.closest('.toothEl') : null; if (!g) return;
+  ev.stopPropagation(); snap();
+  const svg = document.querySelector('#zoomBox svg'); const pt = svgPt(svg, ev);
+  const rs = RS(g.dataset.tooth, +g.dataset.idx);
+  toothDrag = { tid: g.dataset.tooth, idx: +g.dataset.idx, sx: pt.x, sy: pt.y, ox: rs.pos.dx, oy: rs.pos.dy };
+  selected = toothDrag.tid; selReg = { tid: toothDrag.tid, idx: toothDrag.idx }; repaint();
+});
+window.addEventListener('pointermove', ev => {
+  if (!toothDrag) return;
+  const svg = document.querySelector('#zoomBox svg'); const pt = svgPt(svg, ev);
+  const rs = RS(toothDrag.tid, toothDrag.idx);
+  rs.pos.dx = toothDrag.ox + (pt.x - toothDrag.sx); rs.pos.dy = toothDrag.oy + (pt.y - toothDrag.sy);
+  repaint();
+});
+window.addEventListener('pointerup', () => { toothDrag = null; });
 // ---------- toque no dente ----------
-function pushUndo(fn){ undoStack.push({undo: fn}); }
-function onToothTap(tid, pt){
-  if (moved && scale > 1 && tool === 'select') return;
-  const st = state[tid] = state[tid] || {};
-  if (tool === 'select'){ selected = tid; repaint(); return; }
-  if (tool === 'fill'){
-    const old = st.paint;
-    const same = old && old.name === paintSel.name && old.hatch === paintSel.hatch;
-    st.paint = same ? null : { name: paintSel.name, hex: paintSel.hex, hatch: paintSel.hatch };
-    pushUndo(() => { st.paint = old; repaint(); }); repaint(); return;
-  }
-  if (tool === 'eraser'){
-    const old = {...st}; delete state[tid]; state[tid] = {};
-    pushUndo(() => { state[tid] = old; repaint(); }); repaint(); return;
-  }
-  if (['cusp','peak','ramp1','ramp2','raise','waves'].includes(tool)){
-    const old = st.fx; st.fx = old === tool ? null : tool;
-    pushUndo(() => { st.fx = old; repaint(); }); repaint(); return;
-  }
+function onToothTap(tid, idx, pt){
+  if (moved) return;
+  const st = state[tid] = state[tid] || {}; const rs = RS(tid, idx); const view = (VIEWS[tid] || [])[idx] || '';
+  if (tool === 'select' || tool === 'move'){ selected = tid; selReg = { tid, idx }; repaint(); return; }
+  if (tool === 'fill'){ snap(); const old = st.paint; const same = old && old.name === paintSel.name && old.hatch === paintSel.hatch; st.paint = same ? null : { name: paintSel.name, hex: paintSel.hex, hatch: paintSel.hatch }; repaint(); return; }
+  if (tool === 'eraser'){ snap(); delete state[tid]; rstate[tid + ':' + idx] = { fx: {}, deg: 0, pos: { dx: 0, dy: 0, rot: 0 }, slant: null }; selReg = { tid, idx }; repaint(); return; }
+  if (tool === 'raise'){ snap(); rs.deg = (rs.deg + 1) % 3; repaint(); return; }
+  if (tool === 'cusp'){ snap(); rs.fx.cusp = !rs.fx.cusp; repaint(); return; }
+  if (tool === 'peak'){ snap(); if (view.indexOf('occ') === 0) rs.fx.peak = ((rs.fx.peak || 0) + 1) % 5; else rs.fx.peak = rs.fx.peak ? 0 : 1; repaint(); return; }
+  if (tool === 'ramp1'){ snap(); const c = ((rs.fx.ramp1 || 0) + 1) % 4; rs.fx.ramp1 = c; rs.slant = c === 3 ? 'rampA' : (rs.slant === 'rampA' ? null : rs.slant); repaint(); return; }
+  if (tool === 'ramp2'){ snap(); const c = ((rs.fx.ramp2 || 0) + 1) % 4; rs.fx.ramp2 = c; rs.slant = c === 3 ? 'rampB' : (rs.slant === 'rampB' ? null : rs.slant); repaint(); return; }
+  if (tool === 'waves'){ snap(); toggleWave(tid, idx); repaint(); return; }
   if (tool === 'hourglass'){ openInc(); return; }
-  if (tool === 'mirror'){ stampText(tid, '⇋'); return; }
-  if (tool === 'check'){ stampText(tid, '✓'); return; }
-  if (tool === 'letterC'){ stampText(tid, 'C'); return; }
-  if (tool === 'letterU'){ stampText(tid, 'U'); return; }
-  if (tool === 'letterT'){ stampText(tid, 'T'); return; }
-  if (tool === 'bolt'){ stampText(tid, '⚡'); return; }
-  if (tool === 'move'){ selected = tid; repaint(); return; }
+  if (tool === 'bolt'){ snap(); crackAcross(tid, idx); repaint(); return; }
+  if (['mirror', 'check', 'letterC', 'letterU', 'letterT'].includes(tool)){ snap(); stampGlyph(tool, pt.x, pt.y); repaint(); return; }
 }
-function stampText(tid, ch){
-  const p = latPoly(tid) || document.querySelector('polygon[data-tooth="' + tid + '"]');
-  const bb = bboxOf(p);
-  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-  t.setAttribute('x', bb.x + bb.width / 2); t.setAttribute('y', bb.y + bb.height / 2 + 12);
-  t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', '34'); t.setAttribute('font-weight', '800');
-  t.setAttribute('fill', '#111'); t.textContent = ch;
-  drawLayer().appendChild(t); undoStack.push(t);
-}
+document.querySelector('#zoomBox svg').addEventListener('click', ev => {
+  const g = ev.target.closest ? ev.target.closest('.toothEl') : null; if (!g) return;
+  const pt = svgPt(document.querySelector('#zoomBox svg'), ev);
+  onToothTap(g.dataset.tooth, +g.dataset.idx, pt);
+});
 // ---------- barra de ferramentas ----------
 const I = (inner) => '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
 const F = (inner) => '<svg viewBox="0 0 24 24" fill="#fff">' + inner + '</svg>';
@@ -405,26 +473,50 @@ function renderPanel(){
   if (!selected){ p.style.display = 'none'; return; }
   const st = state[selected] || {};
   p.style.display = 'block';
+  let regHtml = '';
+  if (selReg && selReg.tid === selected){
+    const rs = RS(selReg.tid, selReg.idx);
+    const degLbl = rs.deg === 1 ? 'Degrau' : rs.deg === 2 ? 'Ausente (removido)' : 'Normal';
+    regHtml = '<div style="margin-top:8px;font-size:13px;color:#40607c">Vista selecionada: <b>' + (VIEWS[selReg.tid] || [])[selReg.idx] + '</b> · Estado: <b>' + degLbl + '</b></div>' +
+      '<div class="regbtns">' +
+      '<button id="rgRotL" type="button">⟲ Girar</button><button id="rgRotR" type="button">Girar ⟳</button>' +
+      '<button id="rgDeg" type="button">Degrau / retirar (cicla)</button>' +
+      '<button id="rgHome" type="button">Voltar ao lugar</button></div>' +
+      '<div style="font-size:12px;color:#40607c;margin-top:4px">Com a ferramenta <b>mover</b> (✥) você arrasta este dente para onde quiser.</div>';
+  }
   p.innerHTML = '<b style="font-size:16px">Dente ' + selected + '</b>' +
     '<div style="margin-top:8px">' + ['Achado', 'Tratamento', 'Extração'].map(s => '<span class="chip' + (st.status === s ? ' on' : '') + '" data-st="' + s + '">' + s + '</span>').join('') +
-    '<span class="chip" data-st="">Limpar</span></div>' +
-    '<input id="pNote" placeholder="Observação do dente" value="' + esc(st.note) + '" style="width:100%;margin-top:8px;padding:8px;border:1px solid #c3d2dc;border-radius:8px;font:inherit">' +
-    (st.fx ? '<div style="margin-top:6px;font-size:13px;color:#40607c">Efeito na borda oclusal: <b>' + st.fx + '</b> (toque de novo com a mesma ferramenta para tirar)</div>' : '');
-  p.querySelectorAll('.chip').forEach(c => c.onclick = () => { const s2 = state[selected] = state[selected] || {}; s2.status = c.dataset.st || null; repaint(); });
+    '<span class="chip" data-st="">Limpar</span></div>' + regHtml +
+    '<input id="pNote" placeholder="Observação do dente" value="' + esc(st.note) + '" style="width:100%;margin-top:8px;padding:8px;border:1px solid #c3d2dc;border-radius:8px;font:inherit">';
+  p.querySelectorAll('.chip').forEach(c => c.onclick = () => { snap(); const s2 = state[selected] = state[selected] || {}; s2.status = c.dataset.st || null; repaint(); });
   p.querySelector('#pNote').oninput = e => { (state[selected] = state[selected] || {}).note = e.target.value; renderSummary(); };
+  const rb = (id, fn) => { const n = p.querySelector(id); if (n) n.onclick = () => { snap(); fn(RS(selReg.tid, selReg.idx)); repaint(); }; };
+  rb('#rgRotL', rs => { rs.pos.rot -= 15; });
+  rb('#rgRotR', rs => { rs.pos.rot += 15; });
+  rb('#rgDeg', rs => { rs.deg = (rs.deg + 1) % 3; });
+  rb('#rgHome', rs => { rs.pos = { dx: 0, dy: 0, rot: 0 }; });
 }
 function renderSummary(){
-  const items = Object.keys(state).filter(t => state[t].status || state[t].paint || state[t].fx || state[t].note);
-  document.getElementById('sum').innerHTML = items.length ? '<b>Marcações:</b> ' + items.map(t => { const s = state[t];
-    return t + (s.status ? ' (' + s.status + ')' : '') + (s.fx ? ' [' + s.fx + ']' : '') + (s.note ? ' — ' + esc(s.note) : ''); }).join(' · ') : 'Nenhum dente marcado ainda.';
+  const items = Object.keys(state).filter(t => state[t].status || state[t].paint || state[t].note);
+  const regs = Object.keys(rstate).filter(k => { const r = rstate[k]; return r.deg || r.slant || Object.keys(r.fx || {}).length; });
+  let txt = items.length ? '<b>Marcações:</b> ' + items.map(t => { const s = state[t]; return t + (s.status ? ' (' + s.status + ')' : '') + (s.note ? ' — ' + esc(s.note) : ''); }).join(' · ') : 'Nenhum dente marcado ainda.';
+  if (regs.length) txt += '<br><b>Elementos alterados:</b> ' + regs.map(k => k.replace(':', ' vista ')).join(' · ');
+  document.getElementById('sum').innerHTML = txt;
 }
 // ---------- incisor view ----------
 const PATS = [ ['plano', 'Plano'], ['direita', 'Inclina p/ direita'], ['esquerda', 'Inclina p/ esquerda'], ['v', 'Em V'] ];
 const patsEl = document.getElementById('pats');
+const PATPREV = {
+  plano: '<path d="M15 26 Q 80 44 145 26 Q 80 18 15 26 Z"/><path d="M15 62 Q 80 46 145 62 Q 80 70 15 62 Z"/>',
+  reto: '<rect x="15" y="24" width="130" height="9"/><rect x="15" y="56" width="130" height="9"/>',
+  direita: '<path d="M15 22 L145 30 L145 41 L15 33 Z"/><path d="M15 56 L145 48 L145 59 L15 67 Z"/>',
+  esquerda: '<path d="M15 30 L145 22 L145 33 L15 41 Z"/><path d="M15 48 L145 56 L145 67 L15 59 Z"/>',
+  v: '<path d="M15 22 L80 40 L145 22 L145 31 L80 49 L15 31 Z"/><path d="M15 66 L80 48 L145 66 L145 57 L80 39 L15 57 Z"/>'
+};
 PATS.forEach(([k, label]) => {
   const d = document.createElement('div'); d.className = 'pat'; d.dataset.pat = k;
-  d.innerHTML = '<svg viewBox="430 700 160 90" style="width:100%"><image href="' + IMG + '" x="0" y="0" width="' + W + '" height="' + H + '"/><polygon points="' + INC_PATS[k].map(q => q.join(',')).join(' ') + '" fill="#111" opacity="0.9"/></svg><small>' + label + '</small>';
-  d.onclick = () => { incPattern = k; renderInc(); };
+  d.innerHTML = '<svg viewBox="0 0 160 90" style="width:100%"><path d="M15 30 Q 80 6 145 30" fill="none" stroke="#8aa3b5" stroke-width="2.4"/><path d="M15 58 Q 80 82 145 58" fill="none" stroke="#8aa3b5" stroke-width="2.4"/><g fill="#111">' + PATPREV[k] + '</g></svg><small>' + label + '</small>';
+  d.onclick = () => { snap(); incPattern = incPattern === k ? null : k; renderInc(); };
   patsEl.appendChild(d);
 });
 const FRONT12 = ['101', '102', '103', '201', '202', '203', '301', '302', '303', '401', '402', '403'];
@@ -453,17 +545,15 @@ ageSlider.oninput = () => { horseAge = +ageSlider.value; document.getElementById
 function openInc(){ document.getElementById('incModal').style.display = 'flex'; renderCups(); }
 document.getElementById('incBtn').onclick = openInc;
 document.getElementById('incClose').onclick = () => document.getElementById('incModal').style.display = 'none';
-document.getElementById('incRemove').onclick = () => { incPattern = null; renderInc(); };
+document.getElementById('incRemove').onclick = () => { snap(); incPattern = null; renderInc(); };
 // ---------- desfazer / limpar ----------
-document.getElementById('undo').onclick = () => {
-  const it = undoStack.pop(); if (!it) return;
-  if (it.undo) it.undo(); else if (it.remove) it.remove();
-};
-document.getElementById('clearDraw').onclick = () => { drawLayer().innerHTML = ''; undoStack.length = 0; };
+document.getElementById('undo').onclick = doUndo;
+document.getElementById('clearDraw').onclick = () => { snap(); drawLayer().innerHTML = ''; waveLayer().innerHTML = ''; };
 document.getElementById('clearAll').onclick = () => {
+  snap();
   Object.keys(state).forEach(t => delete state[t]);
-  selected = null; incPattern = null;
-  drawLayer().innerHTML = ''; undoStack.length = 0; repaint();
+  rstate = {}; selReg = null; selected = null; incPattern = null;
+  drawLayer().innerHTML = ''; waveLayer().innerHTML = ''; repaint();
 };
 repaint();
 </script></body></html>
