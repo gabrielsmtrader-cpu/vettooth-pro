@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Passo 3 — Gráfico (teste v5)</title>
+<title>Passo 3 — Gráfico (teste v7)</title>
 <style>
 *{box-sizing:border-box} body{margin:0;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:#eef2f5;color:#16395f}
 .top{background:#16395f;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -47,10 +47,11 @@ svg.chart{width:100%;display:block}
 .toothEl .hitp{fill:#fff;fill-opacity:0;stroke:none;cursor:pointer}
 .cover{fill:#fff;stroke:none;opacity:0;pointer-events:none}
 .stamp text{font-family:inherit}
+#stageWrap{touch-action:none}
 .regbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .regbtns button{font-size:12.5px;padding:6px 10px}
 </style></head><body>
-<div class="top"><div><b>Passo 3 — Gráfico</b> <span>teste v5 · funções do vídeo</span></div>
+<div class="top"><div><b>Passo 3 — Gráfico</b> <span>teste v7 · funções do vídeo</span></div>
 <button id="incBtn">+ INCISOR VIEW</button></div>
 <div class="ctrl">
   <button data-tool="select" class="toolb on">Selecionar dente</button>
@@ -128,7 +129,7 @@ function buildChart(modal){
       const p2 = el('polygon'); p2.setAttribute('points', poly.map(q => q.map(v => Math.round(v * 10) / 10).join(',')).join(' ')); c2.appendChild(p2); defs.appendChild(c2);
     });
   }); });
-  const base = el('image'); base.setAttribute('href', IMG); base.setAttribute('x', '0'); base.setAttribute('y', '0'); base.setAttribute('width', '1000'); base.setAttribute('height', '395.5'); svg.appendChild(base);
+  const base = el('image'); base.setAttribute('pointer-events', 'none'); base.setAttribute('href', IMG); base.setAttribute('x', '0'); base.setAttribute('y', '0'); base.setAttribute('width', '1000'); base.setAttribute('height', '395.5'); svg.appendChild(base);
   const gCover = el('g'); gCover.setAttribute('class', 'coverlayer'); svg.appendChild(gCover);
   const gTeeth = el('g'); gTeeth.setAttribute('class', 'teethlayer'); svg.appendChild(gTeeth);
   const gWave = el('g'); gWave.setAttribute('class', 'wavelayer'); svg.appendChild(gWave);
@@ -139,7 +140,7 @@ function buildChart(modal){
       const cov = el('polygon'); cov.setAttribute('points', pts); cov.setAttribute('class', 'cover'); cov.dataset.tooth = tid; cov.dataset.idx = idx; gCover.appendChild(cov);
       const g = el('g'); g.setAttribute('class', 'toothEl'); g.dataset.tooth = tid; g.dataset.idx = idx;
       const slant = el('g'); slant.setAttribute('class', 'slantg');
-      const pic = el('image'); pic.setAttribute('href', IMG); pic.setAttribute('x', '0'); pic.setAttribute('y', '0'); pic.setAttribute('width', '1000'); pic.setAttribute('height', '395.5'); pic.setAttribute('clip-path', 'url(#tclip-' + tid + '-' + idx + ')'); slant.appendChild(pic);
+      const pic = el('image'); pic.setAttribute('pointer-events', 'none'); pic.setAttribute('href', IMG); pic.setAttribute('x', '0'); pic.setAttribute('y', '0'); pic.setAttribute('width', '1000'); pic.setAttribute('height', '395.5'); pic.setAttribute('clip-path', 'url(#tclip-' + tid + '-' + idx + ')'); slant.appendChild(pic);
       const fp = el('polygon'); fp.setAttribute('points', pts); fp.setAttribute('class', 'fillp'); slant.appendChild(fp);
       g.appendChild(slant);
       const fx = el('g'); fx.setAttribute('class', 'toothfx'); g.appendChild(fx);
@@ -365,11 +366,13 @@ wrap.addEventListener('pointerup', () => {
 let toothDrag = null;
 document.querySelector('#zoomBox svg').addEventListener('pointerdown', ev => {
   if (tool !== 'move') return;
-  const g = ev.target.closest ? ev.target.closest('.toothEl') : null; if (!g) return;
-  ev.stopPropagation(); snap();
   const svg = document.querySelector('#zoomBox svg'); const pt = svgPt(svg, ev);
-  const rs = RS(g.dataset.tooth, +g.dataset.idx);
-  toothDrag = { tid: g.dataset.tooth, idx: +g.dataset.idx, sx: pt.x, sy: pt.y, ox: rs.pos.dx, oy: rs.pos.dy };
+  const g = ev.target.closest ? ev.target.closest('.toothEl') : null;
+  const f = g ? { tid: g.dataset.tooth, idx: +g.dataset.idx } : toothAt(pt);
+  if (!f) return;
+  ev.stopPropagation(); snap();
+  const rs = RS(f.tid, f.idx);
+  toothDrag = { tid: f.tid, idx: f.idx, sx: pt.x, sy: pt.y, ox: rs.pos.dx, oy: rs.pos.dy };
   selected = toothDrag.tid; selReg = { tid: toothDrag.tid, idx: toothDrag.idx }; repaint();
 });
 window.addEventListener('pointermove', ev => {
@@ -380,6 +383,15 @@ window.addEventListener('pointermove', ev => {
   repaint();
 });
 window.addEventListener('pointerup', () => { toothDrag = null; });
+// ---------- localização do dente pelo ponto (precisão ao toque) ----------
+function pointInPoly(pt, poly){ let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1]; if (((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi)) inside = !inside; } return inside; }
+function toothAt(pt){
+  const tids = Object.keys(POLYS);
+  for (const tid of tids) for (let idx = 0; idx < POLYS[tid].length; idx++) if (pointInPoly(pt, POLYS[tid][idx])) return { tid, idx };
+  let best = null, bd = 34;
+  tids.forEach(tid => POLYS[tid].forEach((poly, idx) => { const b = pbox(poly); const d = Math.hypot(b.cx - pt.x, b.cy - pt.y) - Math.max(b.w, b.h) / 2; if (d < bd){ bd = d; best = { tid, idx }; } }));
+  return best;
+}
 // ---------- toque no dente ----------
 function onToothTap(tid, idx, pt){
   if (moved) return;
@@ -398,9 +410,10 @@ function onToothTap(tid, idx, pt){
   if (['mirror', 'check', 'letterC', 'letterU', 'letterT'].includes(tool)){ snap(); stampGlyph(tool, pt.x, pt.y); repaint(); return; }
 }
 document.querySelector('#zoomBox svg').addEventListener('click', ev => {
-  const g = ev.target.closest ? ev.target.closest('.toothEl') : null; if (!g) return;
-  const pt = svgPt(document.querySelector('#zoomBox svg'), ev);
-  onToothTap(g.dataset.tooth, +g.dataset.idx, pt);
+  const svg = document.querySelector('#zoomBox svg'); const pt = svgPt(svg, ev);
+  const g = ev.target.closest ? ev.target.closest('.toothEl') : null;
+  if (g){ onToothTap(g.dataset.tooth, +g.dataset.idx, pt); return; }
+  const f = toothAt(pt); if (f) onToothTap(f.tid, f.idx, pt);
 });
 // ---------- barra de ferramentas ----------
 const I = (inner) => '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
