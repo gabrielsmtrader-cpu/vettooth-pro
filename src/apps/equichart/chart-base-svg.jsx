@@ -174,8 +174,8 @@
   // cobrindo ~3 dentes e mudando de posição/profundidade a cada padrão.
   // Coordenadas no espaço local do SVG lateral esquerdo (Q1/Q4); o lado
   // direito (Q2/Q3) é o espelho x' = 495.53 - x da mesma arte.
-  const WAVE_UPPER_EDGE = [[37,214],[82,222],[122,228],[171,228],[222,232],[268,235],[321,237]];
-  const WAVE_LOWER_EDGE = [[41,237],[82,258],[125,267],[163,275],[205,280],[250,288],[301,303]];
+  const WAVE_UPPER_EDGE = [[37,198],[44,208],[52,212.5],[60,216.4],[68,220],[76,222.4],[82,222.7],[122,228],[171,228],[222,232],[268,235],[321,237]];
+  const WAVE_LOWER_EDGE = [[33,252],[37,256],[41,237],[82,258],[125,267],[163,275],[205,280],[250,288],[301,303]];
   // [x0, x1, profundidade] da banda superior e da inferior, padrão 1..5.
   // Correções do Gabriel (2026-12-15 08:01 e 08:21): a onda é um
   // ESPELHO/ENCAIXE entre antagonistas — onde um lado está AUMENTADO
@@ -188,7 +188,7 @@
   // referência dele de 2026-12-15 10:59: banda inferior NÃO cobre o
   // 406, e as supressões são suaves, a fileira segue uma onda só).
   const WAVE_PATTERNS = [
-    { upper:[42,150,9],  lower:[180,265,11], upperCarve:[172,300,4], lowerCarve:[45,178,4.5] },
+    { upper:[37,171,10],  lower:[163,250,11], upperCarve:[171,268,5.5], lowerCarve:[33,163,5.5] },
     { upper:[42,126,20], lower:[105,205,18] },
     { upper:[126,222,13], lower:[180,301,15] },
     { upper:[82,171,13], lower:[150,250,11] },
@@ -203,18 +203,32 @@
     }
     return edge[edge.length-1][1];
   }
+  // Banda ENCOSTADA no dente (exigência do Gabriel, 2026-12-15 11:04):
+  // o lado de cima da banda é a própria linha da borda oclusal, ponto a
+  // ponto — sem nenhum espaço entre o preto e o dente; só o lado de
+  // fora abaula, com as pontas afiladas tocando o dente nos extremos.
+  // A banda lê como continuação do dente, não como desenho separado.
   function waveBandPath(edge, span, upper, mirror) {
-    let [x0,x1,depth] = span;
-    if (mirror) { const m = v => 495.53 - v; [x0,x1] = [m(x1), m(x0)]; }
-    const mx = (x0+x1)/2;
-    const y0 = waveEdgeY(edge, mirror ? 495.53-x0 : x0);
-    const y1 = waveEdgeY(edge, mirror ? 495.53-x1 : x1);
-    const ym = waveEdgeY(edge, mirror ? 495.53-mx : mx);
-    // Banda fora do dente: superior desce a partir da borda oclusal,
-    // inferior sobe a partir dela; pontas afiladas nos dois extremos.
-    const bulge = upper ? ym + depth*2 : ym - depth*2;
-    return `M${x0} ${y0} Q${mx} ${bulge} ${x1} ${y1} Q${mx} ${ym} ${x0} ${y0} Z`;
+    const [x0, x1, depth] = span;
+    const dir = upper ? 1 : -1;
+    const N = 22;
+    const top = [], bottom = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const x = x0 + (x1 - x0) * t;
+      const yE = waveEdgeY(edge, x);
+      const bump = Math.pow(Math.sin(Math.PI * t), 0.75);
+      const mx = mirror ? 495.53 - x : x;
+      top.push([mx, yE]);
+      bottom.push([mx, yE + dir * depth * bump]);
+    }
+    const pts = [...top, ...bottom.reverse()];
+    return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
   }
+  // Divisórias entre os dentes posteriores (x das fronteiras na arte
+  // lateral), para a curvatura redesenhar também as paredes dos dentes.
+  const WAVE_UPPER_WALLS = [81.8, 126.4, 171.1, 222.1, 267.8];
+  const WAVE_LOWER_WALLS = [81.8, 125.4, 162.6, 205, 250];
   // Linha de curvatura da onda no dente antagonista (supressão): a
   // borda oclusal desvia PARA DENTRO do dente (superior sobe, inferior
   // desce), zero nas pontas e máximo no meio do trecho. sign = direção
@@ -258,13 +272,24 @@
     if (!pattern) return null;
     const ink = color || '#111';
     const curves = [];
-    [['upperCarve', WAVE_UPPER_EDGE, true], ['lowerCarve', WAVE_LOWER_EDGE, false]].forEach(([key, edge, isUpper]) => {
+    [['upperCarve', WAVE_UPPER_EDGE, true, WAVE_UPPER_WALLS], ['lowerCarve', WAVE_LOWER_EDGE, false, WAVE_LOWER_WALLS]].forEach(([key, edge, isUpper, walls]) => {
       const span = pattern[key];
       if (!span) return;
       const side = isUpper ? 'upper' : 'lower';
       const sign = isUpper ? -1 : 1;
       curves.push(e('path', { key:key + '-carve', 'data-wave-carve':side, d:waveCarvePath(edge, span, isUpper, sign, mirror), fill:'#fff', stroke:'none' }));
       curves.push(e('path', { key, 'data-wave-curve':side, d:waveCurvePath(edge, span, sign, mirror), fill:'none', stroke:ink, strokeWidth:1.8, strokeLinecap:'round' }));
+      // Paredes dos dentes dentro do trecho: cada divisória é redesenhada
+      // da borda original até a curva, para o dente inteiro acompanhar a
+      // onda (continuação do dente, sem degrau nas laterais).
+      (walls || []).forEach((wx, wi) => {
+        if (wx <= span[0] + 2 || wx >= span[1] - 2) return;
+        const t = (wx - span[0]) / (span[1] - span[0]);
+        const bump = Math.pow(Math.sin(Math.PI * t), 1.2);
+        const yE = waveEdgeY(edge, wx);
+        const mx = mirror ? 495.53 - wx : wx;
+        curves.push(e('path', { key:key + '-wall' + wi, 'data-wave-wall':side, d:`M${mx.toFixed(1)} ${yE.toFixed(1)} L${mx.toFixed(1)} ${(yE + sign * span[2] * bump).toFixed(1)}`, fill:'none', stroke:ink, strokeWidth:1.8 }));
+      });
     });
     return e('g', { 'data-wave-stage':stage, pointerEvents:'none' },
       e('path', { 'data-wave-band':'upper', d:waveBandPath(WAVE_UPPER_EDGE, pattern.upper, true, mirror), fill:ink }),
