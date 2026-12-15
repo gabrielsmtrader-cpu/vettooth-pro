@@ -245,25 +245,35 @@ function OgDocHead({ clinic, dateBR }) {
   );
 }
 
-function OgDocGauges({ exam }) {
+function OgDocGauges({ exam, bare }) {
   const icons = window.OG_EXAM_ICONS || {};
   if (!exam) return <p className="odoc-empty">Exame não registrado.</p>;
   const cell = (icon, label, value) => (
-    <div className="odoc-gauge">{icon ? <img src={icons[icon]} alt="" /> : null}<span>{label}</span><b>{value}</b></div>
+    <div className="odoc-gauge"><span>{label}</span>{icon ? <img src={icons[icon]} alt="" /> : null}<b>{value}</b></div>
   );
-  const pct = (label, value) => (
-    <div className="odoc-gauge"><span className="odoc-pct">{value}%</span><span>{label}</span><b>{value}%</b></div>
-  );
+  const pct = (label, value) => {
+    const v = Math.max(0, Math.min(100, Number(value) || 0));
+    const r = 24, c = 2 * Math.PI * r, off = c * (1 - v / 100);
+    return (
+      <div className="odoc-gauge"><span>{label}</span>
+        <svg className="odoc-ring" width="52" height="52" viewBox="0 0 52 52">
+          <circle cx="26" cy="26" r={r} fill="none" stroke="#dbe3ea" strokeWidth="4" />
+          <circle cx="26" cy="26" r={r} fill="none" stroke="#2f5f8f" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={off} transform="rotate(-90 26 26)" />
+          <text x="26" y="30.5" textAnchor="middle" fontSize="12" fontWeight="800" fill="#2f5f8f">{v}%</text>
+        </svg>
+      </div>
+    );
+  };
   return (
-    <div className="odoc-gauges">
-      {pct('Oclusão', exam.right.oc)}
-      {cell(ogIconKey('mol', exam.right.mol) + '-i', 'Ângulo Molares', exam.right.mol)}
+    <div className="odoc-gauges" style={bare ? { border: 'none', padding: '8px 6px 6px', marginTop: 0 } : undefined}>
+      {pct('Porcentagem de Oclusão', exam.right.oc)}
+      {cell(ogIconKey('mol', exam.right.mol) + '-i', 'Ângulo dos Molares', exam.right.mol)}
       {cell(ogIconKey('exc', exam.right.exc) + '-i', 'Excursão Lateral', exam.right.exc)}
-      {cell(ogIconKey('ros', exam.ros) + '-i', 'Mov. Rostral/Caudal', exam.ros)}
-      {cell(ogIconKey('inc', exam.inc) + '-i', 'Ângulo Incisivos', exam.inc)}
+      {cell(ogIconKey('ros', exam.ros) + '-i', 'Movimento Rostral / Caudal', exam.ros)}
+      {cell(ogIconKey('inc', exam.inc) + '-i', 'Ângulo dos Incisivos', exam.inc)}
       {cell(ogIconKey('exc', exam.left.exc) + '-i', 'Excursão Lateral', exam.left.exc)}
-      {cell(ogIconKey('mol', exam.left.mol) + '-i', 'Ângulo Molares', exam.left.mol)}
-      {pct('Oclusão', exam.left.oc)}
+      {cell(ogIconKey('mol', exam.left.mol) + '-i', 'Ângulo dos Molares', exam.left.mol)}
+      {pct('Porcentagem de Oclusão', exam.left.oc)}
     </div>
   );
 }
@@ -344,28 +354,30 @@ function OgDocumento({ chart }) {
           <div className="odoc-box grow"><div className="odoc-sec-t">Anotações Clínicas</div><p>{A.notas || '—'}</p></div>
           <div className="odoc-box"><div className="odoc-sec-t">Último Tratamento</div><p className="odoc-center"><b>{trat}</b></p></div>
         </div>
-        {ogExamDone(chart, 'preExam') && (<>
-          <div className="odoc-sec-t">Avaliação Pré-Atendimento</div>
-          <OgDocGauges exam={pre} />
-        </>)}
+        {ogExamDone(chart, 'preExam') && <OgDocGauges exam={pre} />}
         {chartImg
           ? <img className="odoc-chart" src={chartImg} alt="Odontograma" />
           : <p className="odoc-empty">Gráfico ainda não salvo — use “Adicionar/Salvar” no Passo 3 para incluir o desenho aqui.</p>}
-        {ogExamDone(chart, 'postExam') && (<>
-          <div className="odoc-sec-t">Avaliação Pós-Atendimento</div>
-          <OgDocGauges exam={post} />
-        </>)}
-        <div className="odoc-duo">
-          <div className="odoc-box grow"><div className="odoc-sec-t">Anotações</div><p>{temNotas ? 'Veja no verso' : '—'}</p></div>
-          <div className="odoc-box"><div className="odoc-sec-t">Anexos</div><p className="odoc-center">{photos.length ? '✓ ' + photos.length + ' foto(s)' : '—'}</p></div>
+        {ogExamDone(chart, 'postExam') && (
+          <div className="odoc-poswrap">
+            <div className="odoc-posbar"><span>Lado Direito</span><b>Avaliação Pós-Atendimento</b><span>Lado Esquerdo</span></div>
+            <OgDocGauges exam={post} bare />
+          </div>
+        )}
+        <div className="odoc-bottom">
+          <div className="odoc-blank"></div>
+          <div className="odoc-side">
+            <div className="odoc-box"><div className="odoc-sec-t">Anotações</div><p>{temNotas ? 'Veja no verso' : '—'}</p></div>
+            <div className="odoc-box"><div className="odoc-sec-t">Anexos</div><p>{photos.length ? '✓ ' + photos.length + ' foto(s)' : '—'}</p></div>
+            <div className="odoc-bill">
+              <div><span>Cobranças</span><b>{ogBRL(treatVal)}</b></div>
+              <div><span>Deslocamento</span><b>{ogBRL(callVal)}</b></div>
+              <div><span>Imposto</span><b>{ogBRL(taxVal)}</b></div>
+              <div className="tot"><span>Total</span><b>{ogBRL(grand)}</b></div>
+            </div>
+            <div className="odoc-next">{proxTxt ? <span>{proxTxt}</span> : <span>Próxima Consulta: —</span>}{charge.paid ? <span className="odoc-paid">✓ Pago</span> : null}</div>
+          </div>
         </div>
-        <div className="odoc-bill">
-          <div><span>Cobranças</span><b>{ogBRL(treatVal)}</b></div>
-          <div><span>Deslocamento</span><b>{ogBRL(callVal)}</b></div>
-          <div><span>Imposto</span><b>{ogBRL(taxVal)}</b></div>
-          <div className="tot"><span>Total</span><b>{ogBRL(grand)}</b></div>
-        </div>
-        <div className="odoc-next">{proxTxt ? <span>{proxTxt}</span> : <span>Próxima Consulta: —</span>}{charge.paid ? <span className="odoc-paid">✓ Pago</span> : null}</div>
         <div className="odoc-sign"><div className="odoc-sign-line"></div><div>{clinic.vet}</div><div className="odoc-sign-crmv">CRMV/SP 62214</div></div>
         {verse}
       </div>
