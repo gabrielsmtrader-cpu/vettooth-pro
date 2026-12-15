@@ -189,7 +189,7 @@
   // 406, e as supressões são suaves, a fileira segue uma onda só).
   const WAVE_PATTERNS = [
     { upper:[37,171,10],  lower:[163,250,11], upperCarve:[171,268,5.5], lowerCarve:[33,163,5.5] },
-    { upper:[42,126,20], lower:[105,205,18] },
+    { upper:[37,126,14], lower:[125,205,13], upperCarve:[126,222,5], lowerCarve:[33,125,5.5] },
     { upper:[126,222,13], lower:[180,301,15] },
     { upper:[82,171,13], lower:[150,250,11] },
     { upper:[95,205,11], lower:[170,301,17] },
