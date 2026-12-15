@@ -518,6 +518,9 @@ function renderSummary(){
   const regs = Object.keys(rstate).filter(k => { const r = rstate[k]; return r.deg || r.slant || Object.keys(r.fx || {}).length; });
   let txt = items.length ? '<b>Marcações:</b> ' + items.map(t => { const s = state[t]; return t + (s.status ? ' (' + s.status + ')' : '') + (s.note ? ' — ' + esc(s.note) : ''); }).join(' · ') : 'Nenhum dente marcado ainda.';
   if (regs.length) txt += '<br><b>Elementos alterados:</b> ' + regs.map(k => k.replace(':', ' vista ')).join(' · ');
+  const waves = [...waveLayer().querySelectorAll('[data-wave]')].map(p => p.getAttribute('data-wave').split(':').pop());
+  if (waves.length) txt += '<br><b>Onda em:</b> ' + waves.join(' · ');
+  if (incPattern) txt += '<br><b>Incisivos:</b> padrão ' + incPattern;
   document.getElementById('sum').innerHTML = txt;
 }
 // ---------- incisor view ----------
