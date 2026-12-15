@@ -191,7 +191,7 @@
     { upper:[37,171,10],  lower:[163,250,11], upperCarve:[171,268,5.5], lowerCarve:[33,163,5.5] },
     { upper:[37,126,14], lower:[125,205,13], upperCarve:[126,222,5], lowerCarve:[33,125,5.5] },
     { upper:[126,222,12], lower:[205,301,12], upperCarve:[222,324,9,'hook'], lowerCarve:[125,205,8] },
-    { upper:[82,171,13], lower:[150,250,11] },
+    { upper:[82,171,13], lower:[163,250,13], upperCarve:[171,268,5.5], lowerCarve:[74,152,9] },
     { upper:[95,205,11], lower:[170,301,17] },
   ];
   function waveEdgeY(edge, x) {
