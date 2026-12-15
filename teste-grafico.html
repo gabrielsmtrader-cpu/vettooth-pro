@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Passo 3 — Gráfico (teste v7)</title>
+<title>Passo 3 — Gráfico (teste v8)</title>
 <style>
 *{box-sizing:border-box} body{margin:0;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:#eef2f5;color:#16395f}
 .top{background:#16395f;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -51,7 +51,7 @@ svg.chart{width:100%;display:block}
 .regbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .regbtns button{font-size:12.5px;padding:6px 10px}
 </style></head><body>
-<div class="top"><div><b>Passo 3 — Gráfico</b> <span>teste v7 · funções do vídeo</span></div>
+<div class="top"><div><b>Passo 3 — Gráfico</b> <span>teste v8 · funções do vídeo</span></div>
 <button id="incBtn">+ INCISOR VIEW</button></div>
 <div class="ctrl">
   <button data-tool="select" class="toolb on">Selecionar dente</button>
@@ -209,8 +209,8 @@ function waveLayer(){ return document.querySelector('#zoomBox .wavelayer'); }
 function drawLayer(){ return document.querySelector('#zoomBox .drawlayer'); }
 // ---------- desfazer por snapshot (ação por ação, igual ao vídeo) ----------
 let snapStack = [];
-function snap(){ try { snapStack.push(JSON.stringify({ s: state, r: rstate, d: drawLayer().innerHTML, w: waveLayer().innerHTML, i: incPattern })); if (snapStack.length > 90) snapStack.shift(); } catch (e) {} }
-function doUndo(){ const raw = snapStack.pop(); if (!raw) return; const o = JSON.parse(raw); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, o.s); rstate = o.r; drawLayer().innerHTML = o.d; waveLayer().innerHTML = o.w; incPattern = o.i; repaint(); }
+function snap(){ try { snapStack.push(JSON.stringify({ s: state, r: rstate, d: drawLayer().innerHTML, w: waveLayer().innerHTML, i: incPattern, ws: waveStages })); if (snapStack.length > 90) snapStack.shift(); } catch (e) {} }
+function doUndo(){ const raw = snapStack.pop(); if (!raw) return; const o = JSON.parse(raw); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, o.s); rstate = o.r; drawLayer().innerHTML = o.d; waveLayer().innerHTML = o.w; incPattern = o.i; if (o.ws) waveStages = o.ws; repaint(); }
 function pushUndo(){ snap(); }
 // ---------- pintura / render ----------
 function markColor(st){ return st === 'Achado' ? '#e63946' : st === 'Tratamento' ? '#1d7ae0' : st === 'Extração' ? '#111111' : null; }
@@ -290,16 +290,80 @@ function renderInc(){
   });
   document.querySelectorAll('.pat').forEach(b2 => b2.classList.toggle('on', b2.dataset.pat === incPattern));
 }
-// ---------- onda (botão ≈): faixa sob o trecho da fileira ----------
+// ---------- onda (botão ≈): padrões 1–5 por LADO (superior + inferior juntos) ----------
+// ONDA v8.2 (2026-12-15): faixas ancoradas na ARTE, não nos polígonos.
+// Referências do Gabriel: clique 1 = faixas curtas (sup. sob 110–109; inf.
+// sobre 408–407); clique 5 = longas e grossas (sup. sob 111–108; inf. sobre
+// 409–407). A borda oclusal foi EXTRAÍDA de grafico-base.png e os extremos
+// medidos nas caixas dos dentes DA ARTE, porque em poligonos.json os
+// polígonos 108/107/106 estão deslocados um dente em relação ao desenho
+// (o polígono 108 cai sobre o 107 desenhado) — defeito pré-existente dos
+// polígonos, fora do escopo desta rodada (só a onda foi ancorada na arte).
+// Lado esquerdo = mesmas frações espelhadas nas caixas da arte de 2xx/3xx
+// (derivação por simetria, registrada). Estágios 2–4 = crescimento gradual
+// (interpolação) entre o 1 e o 5 — DERIVAÇÃO pendente das fotos dos
+// cliques 2, 3 e 4 do Gabriel. 6º clique no mesmo lado volta ao normal.
+const WAVE_SIDE = { latQ1: 'dir', latQ4: 'dir', latQ2: 'esq', latQ3: 'esq' };
+let waveStages = { dir: 0, esq: 0 };
+// borda oclusal extraída da arte [x, y] nas coords do gráfico
+const WAVE_EDGE = {
+  latQ1: [[38,167.5],[43.2,169.5],[49.4,171.3],[55.6,173.9],[61.8,177.4],[68,178.3],[74.1,179.2],[80.3,181],[86.5,181.9],[92.7,182.7],[98.9,182.7],[105,183.6],[111.2,183.6],[117.4,184.5],[123.6,184.5],[129.7,184.5],[135.9,183.6],[142.1,185.4],[148.3,185.4],[154.5,185.4]],
+  latQ4: [[125.3,214.5],[131.5,217.2],[137.7,218.1],[143.9,218.9],[150,219.8],[156.2,220.7],[162.4,221.6],[168.6,222.5],[174.8,223.4],[180.9,224.2],[187.1,225.1],[193.3,226.9],[199.5,227.8],[205.6,228.6],[211.8,230.4],[218,233.1],[224.2,234.8],[232,237.5]],
+  latQ2: [[821.7,185.4],[827.9,183.6],[834.1,184.5],[840.2,183.6],[846.4,182.7],[852.6,182.7],[858.8,182.7],[865,182.7],[871.1,182.7],[877.3,181.9],[883.5,181.9],[889.7,181.9],[895.9,181],[902,181],[908.2,180.1],[914.4,179.2],[920.6,178.3],[926.7,176.6]],
+  latQ3: [[769.6,237.5],[775.8,235.7],[782,233.9],[788.2,231.3],[794.4,229.5],[800.5,228.6],[806.7,227.8],[812.9,226],[819.1,225.1],[825.2,224.2],[831.4,224.2],[837.6,222.5],[843.8,221.6],[850,219.8],[856.1,219.8],[862.3,218.9],[868.5,218.1]]
+};
+// [xIni, xFim, espessuraMax] dos estágios 1 e 5, medidos na arte
+const WAVE_SPANS = {
+  latQ1: { 1: [78.6, 129.7, 4.0], 5: [42.6, 140.5, 9.0] },
+  latQ4: { 1: [162.1, 227.6, 7.5], 5: [144.0, 228.5, 12.5] },
+  latQ2: { 1: [833.0, 883.9, 4.0], 5: [822.0, 922.1, 9.0] },
+  latQ3: { 1: [772.4, 837.9, 7.5], 5: [771.5, 856.0, 12.5] }
+};
+function waveEdgeY(rowKey, x){
+  const pts = WAVE_EDGE[rowKey];
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++){
+    if (x <= pts[i][0]){
+      const a = pts[i - 1], b = pts[i];
+      return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+function waveSpan(rowKey, stage){
+  const a = WAVE_SPANS[rowKey][1], b = WAVE_SPANS[rowKey][5], t = (stage - 1) / 4;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+function waveBandPath(view, stage){
+  const upper = (view === 'latQ1' || view === 'latQ2');
+  const out = upper ? 1 : -1; // direção para fora da coroa
+  const sp = waveSpan(view, stage), x0 = sp[0], x1 = sp[1], T = sp[2];
+  const N = 28, near = [], far = [];
+  for (let i = 0; i <= N; i++){
+    const t = i / N, x = x0 + (x1 - x0) * t;
+    const ey = waveEdgeY(view, x) - out * 1.0; // encosto: 1.0 para dentro da coroa
+    near.push(x.toFixed(1) + ' ' + ey.toFixed(1));
+    far.push(x.toFixed(1) + ' ' + (ey + out * T * Math.pow(Math.sin(Math.PI * t), 1.15)).toFixed(1));
+  }
+  return 'M' + near.join(' L') + ' L' + far.reverse().join(' L') + ' Z';
+}
+function drawWaveSide(side){
+  const layer = waveLayer(); if (!layer) return;
+  layer.querySelectorAll('[data-side="' + side + '"]').forEach(p => p.remove());
+  const stage = waveStages[side]; if (!stage) return;
+  Object.keys(WAVE_SIDE).filter(v => WAVE_SIDE[v] === side).forEach(view => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', waveBandPath(view, stage)); p.setAttribute('fill', '#111');
+    p.setAttribute('data-wave', view + ':' + stage); p.setAttribute('data-side', side);
+    layer.appendChild(p);
+  });
+}
 function toggleWave(tid, idx){
   const view = (VIEWS[tid] || [])[idx]; if (!view || view.indexOf('lat') !== 0) return;
-  const key = view + ':' + tid; const ex = waveLayer().querySelector('[data-wave="' + key + '"]');
-  if (ex){ ex.remove(); return; }
-  const bb = pbox(POLYS[tid][idx]); const up = tid[0] === '1' || tid[0] === '2'; const s = up ? 1 : -1;
-  const y = up ? bb.y1 : bb.y0, Wd = bb.w * 1.35, Hh = bb.h * 0.55;
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', 'M' + (bb.cx - Wd) + ' ' + y + ' Q ' + bb.cx + ' ' + (y + s * Hh * 1.6) + ' ' + (bb.cx + Wd) + ' ' + y + ' Q ' + bb.cx + ' ' + (y - s * Hh * 0.5) + ' ' + (bb.cx - Wd) + ' ' + y + ' Z');
-  p.setAttribute('fill', '#111'); p.setAttribute('data-wave', key); waveLayer().appendChild(p);
+  const pos = parseInt(tid.slice(1), 10); if (!(pos >= 6 && pos <= 11)) return;
+  const side = WAVE_SIDE[view]; if (!side) return;
+  waveStages[side] = (waveStages[side] + 1) % 6;
+  drawWaveSide(side);
 }
 // ---------- fratura (botão raio): trinca no dente ----------
 function crackAcross(tid, idx){
@@ -518,8 +582,10 @@ function renderSummary(){
   const regs = Object.keys(rstate).filter(k => { const r = rstate[k]; return r.deg || r.slant || Object.keys(r.fx || {}).length; });
   let txt = items.length ? '<b>Marcações:</b> ' + items.map(t => { const s = state[t]; return t + (s.status ? ' (' + s.status + ')' : '') + (s.note ? ' — ' + esc(s.note) : ''); }).join(' · ') : 'Nenhum dente marcado ainda.';
   if (regs.length) txt += '<br><b>Elementos alterados:</b> ' + regs.map(k => k.replace(':', ' vista ')).join(' · ');
-  const waves = [...waveLayer().querySelectorAll('[data-wave]')].map(p => p.getAttribute('data-wave').split(':').pop());
-  if (waves.length) txt += '<br><b>Onda em:</b> ' + waves.join(' · ');
+  const wv = [];
+  if (waveStages.dir) wv.push('direita padrão ' + waveStages.dir);
+  if (waveStages.esq) wv.push('esquerda padrão ' + waveStages.esq);
+  if (wv.length) txt += '<br><b>Onda:</b> ' + wv.join(' · ');
   if (incPattern) txt += '<br><b>Incisivos:</b> padrão ' + incPattern;
   document.getElementById('sum').innerHTML = txt;
 }
@@ -568,11 +634,11 @@ document.getElementById('incClose').onclick = () => document.getElementById('inc
 document.getElementById('incRemove').onclick = () => { snap(); incPattern = null; renderInc(); };
 // ---------- desfazer / limpar ----------
 document.getElementById('undo').onclick = doUndo;
-document.getElementById('clearDraw').onclick = () => { snap(); drawLayer().innerHTML = ''; waveLayer().innerHTML = ''; };
+document.getElementById('clearDraw').onclick = () => { snap(); drawLayer().innerHTML = ''; waveLayer().innerHTML = ''; waveStages = { dir: 0, esq: 0 }; };
 document.getElementById('clearAll').onclick = () => {
   snap();
   Object.keys(state).forEach(t => delete state[t]);
-  rstate = {}; selReg = null; selected = null; incPattern = null;
+  rstate = {}; selReg = null; selected = null; incPattern = null; waveStages = { dir: 0, esq: 0 };
   drawLayer().innerHTML = ''; waveLayer().innerHTML = ''; repaint();
 };
 repaint();
