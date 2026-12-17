@@ -53,13 +53,15 @@ function AF({ label, type = 'text', value = '', onChange, placeholder, required,
 }
 
 function AuthScreen({ onAuthed }) {
-  const [mode, setMode]     = vtUseState('login'); // 'login' | 'signup' | 'reset'
+  const V2 = !!(window.VtAuthV2On && window.VtAuthV2On());
+  const [mode, setMode]     = vtUseState(V2 && /type=recovery/.test(window.location.hash || '') ? 'recovery' : 'login'); // 'login' | 'signup' | 'reset' | 'recovery'/'confirm' (v2)
   const [step, setStep]     = vtUseState(1);        // signup steps
   const [f, setF]           = vtUseState({});
   const [err, setErr]       = vtUseState('');
   const [loading, setLoad]  = vtUseState(false);
   const [showPw, setShowPw] = vtUseState(false);
   const [resetState, setRS] = vtUseState(null); // {email, code?, sentCode?}
+  const [linkSent, setLinkSent] = vtUseState(false); // v2: link de redefinição enviado
 
   const s = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErr(''); };
 
@@ -76,9 +78,18 @@ function AuthScreen({ onAuthed }) {
     }, 400);
   };
 
+  /* ── LOGIN COM GOOGLE (v2) ── */
+  const doGoogle = async () => {
+    setLoad(true);
+    const r = await window.VtStore.loginGoogle();
+    setLoad(false);
+    if (r && !r.ok) return setErr(r.error);
+  };
+
   /* ── SUBMIT CADASTRO ── */
   const doSignup = () => {
     if (!f.name || !f.email || !f.password) return setErr('Preencha todos os campos obrigatórios.');
+    if (V2 && f.password.length < 10) return setErr('A senha deve ter ao menos 10 caracteres.');
     if (f.password !== f.password2 && f.password2) return setErr('As senhas não conferem.');
     if (!f.acceptTerms) return setErr('Aceite os termos de uso para continuar.');
     setLoad(true);
@@ -86,8 +97,10 @@ function AuthScreen({ onAuthed }) {
       const r = await window.VtStore.register({
         name: f.name, clinic: f.clinic, email: f.email,
         password: f.password,
+        ...(V2 ? { phone: f.phone || '' } : {}),
       });
       if (!r.ok) { setLoad(false); return setErr(r.error); }
+      if (V2 && r.needsConfirm) { setLoad(false); setMode('confirm'); return; }
       /* salvar campos extras no perfil */
       await window.VtStore.updateProfile({ crmv: f.crmv || '', crmvUF: f.crmvuf || 'SP', phone: f.phone || '', specialty: f.specialty || 'Odontologia Veterinária' });
       window.VtStore.migrate();
@@ -100,6 +113,12 @@ function AuthScreen({ onAuthed }) {
   const doSendReset = async () => {
     const r = await window.VtStore.requestReset(resetState?.email || f.email || '');
     if (!r.ok) return setErr(r.error);
+    if (V2) {
+      setRS({ email: r.email });
+      setLinkSent(true);
+      window.vtToast && window.vtToast('Link de redefinição enviado para o seu e-mail.', 'ok');
+      return;
+    }
     setRS({ email: r.email, sentCode: r.code });
     window.vtToast && window.vtToast(`Código (simulado): ${r.code}`, 'ok');
   };
@@ -108,6 +127,19 @@ function AuthScreen({ onAuthed }) {
     if (!r.ok) return setErr(r.error);
     window.vtToast && window.vtToast('Senha redefinida! Faça login.', 'ok');
     setMode('login'); setRS(null); setF({}); setErr('');
+  };
+
+  /* ── NOVA SENHA — retorno do link de recuperação (v2) ── */
+  const doRecovery = async () => {
+    if (!f.newPw || f.newPw.length < 10) return setErr('A nova senha deve ter ao menos 10 caracteres.');
+    if (f.newPw2 && f.newPw !== f.newPw2) return setErr('As senhas não conferem.');
+    setLoad(true);
+    const r = await window.VtStore.updatePassword(f.newPw || '');
+    setLoad(false);
+    if (!r.ok) return setErr(r.error);
+    window.vtToast && window.vtToast('Senha definida! Faça login.', 'ok');
+    if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setMode('login'); setF({}); setErr('');
   };
 
   /* ── AUTO-FILL remember ── */
@@ -164,6 +196,12 @@ function AuthScreen({ onAuthed }) {
           <h1 className="vt-auth-title">Bem-vindo de volta 👋</h1>
           <p className="vt-auth-sub">Acesse o painel da sua clínica.</p>
 
+          {V2 && (
+            <div className="vt-auth-codebox" style={{ marginBottom: 16 }}>
+              Primeiro acesso na nova autenticação? Toque em <b>Esqueci a senha</b> para definir sua senha.
+            </div>
+          )}
+
           <AF label="Email profissional" type="email" value={f.email || ''} onChange={s('email')} placeholder="seu@email.com" required />
 
           <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
@@ -191,9 +229,56 @@ function AuthScreen({ onAuthed }) {
             {loading ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="vt-spin" />Entrando...</span> : 'Entrar no painel →'}
           </button>
 
+          {V2 && (
+            <button type="button" className="vt-auth-submit" onClick={doGoogle} disabled={loading} style={{ marginTop: 10, background: '#fff', color: 'var(--navy)', border: '1.5px solid var(--line)', boxShadow: 'none' }}>
+              Entrar com Google
+            </button>
+          )}
+
           <div className="vt-auth-switch" style={{ marginTop: 20 }}>
             <span>Novo aqui? <button onClick={() => { setMode('signup'); setErr(''); setStep(1); }}>Crie sua conta grátis</button></span>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ──────────────────── TELA DE NOVA SENHA (recovery, v2) ──────────────────── */
+  if (V2 && mode === 'recovery') return (
+    <div className="vt-auth">
+      <ArtPanel />
+      <div className="vt-auth-form-wrap">
+        <div className="vt-auth-card">
+          <h1 className="vt-auth-title">Definir nova senha 🔐</h1>
+          <p className="vt-auth-sub">Você chegou pelo link de recuperação enviado ao seu e-mail. Defina a nova senha da sua conta.</p>
+          <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
+            <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Nova senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
+            <span style={{ position: 'relative', display: 'flex' }}>
+              <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 10 caracteres"
+                style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
+              <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
+            </span>
+            <PwBar pw={f.newPw} />
+          </label>
+          <AF label="Confirmar nova senha" type={showPw ? 'text' : 'password'} value={f.newPw2 || ''} onChange={s('newPw2')} placeholder="Repita a nova senha" required />
+          {err && <div className="vt-auth-err">{err}</div>}
+          <button className="vt-auth-submit" onClick={doRecovery} disabled={loading}>
+            {loading ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="vt-spin" />Salvando...</span> : 'Salvar nova senha'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ──────────────────── TELA DE CONFIRMAÇÃO DE E-MAIL (v2) ──────────────────── */
+  if (V2 && mode === 'confirm') return (
+    <div className="vt-auth">
+      <ArtPanel />
+      <div className="vt-auth-form-wrap">
+        <div className="vt-auth-card">
+          <h1 className="vt-auth-title">Confirme seu e-mail 📩</h1>
+          <p className="vt-auth-sub">Enviamos um link de confirmação para <b>{f.email || ''}</b>. Toque no link para ativar sua conta e depois faça login.</p>
+          <button className="vt-auth-submit" onClick={() => { setMode('login'); setErr(''); }}>Ir para o login</button>
         </div>
       </div>
     </div>
@@ -208,7 +293,24 @@ function AuthScreen({ onAuthed }) {
           <button type="button" onClick={() => { setMode('login'); setErr(''); }} style={{ border: 'none', background: 'none', color: 'var(--teal-d)', fontWeight: 700, fontSize: 13, cursor: 'pointer', marginBottom: 16, padding: 0 }}>← Voltar ao login</button>
           <h1 className="vt-auth-title">Recuperar senha 🔐</h1>
 
-          {!resetState?.sentCode ? (
+          {V2 ? (
+            !linkSent ? (
+              <>
+                <p className="vt-auth-sub">Informe seu email para receber o link de redefinição.</p>
+                <AF label="Email da conta" type="email" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} placeholder="seu@email.com" required />
+                {err && <div className="vt-auth-err">{err}</div>}
+                <button className="vt-auth-submit" onClick={doSendReset}>Enviar link por e-mail</button>
+              </>
+            ) : (
+              <>
+                <div className="vt-auth-codebox" style={{ marginBottom: 16 }}>
+                  Link enviado! Verifique seu e-mail e toque no link para definir a nova senha.
+                </div>
+                {err && <div className="vt-auth-err">{err}</div>}
+                <button className="vt-auth-submit" onClick={() => { setMode('login'); setLinkSent(false); setErr(''); }}>Voltar ao login</button>
+              </>
+            )
+          ) : !resetState?.sentCode ? (
             <>
               <p className="vt-auth-sub">Informe seu email para receber o código de redefinição.</p>
               <AF label="Email da conta" type="email" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} placeholder="seu@email.com" required />
@@ -276,7 +378,7 @@ function AuthScreen({ onAuthed }) {
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
                 <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <span style={{ position: 'relative', display: 'flex' }}>
-                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} onChange={(e) => s('password')(e.target.value)} placeholder="Mínimo 6 caracteres"
+                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} onChange={(e) => s('password')(e.target.value)} placeholder={V2 ? "Mínimo 10 caracteres" : "Mínimo 6 caracteres"}
                     style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
                   <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
                 </span>
@@ -288,7 +390,8 @@ function AuthScreen({ onAuthed }) {
               <button className="vt-auth-submit" style={{ marginTop: 16 }} onClick={() => {
                 if (!f.name || !f.email || !f.password) return setErr('Preencha nome, email e senha.');
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return setErr('Email inválido.');
-                if (pwStrength(f.password) < 2) return setErr('Use uma senha mais forte (mín. 6 caracteres com letras e números).');
+                if (V2 && f.password.length < 10) return setErr('A senha deve ter ao menos 10 caracteres.');
+                if (pwStrength(f.password) < 2) return setErr(V2 ? 'Use uma senha mais forte (mín. 10 caracteres com letras e números).' : 'Use uma senha mais forte (mín. 6 caracteres com letras e números).');
                 setErr(''); setStep(2);
               }}>Próximo →</button>
 

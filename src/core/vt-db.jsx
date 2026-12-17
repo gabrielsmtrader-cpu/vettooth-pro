@@ -198,11 +198,261 @@
     return false;
   }
 
+  /* ── SYNC V2 — workspace por clínica (Fase 0, p38) ───────────
+     Ativo somente com a flag authV2 ligada (ver _setupSync). O sync
+     legado (_push/_pull acima) NÃO é alterado: aqui o push é via RPC
+     push_workspace com versão otimista e o pull compara version +
+     push pendente local (AUDITORIA.md §2.4). */
+  let _pushTimerClinic = null;
+  let _pushingClinic = false;
+
+  function _getClinicId() {
+    try { return window.VtAuth2 ? window.VtAuth2.activeClinicId() : null; } catch { return null; }
+  }
+
+  function _schedulePushClinic() {
+    clearTimeout(_pushTimerClinic);
+    _pushTimerClinic = setTimeout(_pushClinic, 2000);
+  }
+
+  // Remove fotos base64 de pacientes antes de enviar (mesma regra do legado)
+  function _clinicPayloadForPush(ws) {
+    const raw = window.VtStore._normalizeData
+      ? window.VtStore._normalizeData(ws)
+      : ws;
+    const payload = JSON.parse(JSON.stringify(raw));
+    if (payload.patients) {
+      payload.patients = payload.patients.map((p) => {
+        const c = { ...p };
+        if (c.photo && c.photo.startsWith && c.photo.startsWith('data:')) c.photo = '';
+        return c;
+      });
+    }
+    return payload;
+  }
+
+  function _markClinicConflict(detail) {
+    try {
+      const meta = window.VtAuth2.getSyncMeta();
+      window.VtAuth2.setSyncMeta({ ...meta, pending: true, conflict: true });
+    } catch {}
+    document.dispatchEvent(new CustomEvent('vtSyncConflict', { detail: detail || {} }));
+    document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'conflict' } }));
+  }
+
+  async function _pushClinic() {
+    const clinicId = _getClinicId();
+    if (!clinicId || !window.vtDB || !window.VtStore || !window.VtAuth2) return;
+    if (_pushingClinic) { _schedulePushClinic(); return; }
+    const ws = window.VtAuth2.getWorkspace();
+    if (!ws) return;
+
+    if (!navigator.onLine) {
+      const metaOff = window.VtAuth2.getSyncMeta();
+      window.VtAuth2.setSyncMeta({ ...metaOff, pending: true });
+      document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'offline' } }));
+      console.log('[vtSync] Offline — push da clínica enfileirado');
+      return;
+    }
+
+    _pushingClinic = true;
+    document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'syncing' } }));
+    const meta = window.VtAuth2.getSyncMeta();
+    const payload = _clinicPayloadForPush(ws);
+    try {
+      const { data, error } = await window.vtDB.rpc('push_workspace', {
+        p_clinic_id: clinicId,
+        p_payload: payload,
+        p_base_version: meta.version || 0,
+      });
+      if (error) {
+        console.warn('[vtSync] push_workspace error:', error.message);
+        if (/version|conflit|conflict/i.test(error.message || '')) {
+          // Conflito de versão: mantém o local, marca syncMeta e avisa
+          // por evento (sem UI nova nesta rodada).
+          _markClinicConflict({ clinicId, message: error.message });
+        } else {
+          window.VtAuth2.setSyncMeta({ ...meta, pending: true });
+          document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'error' } }));
+        }
+      } else {
+        let newVersion = (meta.version || 0) + 1;
+        let updatedAt = new Date().toISOString();
+        if (typeof data === 'number') newVersion = data;
+        else if (data && typeof data === 'object') {
+          if (typeof data.version === 'number') newVersion = data.version;
+          if (data.updated_at) updatedAt = data.updated_at;
+          else if (data.updatedAt) updatedAt = data.updatedAt;
+        }
+        window.VtAuth2.setSyncMeta({ version: newVersion, updatedAt, pending: false, conflict: false });
+        console.log('[vtSync] Workspace da clínica salvo no Supabase ✓');
+        document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'ok' } }));
+      }
+    } catch (e) {
+      console.warn('[vtSync] push da clínica falhou:', e.message);
+      const metaErr = window.VtAuth2.getSyncMeta();
+      window.VtAuth2.setSyncMeta({ ...metaErr, pending: true });
+      document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'offline' } }));
+    } finally {
+      _pushingClinic = false;
+    }
+  }
+
+  async function _pullClinic() {
+    const clinicId = _getClinicId();
+    if (!window.vtDB || !clinicId || !window.VtStore || !window.VtAuth2) return false;
+    try {
+      const { data, error } = await window.vtDB.from('dados_clinica')
+        .select('payload, version, updated_at').eq('clinic_id', clinicId).maybeSingle();
+      if (error) { console.warn('[vtSync] pull da clínica error:', error.message); return false; }
+      if (!data || !data.payload) {
+        // Sem linha no Supabase → agenda push do que existe localmente
+        setTimeout(_pushClinic, 500);
+        return false;
+      }
+      const remotePayload = window.VtStore._normalizeData
+        ? window.VtStore._normalizeData(data.payload)
+        : data.payload;
+      const meta = window.VtAuth2.getSyncMeta();
+      const remoteVersion = typeof data.version === 'number' ? data.version : 0;
+      if (remoteVersion > (meta.version || 0)) {
+        if (meta.pending) {
+          // Local com push pendente + remoto mais novo: mantém o local
+          // e marca conflito — nunca sobrescreve em silêncio (§1.3.2).
+          _markClinicConflict({ clinicId, remoteVersion });
+          return false;
+        }
+        window.VtStore._setDataRawClinic(clinicId, remotePayload);
+        window.VtAuth2.setSyncMeta({ version: remoteVersion, updatedAt: data.updated_at || null, pending: false, conflict: false });
+        console.log('[vtSync] Workspace da clínica atualizado do Supabase ✓ (versão ' + remoteVersion + ')');
+        return true;
+      }
+    } catch (e) { console.warn('[vtSync] pull da clínica falhou:', e.message); }
+    return false;
+  }
+
+  function _setupSyncV2() {
+    if (!window.VtStore || !window.VtAuth2) {
+      setTimeout(_setupSyncV2, 300);
+      return;
+    }
+
+    // Expõe _setDataRawClinic: grava o workspace no namespace v2 da
+    // clínica com merge raso + normalizeData (espelho do _setDataRaw
+    // legado, que grava no v1 por e-mail).
+    if (!window.VtStore._setDataRawClinic) {
+      window.VtStore._setDataRawClinic = function (clinicId, payload) {
+        try {
+          const key = 'vettooth:db:v2:' + clinicId;
+          let entry = null;
+          try { entry = JSON.parse(localStorage.getItem(key)); } catch {}
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            entry = { workspace: null, syncMeta: null };
+          }
+          const current = window.VtStore._normalizeData
+            ? window.VtStore._normalizeData(entry.workspace)
+            : (entry.workspace || {});
+          const incoming = window.VtStore._normalizeData
+            ? window.VtStore._normalizeData(payload)
+            : payload;
+          entry.workspace = window.VtStore._normalizeData
+            ? window.VtStore._normalizeData({ ...current, ...incoming })
+            : { ...current, ...incoming };
+          localStorage.setItem(key, JSON.stringify(entry));
+        } catch (e) { console.warn('[vtSync] _setDataRawClinic error:', e.message); }
+      };
+    }
+
+    // Patcha setData (uma vez): o original já roteia para o workspace
+    // v2 via VtStore; aqui só marcamos a edição local no syncMeta e
+    // agendamos o push (debounce 2 s, como o legado).
+    if (!window.VtStore._v2SetDataPatched) {
+      window.VtStore._v2SetDataPatched = true;
+      const origSetDataV2 = window.VtStore.setData;
+      window.VtStore.setData = function (patch) {
+        const result = origSetDataV2.call(this, patch);
+        if (result !== false && window.VtAuth2.activeClinicId()) {
+          const meta = window.VtAuth2.getSyncMeta();
+          window.VtAuth2.setSyncMeta({ ...meta, pending: true });
+          _schedulePushClinic();
+        }
+        return result;
+      };
+    }
+
+    // Patcha login (uma vez): após ok, pull da clínica; se adotou,
+    // notifica o app como o legado faz.
+    if (!window.VtStore._v2LoginPatched) {
+      window.VtStore._v2LoginPatched = true;
+      const origLoginV2 = window.VtStore.login;
+      window.VtStore.login = async function (creds) {
+        const result = await origLoginV2.call(this, creds);
+        if (result && result.ok) {
+          const restored = await _pullClinic();
+          if (restored) {
+            setTimeout(() => {
+              document.dispatchEvent(new CustomEvent('vtDataRestored'));
+              if (window.vtForceRefresh) window.vtForceRefresh();
+            }, 100);
+          } else {
+            const meta = window.VtAuth2.getSyncMeta();
+            if (meta.pending && navigator.onLine) _pushClinic();
+          }
+        }
+        return result;
+      };
+    }
+
+    // Online de novo: descarrega push pendente da clínica
+    window.addEventListener('online', () => {
+      try {
+        const meta = window.VtAuth2.getSyncMeta();
+        if (meta.pending) _pushClinic();
+      } catch {}
+    });
+
+    // Ouve mensagens do Service Worker (push solicitado pelo SW)
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'VT_DO_PUSH') _pushClinic();
+      });
+    }
+
+    // Reaponta o sync manual para o ramo v2 (com a flag desligada,
+    // vtSyncNow/vtSyncPull continuam nas funções legadas, no fim
+    // deste arquivo).
+    window.vtSyncNow = _pushClinic;
+    window.vtSyncPull = _pullClinic;
+
+    // Na carga: pull da clínica ativa + flush de pendente
+    const _initialPull = () => {
+      _pullClinic().then((restored) => {
+        if (restored) {
+          document.dispatchEvent(new CustomEvent('vtDataRestored'));
+          if (window.vtForceRefresh) window.vtForceRefresh();
+        }
+        const meta = window.VtAuth2.getSyncMeta();
+        if (meta.pending && navigator.onLine) _pushClinic();
+      });
+    };
+    if (window.VtAuth2.activeClinicId()) {
+      _initialPull();
+    } else {
+      // A sessão Auth pode terminar de restaurar depois desta carga
+      // (restoreSession do vt-auth2 é assíncrono): tenta uma vez mais.
+      setTimeout(() => { if (window.VtAuth2.activeClinicId()) _initialPull(); }, 2000);
+    }
+  }
+
   function _setupSync() {
     if (!window.VtStore) {
       setTimeout(_setupSync, 300);
       return;
     }
+
+    // Fase 0 (p38): com a flag authV2 ligada, o sync é por clínica.
+    // O caminho legado abaixo permanece byte-idêntico.
+    if (window.VtAuthV2On && window.VtAuthV2On()) { _setupSyncV2(); return; }
 
     // Expõe _setDataRaw para poder restaurar sem loop
     if (!window.VtStore._setDataRaw) {

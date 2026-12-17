@@ -240,7 +240,8 @@ window.VtStore = (function () {
     if (error) throw error;
   }
 
-  async function register({ name, clinic, email, password }) {
+  async function register({ name, clinic, email, password, phone }) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.signUp({ name, clinic, email, password, phone });
     const db = loadDB();
     const key = norm(email);
     if (!name || !email || !password) return { ok: false, error: 'Preencha todos os campos.' };
@@ -278,6 +279,7 @@ window.VtStore = (function () {
   }
 
   async function login({ email, password }) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.signIn({ email, password });
     const db = loadDB();
     const key = norm(email);
     let u = db.users[key];
@@ -336,6 +338,11 @@ window.VtStore = (function () {
 
   // exporta TODOS os dados do usuário logado (backup)
   function exportData() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      const cachedUser = window.VtAuth2.getCachedUser();
+      if (!cachedUser) return null;
+      return { exportedAt: new Date().toISOString(), user: cachedUser, data: window.VtAuth2.getWorkspace() || {} };
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return null;
     const db = loadDB();
@@ -343,6 +350,14 @@ window.VtStore = (function () {
   }
   // importa/restaura dados no usuário logado (merge ou substituição)
   function importData(payload, mode) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      if (!window.VtAuth2.getCachedUser() || !payload || !payload.data) return { ok: false, error: 'Backup inválido.' };
+      const incomingV2 = isObject(payload.data) ? payload.data : normalizeData(payload.data);
+      const mergedV2 = mode === 'replace'
+        ? normalizeData(incomingV2)
+        : normalizeData({ ...normalizeData(window.VtAuth2.getWorkspace()), ...incomingV2 });
+      return window.VtAuth2.setWorkspace(mergedV2) ? { ok: true } : { ok: false, error: 'Não foi possível salvar o backup.' };
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key || !payload || !payload.data) return { ok: false, error: 'Backup inválido.' };
     const db = loadDB();
@@ -355,6 +370,7 @@ window.VtStore = (function () {
   }
   // altera a senha do usuário logado
   async function changePassword(atual, nova) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.changePassword(atual, nova);
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return { ok: false, error: 'Sessão expirada.' };
     const db = loadDB();
@@ -369,6 +385,7 @@ window.VtStore = (function () {
 
   // recuperação de senha por "email" (gera código; sem servidor, exibe no fluxo)
   async function requestReset(email) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.requestReset(email);
     const db = loadDB();
     const key = norm(email);
     if (!db.users[key] && hasRemoteDB()) {
@@ -387,6 +404,7 @@ window.VtStore = (function () {
     return { ok: true, code, email: key, name: db.users[key].name };
   }
   async function confirmReset(email, code, nova) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return { ok: false, error: 'Na nova autenticação, a redefinição de senha é feita pelo link enviado ao seu e-mail. Toque em "Esqueci a senha" e use o link recebido.' };
     const db = loadDB();
     const key = norm(email);
     const u = db.users[key];
@@ -403,6 +421,7 @@ window.VtStore = (function () {
   function setSession(key) { localStorage.setItem(SESSION_KEY, key); }
   function clearSession() { localStorage.removeItem(SESSION_KEY); }
   function currentUser() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.getCachedUser();
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return null;
     const db = loadDB();
@@ -411,6 +430,14 @@ window.VtStore = (function () {
 
   // ---- dados do app por usuário ----
   function getData() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      if (!window.VtAuth2.getCachedUser()) return null;
+      let ws = window.VtAuth2.getWorkspace();
+      if (!ws) { ws = emptyData(); window.VtAuth2.setWorkspace(ws); }
+      const normalizedV2 = normalizeData(ws);
+      if (normalizedV2 !== ws) window.VtAuth2.setWorkspace(normalizedV2);
+      return normalizedV2;
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return null;
     const db = loadDB();
@@ -420,6 +447,20 @@ window.VtStore = (function () {
     return normalized;
   }
   function setData(patch) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      if (!window.VtAuth2.getCachedUser()) return false;
+      const nextV2 = normalizeData({ ...normalizeData(window.VtAuth2.getWorkspace()), ...(isObject(patch) ? patch : {}) });
+      const okV2 = window.VtAuth2.setWorkspace(nextV2);
+      if (!okV2) {
+        const agoraV2 = Date.now();
+        if (agoraV2 - lastSaveToastAt > 10000 && typeof window !== 'undefined' && typeof window.vtToast === 'function') {
+          lastSaveToastAt = agoraV2;
+          window.vtToast('Não foi possível salvar: o armazenamento local do app está cheio. Anexos grandes são a causa mais comum — remova ou reduza o anexo maior para voltar a salvar.', 'err');
+        }
+        return false;
+      }
+      return true;
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return false;
     const db = loadDB();
@@ -440,6 +481,11 @@ window.VtStore = (function () {
 
   // Reexecuta a migração estrutural de forma segura a partir da tela de erro.
   function repairData() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      if (!window.VtAuth2.getCachedUser()) return false;
+      window.VtAuth2.setWorkspace(normalizeData(window.VtAuth2.getWorkspace()));
+      return true;
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return false;
     const db = loadDB();
@@ -450,6 +496,22 @@ window.VtStore = (function () {
 
   // ---- migração segura: nunca apaga dados existentes em atualizações ----
   function migrate() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      if (!window.VtAuth2.getCachedUser()) return;
+      const wsM = window.VtAuth2.getWorkspace();
+      if (!wsM) return;
+      const dM = normalizeData(wsM);
+      const defaultsM = {
+        patients: [], owners: [], charts: {}, atendimentos: [],
+        agendaAppts: [], inventory: [], weights: {}, vaccines: {}, vacAgenda: [],
+        propriedades: [], parceiras: [],
+        fin: { caixa: { open: false, abertura: 0, saldo: 0 }, tx: [] },
+      };
+      let changedM = dM !== wsM;
+      Object.keys(defaultsM).forEach((k) => { if (dM[k] === undefined) { dM[k] = defaultsM[k]; changedM = true; } });
+      if (changedM) window.VtAuth2.setWorkspace(dM);
+      return;
+    }
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return;
     const db = loadDB();
@@ -471,6 +533,7 @@ window.VtStore = (function () {
 
   // atualiza dados do perfil do usuário logado (avatar, nome, etc.)
   async function updateProfile(patch) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.updateProfile(patch);
     const key = localStorage.getItem(SESSION_KEY);
     if (!key) return { ok: false };
     const db = loadDB();
@@ -483,5 +546,29 @@ window.VtStore = (function () {
     return { ok: true };
   }
 
-  return { register, login, logout: clearSession, currentUser, getData, setData, repairData, exportData, importData, changePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
+  // login social (novo, §2.3): só existe no v2; no legado, erro orientando.
+  async function loginGoogle() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.signInWithGoogle();
+    return { ok: false, error: 'Login com Google indisponível no momento.' };
+  }
+
+  // nova senha pela sessão de recuperação do link de e-mail (novo, §2.3)
+  async function updatePassword(nova) {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.updatePassword(nova);
+    return { ok: false, error: 'Disponível apenas na nova autenticação.' };
+  }
+
+  // logout: no legado chama clearSession() (idêntico ao antigo
+  // `logout: clearSession`); no v2 encerra a sessão Auth e também
+  // limpa a sessão legada, por segurança.
+  function logout() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      const p = window.VtAuth2.signOut();
+      clearSession();
+      return p;
+    }
+    clearSession();
+  }
+
+  return { register, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
 })();
