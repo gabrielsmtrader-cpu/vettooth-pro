@@ -1157,6 +1157,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
   const [size, setSize] = React.useState(3);
   const [canUndo, setCanUndo] = React.useState(false);
   const [showIncisor, setShowIncisor] = React.useState(false);
+  const [showIncisMenu, setShowIncisMenu] = React.useState(false);
   const [showAttach, setShowAttach] = React.useState(false);
   const [lastCapture, setLastCapture] = React.useState(null);
   const [prevOpen, setPrevOpen] = React.useState(false);
@@ -1339,7 +1340,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
     e.preventDefault();
     const { x, y } = getPos(e); const ctx = ctxRef.current;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = size; ctx.globalCompositeOperation = 'source-over';
-    if (tool === 'mk-incis') { setShowIncisor(true); return; }
+    if (tool === 'mk-incis') { setShowIncisMenu(true); return; }
     if (tool === 'mk-frac' && !isEquine) {
       const hit = toothAtPoint(e.clientX, e.clientY);
       if (!hit || !hit.rect || !hit.rect.width || !hit.rect.height) { ogToast('Arraste a linha diretamente sobre o dente.', 'err'); return; }
@@ -1512,7 +1513,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
           <div className="gx-stage" style={{ aspectRatio: `${CW} / ${CH}` }}>
             {useSpeciesArch
               ? <window.SpeciesArch species={species} marksByTooth={(layers && layers.achados) ? chart.marks : {}} fillsByTooth={chart.toothFills || {}} clinicalByTooth={chart.clinicalByTooth || {}} viewEdits={chart.viewEdits || {}} selectedId={selectedId} onToothClick={activateTooth} />
-              : (BaseSvgChart ? <BaseSvgChart marksByTooth={(layers && layers.achados) ? chart.marks : {}} fillsByTooth={chart.toothFills || {}} clinicalByTooth={chart.clinicalByTooth || {}} viewEdits={chart.viewEdits || {}} selectedId={selectedId} onToothClick={activateTooth} /> : null)}
+              : (BaseSvgChart ? <BaseSvgChart marksByTooth={(layers && layers.achados) ? chart.marks : {}} fillsByTooth={chart.toothFills || {}} clinicalByTooth={chart.clinicalByTooth || {}} viewEdits={chart.viewEdits || {}} selectedId={selectedId} onToothClick={activateTooth} incisPattern={chart.incisPattern || 0} /> : null)}
             <canvas ref={canvasRef} className="gx-canvas" style={{ pointerEvents: tool === 'select' || tool === 'tooth-fill' ? 'none' : 'auto', cursor: tool === 'select' ? 'default' : 'crosshair', touchAction: 'none' }}
               onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp} />
             <svg className="gx-marks" viewBox={`0 0 ${CW} ${CH}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
@@ -1549,7 +1550,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
             {GX_TOOLS.map((t) => <button key={t.id} className={`gx-tbtn${tool === t.id ? ' on' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><GxToolIcon id={t.id} /></button>)}
           </div>
           <div className="gx-mod">
-            {GX_MARKERS.filter(t => isEquine || ['mk-protub','mk-move','mk-frac'].includes(t.id)).map((t) => <button key={t.id} className={`gx-tbtn${tool === t.id ? ' on' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); if (t.id === 'mk-incis') setShowIncisor(true); }}><GxToolIcon id={t.id} /></button>)}
+            {GX_MARKERS.filter(t => isEquine || ['mk-protub','mk-move','mk-frac'].includes(t.id)).map((t) => <button key={t.id} className={`gx-tbtn${tool === t.id ? ' on' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); if (t.id === 'mk-incis') setShowIncisMenu(true); }}><GxToolIcon id={t.id} /></button>)}
           </div>
           <div className="gx-mod">
             {GX_STATUS.filter(t => isEquine || !['st-wolf','st-caps'].includes(t.id)).map((t) => <button key={t.id} className={`gx-tbtn${tool === t.id ? ' on' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><GxToolIcon id={t.id} /></button>)}
@@ -1597,11 +1598,38 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
             : tool === 'mk-frac' ? (isEquine ? 'Fratura: clique na vista oclusal. Borda superior → faixa central → duas bordas → borda inferior → normal.' : 'Fratura: arraste sobre o dente para desenhar a linha livre; depois escolha marcar, remover ou separar o fragmento.')
             : GX_CLINICAL[tool] ? 'Clique no dente para aplicar a alteração; clique novamente para removê-la.'
             : tool === 'select' ? 'Clique diretamente no dente para ver condições e anotações.'
-            : tool === 'mk-incis' ? 'Vista ampliada aberta abaixo do editor. Escolha uma ferramenta antes de editar os incisivos.'
+            : tool === 'mk-incis' ? 'Escolha o padrão no painel: o desenho aparece só na vista frontal dos incisivos, no centro do gráfico.'
             : gxIsStamp(tool) ? 'Clique para aplicar o símbolo. Selecione ou apague o símbolo para removê-lo.'
             : 'Desenhe sobre o odontograma. Use Desfazer para restaurar a última alteração.'}</span>
         </div>
       </div>
+
+      {/* Painel de padroes dos incisivos (botao mk-incis) */}
+      {isEquine && showIncisMenu && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(10,20,30,.45)', zIndex:1200, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }} onClick={() => setShowIncisMenu(false)}>
+          <div style={{ background:'#fff', borderRadius:18, padding:'16px 16px 10px', width:'min(430px, 94vw)', boxShadow:'0 18px 50px rgba(0,0,0,.35)' }} onClick={(ev) => ev.stopPropagation()}>
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10 }}>
+              <b style={{ fontSize:15 }}>Incisivos — escolha o padrão</b>
+              <button className="od-link" onClick={() => setShowIncisMenu(false)}>Fechar</button>
+            </div>
+            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+              {[1, 2, 3].map((n) => (
+                <button key={n} onClick={() => { setChart((c) => ({ ...c, incisPattern:n })); setShowIncisMenu(false); }} style={{ border:(chart.incisPattern || 0) === n ? '2.5px solid #0f8f88' : '1.5px solid #d5dce4', borderRadius:12, background:'#fff', padding:6, cursor:'pointer' }}>
+                  <div style={{ height:118, overflow:'hidden', pointerEvents:'none' }}>
+                    {BaseSvgChart && <BaseSvgChart focus="incisors" incisPattern={n} onToothClick={() => {}} />}
+                  </div>
+                  <div style={{ fontSize:12, fontWeight:700, marginTop:4 }}>Opção {n}</div>
+                </button>
+              ))}
+              <div style={{ border:'1.5px dashed #c3ccd6', borderRadius:12, padding:6, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:118, color:'#8a97a5' }}>
+                <div style={{ fontSize:13, fontWeight:700 }}>Opção 4</div>
+                <div style={{ fontSize:11, textAlign:'center', padding:'0 8px' }}>aguardando a sua imagem</div>
+              </div>
+            </div>
+            <button onClick={() => { setChart((c) => ({ ...c, incisPattern:0 })); setShowIncisMenu(false); }} style={{ display:'block', margin:'12px auto 4px', background:'none', border:'none', color:'#2563eb', fontSize:14, cursor:'pointer', padding:6 }}>Remover</button>
+          </div>
+        </div>
+      )}
 
       {/* INCISOR VIEW + anexos (abaixo do editor) */}
       {isEquine && showIncisor && (
@@ -1620,7 +1648,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
             ].map(([axis,delta,label,title]) => <button key={title} className="gx-pill" aria-label={title} disabled={!activeView || !/^equine-1-/.test(activeView) || !/^[1-4]0[1-3]$/.test(String(selectedId))} onClick={() => adjustIncisor(axis,delta)}>{label}</button>)}
           </div>
           <div style={{ position:'relative', height:360 }}>
-            {BaseSvgChart && <BaseSvgChart focus="incisors" marksByTooth={chart.marks || {}} fillsByTooth={chart.toothFills || {}} clinicalByTooth={chart.clinicalByTooth || {}} viewEdits={chart.viewEdits || {}} selectedId={selectedId} onToothClick={activateTooth} />}
+            {BaseSvgChart && <BaseSvgChart focus="incisors" marksByTooth={chart.marks || {}} fillsByTooth={chart.toothFills || {}} clinicalByTooth={chart.clinicalByTooth || {}} viewEdits={chart.viewEdits || {}} selectedId={selectedId} onToothClick={activateTooth} incisPattern={chart.incisPattern || 0} />}
           </div>
         </div>
       )}

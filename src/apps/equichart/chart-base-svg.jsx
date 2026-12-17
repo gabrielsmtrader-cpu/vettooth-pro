@@ -303,6 +303,47 @@
     );
   }
 
+  // Incisivos (vista frontal): padroes aprovados pelo Gabriel imagem a
+  // imagem. Coordenadas locais da arte frontal (viewBox 379x511): arcada
+  // superior x 97..284, borda inferior y=362; inferior x 104..282, borda
+  // superior y=389.5; divisorias centrais em x=192.5 (101|201) e 196.9 (401|301).
+  function incisCrescent(x0, x1, yEdge, depth, up) {
+    const N = 24, edge = [], bulge = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, x = x0 + (x1 - x0) * t;
+      edge.push([x, yEdge]);
+      bulge.push([x, yEdge + (up ? -1 : 1) * depth * Math.pow(Math.sin(Math.PI * t), 0.75)]);
+    }
+    const all = [...edge, ...bulge.reverse()];
+    return 'M' + all.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L') + ' Z';
+  }
+  function IncisPattern({ pattern }) {
+    const ink = '#111';
+    if (pattern === 1) return e('g', { 'data-incis-pattern':1, pointerEvents:'none' },
+      e('path', { d:incisCrescent(97, 284, 362, 9, false), fill:ink }),
+      e('path', { d:'M104.4 389.5 L119 389.5 L104.4 396.5 Z', fill:ink }),
+      e('path', { d:'M281.6 389.5 L267 389.5 L281.6 396.5 Z', fill:ink }));
+    if (pattern === 2) return e('g', { 'data-incis-pattern':2, pointerEvents:'none' },
+      e('path', { d:incisCrescent(104, 282, 389.5, 9, true), fill:ink }));
+    if (pattern === 3) {
+      // Mordida diagonal: um plano inclinado (0.13) atravessa a boca;
+      // 103-101 e 301-303 sao cortados no plano (carve), 201-203 e
+      // 403-401 recebem a cunha preta, com as pontas internas terminando
+      // nas divisorias centrais e um reforco de pigmento perto delas.
+      const yU = x => 362 + (x - 190.5) * 0.13;
+      const yL = x => 389.5 + (x - 193) * 0.13;
+      const f = n => n.toFixed(1);
+      return e('g', { 'data-incis-pattern':3, pointerEvents:'none' },
+        e('path', { d:`M95 ${f(yU(95))} L190.5 362 L190.5 365.5 L95 365.5 Z`, fill:'#fff' }),
+        e('path', { d:`M96.5 ${f(yU(96.5))} L190.5 362`, fill:'none', stroke:ink, strokeWidth:1.8 }),
+        e('path', { d:`M192.5 362 L284.5 362 L284.5 ${f(yU(284.5))} L221.6 ${f(yU(221.6))} L192.5 364.3 Z`, fill:ink }),
+        e('path', { d:`M103.5 ${f(yL(103.5))} L156.9 ${f(yL(156.9))} L196.9 387.2 L196.9 389.5 L103.5 389.5 Z`, fill:ink }),
+        e('path', { d:`M193 386 L285 386 L285 ${f(yL(285))} L193 389.5 Z`, fill:'#fff' }),
+        e('path', { d:`M193 389.5 L283.5 ${f(yL(283.5))}`, fill:'none', stroke:ink, strokeWidth:1.8 }));
+    }
+    return null;
+  }
+
   function EquinePiece({ piece, paint, edit = {}, position = {}, selected, onToothClick }) {
     const instanceId = React.useId().replace(/:/g, '');
     const shapeRef = React.useRef(null);
@@ -359,7 +400,7 @@
     );
   }
 
-  function BaseSvgChart({ marksByTooth = {}, fillsByTooth = {}, clinicalByTooth = {}, viewEdits = {}, selectedId, onToothClick, focus }) {
+  function BaseSvgChart({ marksByTooth = {}, fillsByTooth = {}, clinicalByTooth = {}, viewEdits = {}, selectedId, onToothClick, focus, incisPattern = 0 }) {
     const baseId = React.useId().replace(/:/g, '');
     const [sources, setSources] = React.useState([]);
     const [failed, setFailed] = React.useState(false);
@@ -405,6 +446,7 @@
           // (índice 0 = Q1/Q4, índice 2 = Q2/Q3 espelhado). O estágio é
           // o mesmo em todos os dentes posteriores do lado; o maior
           // valor vence para prontuários antigos abrirem sem migração.
+          index === 1 && incisPattern > 0 ? e(IncisPattern, { key:'incis', pattern:incisPattern }) : null,
           index !== 1 && (() => {
             const quadrants = index === 0 ? ['1','4'] : ['2','3'];
             let stage = 0, color = '';
