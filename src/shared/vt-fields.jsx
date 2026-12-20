@@ -61,9 +61,25 @@ function maskWeight(v) {
    fora do valor, backspace apaga dígito a dígito, teto por espécie. ---- */
 function vtParseWeight(v) {
   if (v == null) return null;
-  const s = String(v).replace(/[^\d.,]/g, '').replace('.', ',');
+  /* p55 (QA): leitura em pt-BR de verdade — a MESMA doutrina de
+     separadores do parseQty deste arquivo. O parse antigo trocava só a
+     primeira '.' e a primeira ',' (String.replace com string só troca
+     a 1ª ocorrência) e o parseFloat parava no segundo separador:
+     "3.000,0 kg" (o formato que o próprio vtFormatWeight grava para
+     3000 kg) era lido como 3 kg — o erro de peso máximo sumia e o
+     salvar passava com o peso lido 1000x menor. Agora: com '.' e ','
+     juntos, '.' é milhar e ',' é decimal; só ',' = decimal; '.' em
+     grupos de 3 = milhar; '.' sozinho fora desse padrão = decimal. */
+  let s = String(v).replace(/[^\d.,]/g, '');
   if (!s) return null;
-  const n = parseFloat(s.replace(',', '.'));
+  if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (s.indexOf(',') >= 0) {
+    s = s.replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, '');
+  }
+  const n = parseFloat(s);
   return isNaN(n) ? null : n;
 }
 function vtFormatWeight(n) {
@@ -231,6 +247,19 @@ function validCNPJ(v) {
   return c === c.slice(0, 12) + '' + d1 + d2;
 }
 function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || ''); }
+/* p55 (QA): data BR ESTRITA — a máscara 'date' só formata os dígitos e
+   aceitava "31/02/2025" ou "99/99/9999" como se fossem datas. Esta é a
+   checagem de calendário real (mês 1-12, dia válido no mês/ano,
+   bissexto) para os formulários validarem no salvar o que o campo de
+   data se propõe a guardar. */
+function vtValidDateBR(v) {
+  const m = String(v || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return false;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+}
 
 const EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'uol.com.br', 'bol.com.br'];
 
@@ -281,7 +310,7 @@ function VtField({ label, value, onChange, mask, validate, type = 'text', placeh
 }
 
 /* Campo de email com autocomplete de domínio */
-function VtEmailField({ label, value, onChange, width, required }) {
+function VtEmailField({ label, value, onChange, width, required, error }) {
   const [open, setOpen] = vtUseState(false);
   const suggestions = (() => {
     const v = value || '';
@@ -314,6 +343,7 @@ function VtEmailField({ label, value, onChange, width, required }) {
           </span>
         )}
       </span>
+      {error && <span className="vtf-err">{error}</span>}
     </label>
   );
 }
@@ -370,7 +400,7 @@ function VtWhatsField({ label, value, onChange, width }) {
 Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
   maskDoc, maskUF, VtLimites,
-  validCPF, validCNPJ, validEmail, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
+  validCPF, validCNPJ, validEmail, vtValidDateBR, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
   vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });

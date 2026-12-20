@@ -1747,6 +1747,20 @@ function NewPatientForm({ onBack, onSave, initial }) {
     if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) e2.birth = 'Data de nascimento não pode ser no futuro.';
     if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && ap.anos > (window.VT_IDADE_MAX_ANOS || 50)) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
     if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) e2.weight = wErr; }
+    /* p55 (QA): o que a tela já marcava como inválido, o salvar agora
+       barra também — aviso e trava são a MESMA validação:
+       - e-mail preenchido com formato inválido (o campo já mostrava o
+         ✕ ao vivo, mas o salvar ignorava e gravava assim mesmo);
+       - validade do plano e nascimento do responsável com a máscara
+         de data completa mas data inexistente no calendário
+         (31/02, 99/99) — e nascimento do responsável no futuro;
+       - idade manual acima do teto de sanidade (a checagem existente
+         cobria só a idade vinda da data de nascimento). */
+    if (f.email && window.validEmail && !window.validEmail(f.email)) e2.email = 'Email inválido.';
+    if (f.planExp && window.vtValidDateBR && !window.vtValidDateBR(f.planExp)) e2.planExp = 'Validade do plano inválida — use uma data real (DD/MM/AAAA).';
+    if (f.ownerBirth && window.vtValidDateBR && !window.vtValidDateBR(f.ownerBirth)) e2.ownerBirth = 'Nascimento do responsável inválido — use uma data real (DD/MM/AAAA).';
+    else if (f.ownerBirth && window.vtBirthInFuture && window.vtBirthInFuture(f.ownerBirth)) e2.ownerBirth = 'Nascimento do responsável não pode ser no futuro.';
+    if (f.idadeManual && f.idade && window.vtAgeParseText) { const mp = window.vtAgeParseText(f.idade); if (mp && (mp.anos * 12 + mp.meses) > (window.VT_IDADE_MAX_ANOS || 50) * 12) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
     if (isHorse && (!f.propName || !f.propName.trim())) e2.propName = 'Informe a propriedade (equino).';
     // origemLead is optional — marketing field should not block clinical workflow
     if (Object.keys(e2).length) {
@@ -1868,7 +1882,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
         <div className="vt-form-row">
           <VtField label="Plano de saúde" value={f.plan} onChange={s('plan')} placeholder="Ex.: PetLove, Porto Seguro" width="40%" limit={60} />
           <VtField label="Número do plano" value={f.planNum} onChange={s('planNum')} placeholder="Nº da carteirinha" width="32%" limit={30} />
-          <VtField label="Validade" value={f.planExp} onChange={s('planExp')} mask="date" placeholder="DD/MM/AAAA" width="24%" />
+          <VtField label="Validade" value={f.planExp} onChange={s('planExp')} mask="date" placeholder="DD/MM/AAAA" width="24%" error={errs.planExp} />
         </div>
 
         <div className="vt-alert-block">
@@ -1927,8 +1941,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
           <VtField label="Outro telefone" value={f.phone} onChange={s('phone')} mask="phone" placeholder="(00) 00000-0000" width="28%" />
         </div>
         <div className="vt-form-row">
-          <VtEmailField label="Email" value={f.email} onChange={s('email')} width="52%" />
-          <VtField label="Nascimento do responsável" value={f.ownerBirth} onChange={s('ownerBirth')} mask="date" placeholder="DD/MM/AAAA" width="34%" hint="p/ msg de aniversário" />
+          <VtEmailField label="Email" value={f.email} onChange={s('email')} width="52%" error={errs.email} />
+          <VtField label="Nascimento do responsável" value={f.ownerBirth} onChange={s('ownerBirth')} mask="date" placeholder="DD/MM/AAAA" width="34%" hint="p/ msg de aniversário" error={errs.ownerBirth} />
         </div>
         <div className="vt-form-sec">Endereço do responsável <span className="vt-cep-msg">{cepMsg}</span></div>
         <div className="vt-form-row">

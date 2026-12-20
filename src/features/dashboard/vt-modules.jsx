@@ -889,8 +889,9 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
   const [novaRacaTxt, setNovaRacaTxt] = vtUseState('');
   const isHorse = f.species === 'Cavalo';
   const [err, setErr] = vtUseState('');
+  const [errField, setErrField] = vtUseState(''); // p55: a mensagem de erro pertence a UM campo (antes TODA erro aparecia sob o campo Nome)
   const photoRef = vtUseRef(null);
-  const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  const s = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); if (errField === k) { setErr(''); setErrField(''); } }; // p55: corrigiu o campo, o erro dele some (paridade com o formulário completo)
   const onPhoto = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -899,9 +900,12 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
     reader.readAsDataURL(file);
   };
   const save = () => {
-    if (!f.name || !f.name.trim()) { setErr('Informe o nome do animal.'); window.vtToast('Informe o nome do animal.', 'err'); return; }
-    if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) { setErr('Data de nascimento não pode ser no futuro.'); window.vtToast('Data de nascimento não pode ser no futuro.', 'err'); return; }
-    if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) { setErr(wErr); window.vtToast(wErr, 'err'); return; } }
+    if (!f.name || !f.name.trim()) { setErr('Informe o nome do animal.'); setErrField('name'); window.vtToast('Informe o nome do animal.', 'err'); return; }
+    if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) { setErr('Data de nascimento não pode ser no futuro.'); setErrField('birth'); window.vtToast('Data de nascimento não pode ser no futuro.', 'err'); return; }
+    if (f.birth && window.vtValidDateBR && !window.vtValidDateBR(f.birth)) { setErr('Data de nascimento inválida — use uma data real (DD/MM/AAAA).'); setErrField('birth'); window.vtToast('Data de nascimento inválida — use uma data real (DD/MM/AAAA).', 'err'); return; }
+    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && ap.anos > (window.VT_IDADE_MAX_ANOS || 50)) { const mIdade = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; setErr(mIdade); setErrField('birth'); window.vtToast(mIdade, 'err'); return; } }
+    if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) { setErr(wErr); setErrField('weight'); window.vtToast(wErr, 'err'); return; } }
+    if (f.species === 'Cavalo' && (!f.propName || !f.propName.trim())) { setErr('Informe a propriedade (equino).'); setErrField('propName'); window.vtToast('Informe a propriedade (equino).', 'err'); return; }
     const d = (window.VtStore && window.VtStore.getData()) || {};
     const pats = d.patients || [];
     // p51 — próximo número da PRÓPRIA conta (sequência do workspace)
@@ -919,7 +923,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
       cpf: (ow.cpf && ow.cpf !== '—') ? ow.cpf : '', whats: ow.whats || '', phone: (ow.phone && ow.phone !== '—') ? ow.phone : '', phone2: ow.phone2 || '',
       email: (ow.email && ow.email !== '—') ? ow.email : '', ownerBirth: ow.birth || '',
       address: ow.address || null,
-      lastVisit: 'Novo', card: '', odontograma: isHorse,
+      lastVisit: 'Novo', card: '', odontograma: false, // p55: paridade com o formulário completo (Ficha Limpa) — paciente novo nasce SEM odontograma, também para cavalo; aqui era isHorse e o cavalo nascia com o flag true sem exame nenhum
       property: isHorse ? { name: f.propName || '', owner: f.propOwner || '', phone: f.propPhone || '', city: f.propCity || '', state: f.propState || '', street: f.propStreet || '', num: f.propNum || '' } : null,
     };
     let propriedades = d.propriedades || [];
@@ -954,7 +958,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="vt-form-row" style={{ margin: 0 }}>
-              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={err} limit={60} />
+              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={errField === 'name' ? err : ''} limit={60} />
               <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Espécie</span>
                 <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' }))}>
                   {window.vtEspecies().map((e) => <option key={e}>{e}</option>)}</select></span></label>
@@ -983,8 +987,8 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
         </div>
 
         <div className="vt-form-row">
-          <VtField label="Data de nascimento" value={f.birth} onChange={(v) => s('birth')(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="22%" />
-          <VtWeightField label="Peso" value={f.weight} onChange={s('weight')} species={f.species} width="14%" />
+          <VtField label="Data de nascimento" value={f.birth} onChange={(v) => s('birth')(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="22%" error={errField === 'birth' ? err : ''} />
+          <VtWeightField label="Peso" value={f.weight} onChange={s('weight')} species={f.species} width="14%" error={errField === 'weight' ? err : ''} />
           <label className="vtf" style={{ width: '16%' }}><span className="vtf-label">Porte</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span></label>
@@ -1032,7 +1036,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           <>
             <div className="vt-form-sec">🐴 Propriedade (equino)</div>
             <div className="vt-form-row">
-              <VtField label="Nome da propriedade" value={f.propName || ''} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" limit={80} />
+              <VtField label="Nome da propriedade" value={f.propName || ''} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" limit={80} error={errField === 'propName' ? err : ''} />
               <VtField label="Proprietário" value={f.propOwner || ''} onChange={s('propOwner')} placeholder="Responsável" width="48%" limit={80} />
             </div>
             <div className="vt-form-row">
