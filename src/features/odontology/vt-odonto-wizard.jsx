@@ -601,7 +601,7 @@
       const addr = ow.address ? [ow.address.street, ow.address.num, ow.address.city, ow.address.state].filter(Boolean).join(', ') : (ow.city || '');
       setW({
         patientId: p.id, patientName: p.name, ownerName: p.owner || '',
-        species: sp.label, breed: p.breed || '', age: p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
+        species: sp.label, breed: p.breed || '', age: (window.vtAgeText ? window.vtAgeText(p) : '') || p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
         ownerPhone: p.volante ? (p.volanteTutorTelefone || '') : (ow.phone || ow.whats || ''),
         ownerEmail: ow.email || '',
         ownerAddress: p.volante ? (p.parceiraEndereco || addr) : addr,
@@ -2359,7 +2359,7 @@
     const address = ow.address ? [ow.address.street, ow.address.num, ow.address.city, ow.address.state].filter(Boolean).join(', ') : (ow.city || '');
     return {
       patientId: p.id, patientName: p.name || '', ownerName: p.owner || '', species,
-      breed: p.breed || '', age: p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
+      breed: p.breed || '', age: (window.vtAgeText ? window.vtAgeText(p) : '') || p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
       ownerPhone: p.volante ? (p.volanteTutorTelefone || '') : (ow.phone || ow.whats || ''), ownerEmail: ow.email || '',
       ownerAddress: p.volante ? (p.parceiraEndereco || address) : address,
       /* p39 — o seed (abertura pelo atendimento/ficha) NÃO restaurava a

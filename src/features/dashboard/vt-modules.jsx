@@ -869,6 +869,8 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
   };
   const save = () => {
     if (!f.name || !f.name.trim()) { setErr('Informe o nome do animal.'); window.vtToast('Informe o nome do animal.', 'err'); return; }
+    if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) { setErr('Data de nascimento não pode ser no futuro.'); window.vtToast('Data de nascimento não pode ser no futuro.', 'err'); return; }
+    if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) { setErr(wErr); window.vtToast(wErr, 'err'); return; } }
     const d = (window.VtStore && window.VtStore.getData()) || {};
     const pats = d.patients || [];
     const ow = (d.owners || []).find((o) => o.name === ownerName) || {};
@@ -949,7 +951,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
 
         <div className="vt-form-row">
           <VtField label="Data de nascimento" value={f.birth} onChange={(v) => s('birth')(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="22%" />
-          <VtField label="Peso" value={f.weight} onChange={s('weight')} mask="weight" placeholder="0,0 kg" width="14%" />
+          <VtWeightField label="Peso" value={f.weight} onChange={s('weight')} species={f.species} width="14%" />
           <label className="vtf" style={{ width: '16%' }}><span className="vtf-label">Porte</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span></label>

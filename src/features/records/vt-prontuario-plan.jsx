@@ -205,7 +205,7 @@ function PrExames({ at, patch, patient }) {
   };
 
   const examText = () => {
-    const idade = patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
+    const idade = (window.vtAgeText ? window.vtAgeText(patient) : '') || patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
     let s = `SOLICITAÇÃO DE EXAMES\n${'─'.repeat(38)}\n`;
     s += `Paciente: ${patient.name}   Espécie: ${patient.species}   Raça: ${patient.breed || '—'}\n`;
     s += `Sexo: ${patient.sex || '—'}   Peso: ${patient.weight || '—'}   Idade: ${idade}\n`;

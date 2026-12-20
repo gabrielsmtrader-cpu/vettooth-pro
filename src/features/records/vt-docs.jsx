@@ -404,7 +404,7 @@ function DocClinicHeader({ c, accent, layout }) {
 
 /* ---- bloco de identificação do paciente ---- */
 function DocPatientInfo({ patient, at, accent }) {
-  const idade = patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
+  const idade = (window.vtAgeText ? window.vtAgeText(patient) : '') || patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
   const examPeso = at && at.exam && at.exam.peso ? at.exam.peso + ' kg' : null;
   const pairFields = [
     ['Paciente', patient.name], ['Espécie', patient.species], ['Raça', patient.breed || '—'],

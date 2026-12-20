@@ -63,7 +63,7 @@ function PatientsList({ patients, onOpen, onNew }) {
     (!q.trim() || hay.includes(q.trim().toLowerCase()));
   }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
   const emoji = (s) => { s = (s || '').toLowerCase(); if (/gato|felin/.test(s)) return '🐈'; if (/cavalo|equ|égua|potr/.test(s)) return '🐴'; if (/boi|vaca|bovin/.test(s)) return '🐄'; if (/ave|p[aá]ssaro|calop|periqu|papag|arara/.test(s)) return '🐦'; if (/coelho/.test(s)) return '🐰'; if (/r[eé]ptil|jabuti|tartar|iguana/.test(s)) return '🦎'; return '🐕'; };
-  const ageOf = (p) => { if (p.birth && window.vtBirthToAge) { const a = window.vtBirthToAge(p.birth); if (a) return `${a.anos}a ${a.meses}m`; } return p.idade || '—'; };
+  const ageOf = (p) => { if (window.vtAgeText) return window.vtAgeText(p, true) || '—'; if (p.birth && window.vtBirthToAge) { const a = window.vtBirthToAge(p.birth); if (a) return `${a.anos}a ${a.meses}m`; } return p.idade || '—'; };
   const histOf = (p) => ats.filter((a) => a.patientId === p.id).sort((a, b) => (b.id || '').localeCompare(a.id || '')).slice(0, 3);
   const ag = d.agendaAppts || [];
   const fmtNext = (iso) => window.vtDate ? window.vtDate(iso) : (iso ? (() => { const dd = new Date(iso + 'T00:00:00'); return `${dd.getDate()}/${String(dd.getMonth() + 1).padStart(2, '0')}/${dd.getFullYear()}`; })() : '');
@@ -78,7 +78,7 @@ function PatientsList({ patients, onOpen, onNew }) {
       <div className="vt-toolbar-row" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div className="vt-search inline">
           <VtIcon name="search" size={17} />
-          <input placeholder="Buscar por nome, espécie, raça, tutor ou ID..." value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Buscar por nome, espécie, raça, responsável ou ID..." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <label className="vtf" style={{ flex: 'none', width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={sp} onChange={(e) => setSp(e.target.value)}>{['Todos', 'Cão', 'Gato', 'Cavalo', 'Bovino', 'Ave', 'Coelho', 'Roedor', 'Réptil'].map((s) => <option key={s}>{s}</option>)}</select></span></label>
         <label className="vtf" style={{ flex: 'none', width: 170 }}><span className="vtf-inputwrap"><select className="vtf-input" value={vet} onChange={(e) => setVet(e.target.value)}><option>Todos</option>{vets.map((v) => <option key={v}>{v}</option>)}</select></span></label>
@@ -107,7 +107,7 @@ function PatientsList({ patients, onOpen, onNew }) {
                     <b>{p.name} <StatusPill status={p.status} /></b>
                     <i>{p.species} · {p.breed || '—'}</i>
                     {p.volante && <span className="vt-tag amber" style={{ alignSelf: 'flex-start', marginTop: 2 }}>🏥 Volante · {p.parceiraNome || 'Clínica parceira'}</span>}
-                    <span className="vt-pat-sub"><b className="vt-pac-code">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</b> · {ageOf(p)} · Tutor: {p.owner || '—'}</span>
+                    <span className="vt-pat-sub"><b className="vt-pac-code">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</b> · {ageOf(p)} · Responsável: {p.owner || '—'}</span>
                     <span className={`vt-pat-next${nx ? '' : ' none'}`}><VtIcon name="calendar" size={13} /> {nx ? `Próximo: ${fmtNext(nx.date)}` : 'Sem agendamento'}</span>
                   </span>
                 </button>
@@ -131,7 +131,7 @@ function PatientsList({ patients, onOpen, onNew }) {
         <div className="vt-card vt-table-card">
           <div className="vt-table">
             <div className="vt-tr vt-th">
-              <span>Paciente</span><span>Espécie</span><span>Raça</span><span>Idade</span><span>Tutor</span><span>Status</span>
+              <span>Paciente</span><span>Espécie</span><span>Raça</span><span>Idade</span><span>Responsável</span><span>Status</span>
             </div>
             {list.map((p, idx) => (
               <button key={p.id + '-' + idx} className="vt-tr vt-row-btn" onClick={() => onOpen(p)}>
@@ -308,7 +308,7 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
     <div style="display:flex;align-items:center;gap:20px;margin-bottom:24px;border-bottom:2px solid #14a8a0;padding-bottom:16px">
       <div style="width:56px;height:56px;border-radius:50%;background:#14a8a0;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center">${p.name[0]}</div>
       <div><h1 style="margin:0;font-size:22px">${p.name} <span style="font-size:14px;color:#777">${window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</span></h1>
-        <p style="margin:4px 0 0;font-size:14px;color:#555">${p.species} · ${p.breed} · ${p.sex}${p.neutered ? ' (castrado)' : ''} · ${p.weight || '—'} · Tutor: ${p.owner}</p>
+        <p style="margin:4px 0 0;font-size:14px;color:#555">${p.species} · ${p.breed} · ${p.sex}${p.neutered ? ' (castrado)' : ''} · ${p.weight || '—'} · Responsável: ${p.owner}</p>
       </div>
       <div style="margin-left:auto;text-align:right;font-size:12px;color:#777"><b>${nomeCli}</b><br>Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
     </div>
@@ -342,7 +342,7 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
         <tr style="background:#14a8a0;color:#fff"><th style="padding:7px 8px;text-align:left">Data</th><th style="padding:7px 8px;text-align:left">Tipo</th><th style="padding:7px 8px;text-align:left">Veterinário</th><th style="padding:7px 8px;text-align:left">Status</th></tr>
         ${histRows}
       </table></div>` : ''}
-    <div style="margin-top:32px;padding-top:16px;border-top:1px solid #eee;font-size:11px;color:#aaa;text-align:center">${nomeCli} · Documento gerado em ${new Date().toLocaleString('pt-BR')}${includeInternal ? ' · CÓPIA CLÍNICA' : ' · CÓPIA PARA O TUTOR'}</div>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid #eee;font-size:11px;color:#aaa;text-align:center">${nomeCli} · Documento gerado em ${new Date().toLocaleString('pt-BR')}${includeInternal ? ' · CÓPIA CLÍNICA' : ' · CÓPIA PARA O RESPONSÁVEL'}</div>
   </div>`;
   // Usa window.vtGerarPDF (exposto por vt-ia.jsx), senão fallback para janela de impressão
   if (typeof window.vtGerarPDF === 'function') {
@@ -942,7 +942,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             <PetAvatar p={p} lg />
             <div className="pf-head-id">
               <div className="pf-name">{p.name} <span className="vt-pac-code" style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', verticalAlign: 'middle' }}>{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</span></div>
-              <div className="pf-sub"><span><VtIcon name="paw" size={15} /> {p.species}</span><span><VtIcon name="users" size={15} /> Tutor: {p.owner}</span></div>
+              <div className="pf-sub"><span><VtIcon name="paw" size={15} /> {p.species}</span><span><VtIcon name="users" size={15} /> Responsável: {p.owner}</span></div>
               <div className="pf-pills">
                 {(p.allergies || []).length > 0 && <span className="pf-pill red">Alergias: {p.allergies.join(', ')}</span>}
                 {p.asa && <span className="pf-pill amber">Risco Anestésico: {p.asa}</span>}
@@ -1430,7 +1430,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       const enviarDoc = (e2) => {
                         const atE = atById(e2.atId);
                         const phone = ownerData.whats || p.whats || p.phone || '';
-                        if (!phone) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+                        if (!phone) { window.vtToast('Responsável sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
                         let texto = e2.body || '';
                         if (!texto && atE) {
                           if (/orçamento/i.test(e2.tipo) && window.vtDocOrcamentoText) texto = window.vtDocOrcamentoText(atE);
@@ -1438,7 +1438,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                         }
                         const msg = `Olá ${p.owner || ''}! Segue ${e2.tipo} de ${p.name} (${e2.date || ''}):\n\n${texto || e2.tipo}`;
                         const link = window.vtWaLink ? window.vtWaLink(phone, msg) : null;
-                        if (link) window.open(link, '_blank', 'noopener'); else window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err');
+                        if (link) window.open(link, '_blank', 'noopener'); else window.vtToast('Responsável sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err');
                       };
                       if (!docsHub.length) return <p className="pf-empty">Nenhum documento emitido nos atendimentos.</p>;
                       return docsHub.map((e2) => (
@@ -1490,9 +1490,9 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               })()}
               {tab === 'notas' && (
                 <div>
-                  <h3 className="vt-sec-title">Observações do prontuário <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--teal-d)' }}>✅ Visível ao tutor</span></h3>
+                  <h3 className="vt-sec-title">Observações do prontuário <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--teal-d)' }}>✅ Visível ao responsável</span></h3>
                   <p className="pf-text" style={{ marginBottom: 20 }}>{p.obs || <span className="pf-empty">Sem observações.</span>}</p>
-                  <h3 className="vt-sec-title">Notas internas <span style={{ fontSize: 11, fontWeight: 600, color: '#dc2626' }}>🔒 USO CLÍNICO — NÃO enviado ao tutor</span></h3>
+                  <h3 className="vt-sec-title">Notas internas <span style={{ fontSize: 11, fontWeight: 600, color: '#dc2626' }}>🔒 USO CLÍNICO — NÃO enviado ao responsável</span></h3>
                   <p className="pf-text">{p.obsInterna || <span className="pf-empty">Sem notas internas.</span>}</p>
                 </div>
               )}
@@ -1507,7 +1507,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               <InfoTile label="Porte" value={p.size} />
               <InfoTile label="Pelagem / cor" value={p.color} />
               <InfoTile label="Nascimento" value={p.birth} />
-              <InfoTile label="Idade" value={ageFrom(p.birth)} />
+              <InfoTile label="Idade" value={window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)} />
               <InfoTile label="Peso" value={p.weight} />
               <InfoTile label="Microchip" value={p.chip} />
               <InfoTile label="RGA" value={p.rga} />
@@ -1542,9 +1542,9 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             <h3 className="pf-aside-title">Ações Rápidas</h3>
             <button className="pf-act teal" onClick={() => setOdoHistOpen(true)}><VtIcon name="tooth" size={16} /> Odontogramas</button>
             <button className="pf-act navy" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={16} /> Novo Procedimento</button>
-            <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, tutor: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
+            <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, responsável: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, true)}><VtIcon name="receipt" size={16} /> Gerar PDF do Prontuário</button>
-            <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Tutor (sem notas internas)</button>
+            <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Responsável (sem notas internas)</button>
           </div>
           <div className="vt-card pf-alerts">
             <h3 className="pf-aside-title alert"><VtIcon name="alert" size={17} /> Alertas</h3>
@@ -1584,6 +1584,12 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
 }
 
 function ageFrom(br) {
+  // p44: nunca "0 meses"/"0 anos" — <1 mês vira dias, hoje vira "Nasceu hoje"
+  if (window.vtAgeParts && window.vtAgeFormat) {
+    const parts = window.vtAgeParts(br);
+    if (parts) return window.vtAgeFormat(parts) || '—';
+    return '—';
+  }
   const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
   if (!m) return '—';
   const d = new Date(+m[3], +m[2] - 1, +m[1]);
@@ -1600,11 +1606,12 @@ function OwnerAutocomplete({ value, onChange, onPick, owners, error }) {
     : owners).slice(0, 6);
   return (
     <label className="vtf" style={{ width: '100%' }}>
-      <span className="vtf-label">Responsável / Tutor<i className="vtf-req">*</i></span>
+      <span className="vtf-label">Responsável<i className="vtf-req">*</i></span>
       <span className="vtf-inputwrap">
         <input className={`vtf-input${error ? ' invalid' : ''}`} value={value || ''}
           placeholder="Buscar responsável cadastrado ou digitar um novo nome…"
-          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+          maxLength={80}
+          onChange={(e) => { onChange(e.target.value.slice(0, 80)); setOpen(true); }}
           onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 170)} />
         {open && matches.length > 0 && (
           <span className="vtf-suggest">
@@ -1708,8 +1715,11 @@ function NewPatientForm({ onBack, onSave, initial }) {
   const save = () => {
     const e2 = {};
     if (!f.name || !f.name.trim()) e2.name = 'Informe o nome do animal.';
-    if (!f.owner || !f.owner.trim()) e2.owner = 'Informe o nome do tutor.';
+    if (!f.owner || !f.owner.trim()) e2.owner = 'Informe o nome do responsável.';
     if (f.cpf && !window.validCPF(f.cpf)) e2.cpf = 'CPF inválido.';
+    if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) e2.birth = 'Data de nascimento não pode ser no futuro.';
+    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && ap.anos > (window.VT_IDADE_MAX_ANOS || 50)) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
+    if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) e2.weight = wErr; }
     if (isHorse && (!f.propName || !f.propName.trim())) e2.propName = 'Informe a propriedade (equino).';
     // origemLead is optional — marketing field should not block clinical workflow
     if (Object.keys(e2).length) {
@@ -1722,7 +1732,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
     const birth = f.birth || (f.idade ? window.vtIdadeToBirth(f.idade) : '');
     const patient = {
       id, name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
-      neutered: f.neutered || false, birth: birth, idade: f.idade || '', weight: f.weight || '',
+      neutered: f.neutered || false, birth: birth, idade: f.idade || '', idadeManual: !!f.idadeManual, weight: f.weight || '',
       color: f.color || '', chip: f.chip || '', size: f.size || '—', rga: f.rga || '',
       obs: f.obs || '', obsInterna: f.obsInterna || '',
       asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', status: f.status, photo: f.photo || '#14a8a0',
@@ -1800,9 +1810,9 @@ function NewPatientForm({ onBack, onSave, initial }) {
             </div>
           </div>
         </div>
-        <VtAgeField birth={f.birth} idade={f.idade} onBirth={s('birth')} onIdade={s('idade')} />
+        <VtAgeField birth={f.birth} idade={f.idade} idadeManual={!!f.idadeManual} onBirth={s('birth')} onIdade={s('idade')} onIdadeManual={s('idadeManual')} error={errs.birth} />
         <div className="vt-form-row">
-          <VtField label="Peso" value={f.weight} onChange={s('weight')} mask="weight" placeholder="0,0 kg" width="16%" />
+          <VtWeightField label="Peso" value={f.weight} onChange={s('weight')} species={f.species} width="16%" error={errs.weight} />
           <label className="vtf" style={{ width: '16%' }}>
             <span className="vtf-label">Porte</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
@@ -1863,7 +1873,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
           </label>
         </div>
 
-        <div className="vt-form-sec">Responsável / Tutor</div>
+        <div className="vt-form-sec">Responsável</div>
         <OwnerAutocomplete value={f.owner} onChange={s('owner')} onPick={pickOwner} owners={ownersList} error={errs.owner} />
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '48%' }}>
@@ -1881,9 +1891,9 @@ function NewPatientForm({ onBack, onSave, initial }) {
         </div>
         <div className="vt-form-row">
           <VtEmailField label="Email" value={f.email} onChange={s('email')} width="52%" />
-          <VtField label="Nascimento do tutor" value={f.ownerBirth} onChange={s('ownerBirth')} mask="date" placeholder="DD/MM/AAAA" width="34%" hint="p/ msg de aniversário" />
+          <VtField label="Nascimento do responsável" value={f.ownerBirth} onChange={s('ownerBirth')} mask="date" placeholder="DD/MM/AAAA" width="34%" hint="p/ msg de aniversário" />
         </div>
-        <div className="vt-form-sec">Endereço do tutor <span className="vt-cep-msg">{cepMsg}</span></div>
+        <div className="vt-form-sec">Endereço do responsável <span className="vt-cep-msg">{cepMsg}</span></div>
         <div className="vt-form-row">
           <VtField label="CEP" value={f.cep} onChange={onCep} mask="cep" placeholder="00000-000" width="20%" />
           <VtField label="Rua" value={f.street} onChange={s('street')} width="50%" />

@@ -97,7 +97,7 @@ function GlobalSearch({ nav }) {
     pats.forEach((p) => {
       const code = window.vtPacienteCode ? window.vtPacienteCode(p) : '';
       const hay = [p.name, p.species, p.breed, p.id, code, p.chip, p.owner].filter(Boolean).join(' ').toLowerCase();
-      if (hay.includes(term)) out.push({ kind: 'paciente', icon: 'paw', id: p.id, title: p.name, sub: `${p.species || ''}${p.breed ? ' · ' + p.breed : ''} · ${p.owner || 'sem tutor'}`, data: p });
+      if (hay.includes(term)) out.push({ kind: 'paciente', icon: 'paw', id: p.id, title: p.name, sub: `${p.species || ''}${p.breed ? ' · ' + p.breed : ''} · ${p.owner || 'sem responsável'}`, data: p });
     });
     // responsáveis — nome, telefone, email (owners + tutores derivados de pacientes)
     const ownersSeen = new Set();
@@ -142,7 +142,7 @@ function GlobalSearch({ nav }) {
   return (
     <div className="vt-search" ref={boxRef}>
       <VtIcon name="search" size={18} />
-      <input ref={inputRef} placeholder="Buscar paciente, tutor, ID…   (Ctrl+K)" value={q}
+      <input ref={inputRef} placeholder="Buscar paciente, responsável, ID…   (Ctrl+K)" value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
       {q && <button className="vt-search-clear" onMouseDown={(e) => { e.preventDefault(); setQ(''); inputRef.current && inputRef.current.focus(); }}>×</button>}
       {open && term && (

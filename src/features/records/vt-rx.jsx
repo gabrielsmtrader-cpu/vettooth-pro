@@ -181,7 +181,7 @@ window.rxToText = function (at, patient) {
   const kg = window.rxKg(patient);
   const controlada = tipo === 'controlada';
   const antimicro  = tipo === 'antimicrobiano';
-  const idade = patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
+  const idade = (window.vtAgeText ? window.vtAgeText(patient) : '') || patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
 
   // Dados do profissional
   const vetObj  = window.vtVetSignature ? window.vtVetSignature(at.vet) : { name: (at.vet || '').replace('M.V.', '').trim(), crmv: '', especialidade: '' };

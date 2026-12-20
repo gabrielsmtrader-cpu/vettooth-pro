@@ -55,6 +55,74 @@ function maskWeight(v) {
   const n = parseInt(d, 10) / 10;
   return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' kg';
 }
+/* ---- Peso (p44): o formato GRAVADO continua "4,5 kg" (canônico, o mesmo
+   que maskWeight produz e que ficha/lista/wizard/anestesia já leem).
+   A correção é da ENTRADA: campo numérico puro, "kg" é sufixo visual
+   fora do valor, backspace apaga dígito a dígito, teto por espécie. ---- */
+function vtParseWeight(v) {
+  if (v == null) return null;
+  const s = String(v).replace(/[^\d.,]/g, '').replace('.', ',');
+  if (!s) return null;
+  const n = parseFloat(s.replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+function vtFormatWeight(n) {
+  if (n == null || isNaN(n)) return '';
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' kg';
+}
+function vtWeightMax(species) {
+  const s = (species || '').toLowerCase();
+  if (s.includes('cão') || s.includes('cao') || s.includes('gato') || s.includes('canin') || s.includes('felin')) return 100;
+  return 2000; // cavalo e qualquer outra espécie: teto seguro p/ animal grande
+}
+function vtWeightError(value, species) {
+  if (!value) return '';
+  const n = vtParseWeight(value);
+  if (n == null) return 'Peso inválido.';
+  if (n <= 0) return 'O peso deve ser maior que zero.';
+  const max = vtWeightMax(species);
+  if (n > max) return 'Peso máximo para esta espécie: ' + max.toLocaleString('pt-BR') + ' kg.';
+  return '';
+}
+/* digitação do peso: só dígitos e UMA vírgula, 1 casa decimal (granularidade atual) */
+function vtWeightSanitize(raw) {
+  let s = String(raw == null ? '' : raw).replace(/\./g, ',').replace(/[^\d,]/g, '');
+  const i = s.indexOf(',');
+  if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/,/g, '').slice(0, 1);
+  const ip = i >= 0 ? s.slice(0, i) : s;
+  if (ip.length > 4) s = ip.slice(0, 4) + (i >= 0 ? s.slice(i) : '');
+  return s;
+}
+function VtWeightField({ label, value, onChange, species, width, required, error }) {
+  const [editing, setEditing] = vtUseState(false);
+  const [text, setText] = vtUseState('');
+  const num = vtParseWeight(value);
+  const shown = editing ? text : (num == null ? '' : String(num).replace('.', ','));
+  const liveErr = error ? '' : vtWeightError(value, species);
+  const handle = (raw) => {
+    const s2 = vtWeightSanitize(raw);
+    setText(s2);
+    if (!s2) { onChange(''); return; }
+    const n = vtParseWeight(s2);
+    onChange(n == null ? '' : vtFormatWeight(n));
+  };
+  return (
+    <label className="vtf" style={width ? { width } : undefined}>
+      <span className="vtf-label">{label || 'Peso'}{required && <i className="vtf-req">*</i>}</span>
+      <span className="vtf-inputwrap">
+        <input
+          className={`vtf-input${(error || liveErr) ? ' invalid' : ''}`}
+          type="text" inputMode="decimal" value={shown} placeholder="0,0"
+          onFocus={() => { setText(num == null ? '' : String(num).replace('.', ',')); setEditing(true); }}
+          onBlur={() => setEditing(false)}
+          onChange={(e) => handle(e.target.value)}
+        />
+        <span className="vtf-suffix">kg</span>
+      </span>
+      {(error || liveErr) && <span className="vtf-err">{error || liveErr}</span>}
+    </label>
+  );
+}
 function maskCRMV(v) {
   // CRMV-SP 12345
   let s = (v || '').toUpperCase();
@@ -244,6 +312,7 @@ Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
   validCPF, validCNPJ, validEmail, onlyD, VtField, VtEmailField, VtWhatsField,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
+  vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });
 
 /* ---------------- toast global ---------------- */

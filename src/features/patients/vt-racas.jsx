@@ -146,59 +146,165 @@ window.vtAgeToBirth = function (anos, meses) {
   return d.toLocaleDateString('pt-BR');
 };
 
-/* ---- Bloco "Idade do Animal" (toggle Data Nascimento / Manual) ---- */
-function VtAgeField({ birth, idade, onBirth, onIdade }) {
-  const initManual = !!idade && !birth;
-  const [manual, setManual] = React.useState(initManual);
-  // estado dos campos manuais derivado de birth (ou idade textual)
-  const parsed = window.vtBirthToAge(birth) || (() => { const mm = (idade || '').match(/(\d+)\s*a/); const m2 = (idade || '').match(/(\d+)\s*m/); return { anos: mm ? +mm[1] : (idade && /^\d+$/.test(idade.trim()) ? +idade.trim() : 0), meses: m2 ? +m2[1] : 0 }; })();
-  const [anos, setAnos] = React.useState(String(parsed.anos || ''));
-  const [meses, setMeses] = React.useState(String(parsed.meses || ''));
-  const toISO = (br) => { const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+/* ---- Idade do paciente — FONTE ÚNICA (p44) ----
+   Sem alternador Data/Manual: a data de nascimento calcula a idade e o
+   resultado é editável NO PRÓPRIO CAMPO (tocar → digitar anos/meses/dias).
+   A idade digitada grava em `idade` com `idadeManual: true` e tem
+   precedência sobre o cálculo em TODAS as telas (window.vtAgeText);
+   a data continua gravada. Trocar a data limpa o ajuste manual; limpar
+   a edição volta ao cálculo. Zero nunca é idade válida e a data de
+   nascimento nunca é futura. Teto de sanidade: VT_IDADE_MAX_ANOS. */
+window.VT_IDADE_MAX_ANOS = 50;
+window.vtAgeParts = function (br) {
+  const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return null;
+  const b = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (isNaN(b)) return null;
+  const n = new Date();
+  const b0 = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+  const n0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  if (b0 > n0) return null;
+  let months = (n0.getFullYear() - b0.getFullYear()) * 12 + (n0.getMonth() - b0.getMonth());
+  if (n0.getDate() < b0.getDate()) months--;
+  if (months < 0) months = 0;
+  let anchor = new Date(b0.getFullYear(), b0.getMonth() + months, b0.getDate());
+  if (anchor > n0) { months--; anchor = new Date(b0.getFullYear(), b0.getMonth() + months, b0.getDate()); }
+  const dias = Math.max(0, Math.round((n0 - anchor) / 864e5));
+  return { anos: Math.floor(months / 12), meses: months % 12, dias: dias, hoje: b0.getTime() === n0.getTime() };
+};
+window.vtAgeFormat = function (p) {
+  if (!p) return '';
+  if (p.hoje) return 'Nasceu hoje';
+  const a = p.anos || 0, me = p.meses || 0, d = p.dias || 0;
+  if (a > 0) { const sa = a === 1 ? '1 ano' : a + ' anos'; return me > 0 ? sa + ' e ' + (me === 1 ? '1 mês' : me + ' meses') : sa; }
+  if (me > 0) return me === 1 ? '1 mês' : me + ' meses';
+  if (d > 0) return d === 1 ? '1 dia' : d + ' dias';
+  return '';
+};
+window.vtAgeFormatCurta = function (p) {
+  if (!p) return '';
+  if (p.hoje) return 'hoje';
+  if ((p.anos || 0) > 0) return (p.meses || 0) > 0 ? p.anos + 'a ' + p.meses + 'm' : p.anos + 'a';
+  if ((p.meses || 0) > 0) return p.meses + 'm';
+  if ((p.dias || 0) > 0) return p.dias + 'd';
+  return '';
+};
+window.vtAgeParseText = function (txt) {
+  const s = (txt || '').toString().toLowerCase();
+  const a = s.match(/(\d+)\s*anos?\b/);
+  const me = s.match(/(\d+)\s*m[eê]s/);
+  const d = s.match(/(\d+)\s*dias?\b/);
+  if (!a && !me && !d) { const n = s.match(/^\s*(\d+)\s*$/); return n ? { anos: +n[1], meses: 0, dias: 0 } : null; }
+  return { anos: a ? +a[1] : 0, meses: me ? +me[1] : 0, dias: d ? +d[1] : 0 };
+};
+/* FONTE ÚNICA da idade exibida: manual (se houver) > cálculo da data > texto legado */
+window.vtAgeText = function (patient, curta) {
+  if (!patient) return '';
+  if (patient.idadeManual && patient.idade) {
+    if (!curta) return patient.idade;
+    return window.vtAgeFormatCurta(window.vtAgeParseText(patient.idade)) || patient.idade;
+  }
+  const parts = window.vtAgeParts(patient.birth);
+  if (parts) return curta ? window.vtAgeFormatCurta(parts) : window.vtAgeFormat(parts);
+  return patient.idade || '';
+};
+window.vtBirthInFuture = function (br) {
+  const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return false;
+  const b = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (isNaN(b)) return false;
+  const n = new Date();
+  return b.getTime() > new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+};
 
-  const calc = window.vtBirthToAge(birth) || { anos: parseInt(anos, 10) || 0, meses: parseInt(meses, 10) || 0 };
-  // normaliza meses excedentes
-  const normAnos = calc.anos + Math.floor((calc.meses || 0) / 12);
-  const normMeses = (calc.meses || 0) % 12;
+function VtAgeField({ birth, idade, idadeManual, onBirth, onIdade, onIdadeManual, error }) {
+  const [editing, setEditing] = React.useState(false);
+  const [eA, setEA] = React.useState('');
+  const [eM, setEM] = React.useState('');
+  const [eD, setED] = React.useState('');
+  const [err, setErr] = React.useState('');
+  const [dateErr, setDateErr] = React.useState('');
+  const toISO = (br) => { const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+  const todayISO = () => { const n = new Date(); const p = (x) => String(x).padStart(2, '0'); return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`; };
+  const parts = window.vtAgeParts(birth);
+  const display = idadeManual && idade ? idade : (parts ? window.vtAgeFormat(parts) : (idade || '—'));
 
   const onDate = (e) => {
     const v = e.target.value; // yyyy-mm-dd
-    if (!v) { onBirth(''); return; }
+    if (!v) { setDateErr(''); onBirth(''); if (!idadeManual) onIdade(''); return; }
+    if (v > todayISO()) { setDateErr('Data de nascimento não pode ser no futuro.'); return; }
+    setDateErr('');
     const [y, mo, d] = v.split('-');
     const br = `${d}/${mo}/${y}`;
     onBirth(br);
-    const ag = window.vtBirthToAge(br);
-    if (ag) onIdade(`${ag.anos} anos ${ag.meses} meses`);
+    if (onIdadeManual) onIdadeManual(false);
+    const ag = window.vtAgeParts(br);
+    onIdade(ag ? window.vtAgeFormat(ag) : '');
   };
-  const applyManual = (a, m) => {
-    const br = window.vtAgeToBirth(a, m);
-    onBirth(br);
-    onIdade(br ? `${window.vtBirthToAge(br).anos} anos ${window.vtBirthToAge(br).meses} meses` : '');
+  const startEdit = () => {
+    const base = (idadeManual ? window.vtAgeParseText(idade) : null) || parts || window.vtAgeParseText(idade) || { anos: 0, meses: 0, dias: 0 };
+    setEA(base.anos ? String(base.anos) : '');
+    setEM(base.meses ? String(base.meses) : '');
+    setED(base.dias ? String(base.dias) : '');
+    setErr('');
+    setEditing(true);
+  };
+  const confirmEdit = () => {
+    const a = parseInt(eA, 10) || 0, me = parseInt(eM, 10) || 0, d = parseInt(eD, 10) || 0;
+    const touched = eA !== '' || eM !== '' || eD !== '';
+    if (!touched) { // limpar a edição → volta a valer o cálculo pela data
+      if (onIdadeManual) onIdadeManual(false);
+      onIdade(parts ? window.vtAgeFormat(parts) : '');
+      setEditing(false); return;
+    }
+    if (a + me + d <= 0) { setErr('A idade não pode ser zero — informe ao menos 1 dia, 1 mês ou 1 ano.'); return; }
+    if (a * 12 + me > window.VT_IDADE_MAX_ANOS * 12) { setErr(`Idade máxima: ${window.VT_IDADE_MAX_ANOS} anos.`); return; }
+    const txt = window.vtAgeFormat({ anos: a, meses: me, dias: d });
+    const sameAsCalc = !!parts && parts.anos === a && parts.meses === me && parts.dias === d;
+    onIdade(txt);
+    if (onIdadeManual) onIdadeManual(!sameAsCalc);
+    setEditing(false);
+  };
+  const clearManual = () => {
+    if (onIdadeManual) onIdadeManual(false);
+    onIdade(parts ? window.vtAgeFormat(parts) : '');
+    setEditing(false);
   };
 
   return (
     <div className="vt-age-block">
       <div className="vt-age-head">
         <span className="vt-age-title">Idade do Animal</span>
-        <div className="vt-age-seg">
-          <button type="button" className={!manual ? 'on' : ''} onClick={() => setManual(false)}>Data Nascimento</button>
-          <button type="button" className={manual ? 'on' : ''} onClick={() => setManual(true)}>Manual</button>
-        </div>
+        {idadeManual ? <span className="vt-age-tag">idade informada manualmente</span> : null}
       </div>
       <div className="vt-age-body">
-        {manual ? (
-          <div className="vt-age-manual">
-            <label><input type="number" min="0" value={anos} placeholder="0" onChange={(e) => { setAnos(e.target.value); applyManual(e.target.value, meses); }} /><span>Anos</span></label>
-            <label><input type="number" min="0" value={meses} placeholder="0" onChange={(e) => { setMeses(e.target.value); applyManual(anos, e.target.value); }} /><span>Meses</span></label>
+        <div>
+          <input type="date" className="vt-age-date" value={toISO(birth)} max={todayISO()} onChange={onDate} />
+          {dateErr ? <div className="vt-age-err">{dateErr}</div> : null}
+        </div>
+        {editing ? (
+          <div className="vt-age-editbox">
+            <div className="vt-age-manual">
+              <label><input type="number" inputMode="numeric" min="0" value={eA} placeholder="0" onChange={(e) => setEA(e.target.value)} /><span>Anos</span></label>
+              <label><input type="number" inputMode="numeric" min="0" value={eM} placeholder="0" onChange={(e) => setEM(e.target.value)} /><span>Meses</span></label>
+              <label><input type="number" inputMode="numeric" min="0" value={eD} placeholder="0" onChange={(e) => setED(e.target.value)} /><span>Dias</span></label>
+            </div>
+            {err ? <div className="vt-age-err">{err}</div> : null}
+            <div className="vt-age-actions">
+              <button type="button" className="vt-age-ok" onClick={confirmEdit}>OK</button>
+              <button type="button" className="vt-age-cancel" onClick={() => setEditing(false)}>Cancelar</button>
+              {idadeManual && birth ? <button type="button" className="vt-age-cancel" onClick={clearManual}>Usar cálculo da data</button> : null}
+            </div>
           </div>
         ) : (
-          <input type="date" className="vt-age-date" value={toISO(birth)} onChange={onDate} />
+          <button type="button" className="vt-age-result vt-age-result-btn" onClick={startEdit} title="Toque para editar a idade">
+            <span className="vt-age-result-l">IDADE{idadeManual ? ' (MANUAL)' : ' CALCULADA'}</span>
+            <span className="vt-age-result-v">{display}</span>
+            <span className="vt-age-edit-hint">toque para editar</span>
+          </button>
         )}
-        <div className="vt-age-result">
-          <span className="vt-age-result-l">IDADE CALCULADA</span>
-          <span className="vt-age-result-v">{normAnos} anos e {normMeses} meses</span>
-        </div>
       </div>
+      {error ? <div className="vt-age-err">{error}</div> : null}
     </div>
   );
 }

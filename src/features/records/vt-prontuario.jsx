@@ -359,7 +359,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
 
   const meta = [
     ['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex + (p.neutered ? ' · castrado' : '')],
-    ['Idade', ageFrom(p.birth)], ['Nascimento', p.birth || '—'], ['Peso atual', at.weight || p.weight || '—'],
+    ['Idade', window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)], ['Nascimento', p.birth || '—'], ['Peso atual', at.weight || p.weight || '—'],
     ['Tutor', p.owner], (p.property && p.property.name ? ['Propriedade', p.property.name] : ['Convênio', p.plan || '—']),
     ['Veterinário', at.vet.replace('M.V. ', '')], ['Data', at.date + ' · ' + at.time],
     ...(ownerPhone ? [['Tel. responsável', ownerPhone]] : []),
