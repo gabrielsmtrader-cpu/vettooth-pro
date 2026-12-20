@@ -120,6 +120,7 @@ function ContasCartoes({ fin }) {
         <div>
           <span style={{ fontSize: 14, color: 'var(--muted)' }}>Saldo consolidado (caixas + contas)</span>
           <div style={{ fontSize: 28, fontWeight: 800, color: total >= 0 ? 'var(--green)' : 'var(--red)' }}>{f4Money(total)}</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Saldo inicial de cada conta + os recebimentos baixados com a conta indicada. Lançamento sem conta não move estes saldos.</div>
         </div>
         <button className="vt-btn-primary" onClick={() => setModal({})}><VtIcon name="plus" size={16} /> Nova conta</button>
       </div>
@@ -793,6 +794,7 @@ function AReceberV4() {
   const [modal, setModal] = vtUseState(null);
   const [paidDate, setPaidDate] = vtUseState(f4Today());
   const [parcelas, setParcelas] = vtUseState(1);
+  const [contaBaixa, setContaBaixa] = vtUseState('');
   /* Rodada Financeiro Anual (Parte C): filtro por tipo de pagador
      (todos | paciente | clinica) — vale para a visão corrente E
      para o Histórico. */
@@ -858,7 +860,7 @@ function AReceberV4() {
     const found = (window.vtPayCfg ? window.vtPayCfg().methods : []).find((x) => x.id === m);
     return found ? found.label : (t.method || '—');
   };
-  const openModal = (t) => { setPaidDate(f4Today()); setParcelas(Number(t.parcelas) || 1); setModal(t); };
+  const openModal = (t) => { setPaidDate(f4Today()); setParcelas(Number(t.parcelas) || 1); const cs = (window.vtContas4 ? window.vtContas4() : []).filter((c) => c.ativo !== false); setContaBaixa(t.conta || (cs[0] && cs[0].id) || ''); setModal(t); };
   /* Rodada Financeiro Real (p35): excluir lançamento pendente
      (pedido do Gabriel: itens antigos/teste sem botão de excluir).
      Vale para a visão corrente E para o Histórico — os dois usam
@@ -871,7 +873,7 @@ function AReceberV4() {
   };
   const doBaixa = (method) => {
     if (!window.vtDarBaixaFin) { window.vtToast && window.vtToast('Módulo financeiro v1 não carregado.', 'err'); return; }
-    const res = window.vtDarBaixaFin(fin, saveFin, modal.id, method, method === 'credito_parc' ? parcelas : null, paidDate);
+    const res = window.vtDarBaixaFin(fin, saveFin, modal.id, method, method === 'credito_parc' ? parcelas : null, paidDate, contaBaixa || null);
     if (!res.ok) { window.vtToast(res.error || 'Não foi possível dar baixa.', 'err'); return; }
     setModal(null);
     window.vtToast(res.taxa > 0 ? 'Baixa registrada · taxa de maquininha lançada como custo.' : 'Baixa registrada.', 'ok');
@@ -969,6 +971,10 @@ function AReceberV4() {
             <label className="vtf" style={{ width: '100%', marginBottom: 14 }}>
               <span className="vtf-label">Data do pagamento</span>
               <span className="vtf-inputwrap"><input className="vtf-input" type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></span>
+            </label>
+            <label className="vtf" style={{ width: '100%', marginBottom: 14 }}>
+              <span className="vtf-label">Conta que recebe</span>
+              <span className="vtf-inputwrap"><select className="vtf-input" value={contaBaixa} onChange={(e) => setContaBaixa(e.target.value)}>{(window.vtContas4 ? window.vtContas4() : []).filter((c) => c.ativo !== false).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></span>
             </label>
             <label className="vtf" style={{ width: '100%', marginBottom: 12 }}>
               <span className="vtf-label">Parcelas (só vale p/ crédito parcelado — 10x = 12% de taxa)</span>

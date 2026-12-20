@@ -442,7 +442,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
 const PR_ACTIONBAR = [];
 
 /* ---------- Aba Resumo ---------- */
-function PrResumo({ at, patient, history, weights, go }) {
+function PrResumo({ at, patient, history, weights, go, vaccines }) {
   const last = (cats) => history.find((h) => cats.includes(h.cat));
   const lastWeight = weights[0];
   // Rodada 3 (item 3): soma SOMENTE eventos de atendimento finalizados,
@@ -525,8 +525,20 @@ function PrResumo({ at, patient, history, weights, go }) {
             <button className="vt-btn-ghost" style={{ marginTop: 12 }} onClick={() => go('final')}><VtIcon name="calendar" size={15} /> Definir retorno</button>
           </div>
           <div className="vt-card vt-sec">
-            <h3 className="vt-sec-title">Vacinas pendentes</h3>
-            <div className="vt-clin-row" style={{ borderBottom: 'none', paddingTop: 0 }}><span>V10 / Antirrábica</span><span className="vt-tag teal">Em dia</span></div>
+            <h3 className="vt-sec-title">Vacinas — próximas doses</h3>
+            {(() => {
+              const ag = vacAgendadas(vaccines);
+              if (!(vaccines || []).length) return <p className="vt-ai-note" style={{ color: 'var(--muted)' }}>Nenhuma vacina registrada para {patient.name}.</p>;
+              if (!ag.length) return <p className="vt-ai-note" style={{ color: 'var(--muted)' }}>Nenhuma próxima dose agendada para {patient.name}.</p>;
+              return (
+                <div className="vt-clin-rows">
+                  {ag.slice(0, 5).map((v) => (
+                    <div key={v.id} className="vt-clin-row"><span>{v.tipo} · {v.proxima}</span><span className={`vt-tag ${v.st.cls === 'red' ? 'red' : v.st.cls === 'amber' ? 'amber' : 'teal'}`}>{v.st.label}</span></div>
+                  ))}
+                  {ag.length > 5 && <div className="vt-clin-row" style={{ borderBottom: 'none' }}><span>+ {ag.length - 5} dose(s) na aba Vacinação</span></div>}
+                </div>
+              );
+            })()}
           </div>
           <div className="vt-card vt-sec">
             <h3 className="vt-sec-title">IA · assistente</h3>
@@ -1181,7 +1193,7 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
         </div>
       </div>
       <div className="pr-body" ref={tabRef}>
-        {tab === 'resumo' && <PrResumo at={at} patient={patient} history={history} weights={weights} go={go} />}
+        {tab === 'resumo' && <PrResumo at={at} patient={patient} history={history} weights={weights} go={go} vaccines={vaccines} />}
         {tab === 'historico' && <PrHistorico history={history} />}
         {tab === 'peso' && <PesoTab p={patient} weights={weights} onAdd={onAddWeight} onNew={() => setPesoModal(true)} />}
         {tab === 'consulta' && (

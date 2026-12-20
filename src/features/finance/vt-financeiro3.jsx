@@ -13,8 +13,28 @@ function fin3AddMonths(iso, n) {
   d.setMonth(d.getMonth() + n);
   return d.toISOString().slice(0, 10);
 }
-function fin3LoadAss() { try { return JSON.parse(localStorage.getItem('vtAssinaturas') || '[]'); } catch (e) { return []; } }
-function fin3SaveAss(list) { try { localStorage.setItem('vtAssinaturas', JSON.stringify(list)); } catch (e) {} }
+/* Assinaturas (planos de pets) vivem no WORKSPACE da conta
+   (data.assinaturas, o JSON sincronizado) — não mais no localStorage
+   solto do navegador, onde não sincronizavam entre aparelhos e
+   sumiam ao limpar o navegador. Migração na leitura: se o workspace
+   ainda não tem a chave e o aparelho guarda a lista antiga, ela é
+   adotada no workspace e a cópia local é removida (uma vez só). */
+function fin3LoadAss() {
+  const d = (window.VtStore && window.VtStore.getData()) || {};
+  if (Array.isArray(d.assinaturas)) return d.assinaturas;
+  let leg = [];
+  try { leg = JSON.parse(localStorage.getItem('vtAssinaturas') || '[]'); } catch (e) { leg = []; }
+  if (!Array.isArray(leg)) leg = [];
+  if (leg.length && window.VtStore) {
+    window.VtStore.setData({ assinaturas: leg });
+    try { localStorage.removeItem('vtAssinaturas'); } catch (e) {}
+  }
+  return leg;
+}
+function fin3SaveAss(list) {
+  if (window.VtStore) window.VtStore.setData({ assinaturas: list });
+  else { try { localStorage.setItem('vtAssinaturas', JSON.stringify(list)); } catch (e) {} }
+}
 /* status efetivo de uma assinatura (cancelada manual > vencida por data > ativa) */
 function fin3AssStatus(a) {
   if (a.status === 'Cancelada') return 'Cancelada';
@@ -36,7 +56,7 @@ function fin3LancaReceita({ desc, patient, value, cat, status, method }) {
   const tx = {
     id: finUID(), kind: 'receita', desc, patient: patient || '', cat: cat || 'Procedimento',
     value: Number(value) || 0, date: finToday(),
-    status: status || 'pendente', method: method || 'pix',
+    status: status || 'pendente', method: status === 'pago' ? (method || 'pix') : (method || null),
     paidAt: status === 'pago' ? finToday() : null,
   };
   window.VtStore.setData({ fin: { ...fin, tx: [tx, ...(fin.tx || [])] } });
@@ -54,10 +74,10 @@ function AssinaturasTab() {
   const vencidas = list.filter((a) => fin3AssStatus(a) === 'Vencida').length;
 
   const renovar = (a) => {
-    fin3LancaReceita({ desc: `Assinatura ${a.plano} — ${a.patient}`, patient: a.patient, value: a.value, cat: 'Procedimento', status: 'pago', method: 'pix' });
+    fin3LancaReceita({ desc: `Assinatura ${a.plano} — ${a.patient}`, patient: a.patient, value: a.value, cat: 'Procedimento', status: 'pendente' });
     const next = list.map((x) => x.id === a.id ? { ...x, status: 'Ativa', proxCobranca: fin3AddMonths(x.proxCobranca || finToday(), FIN3_FREQ[x.freq || 'Mensal']) } : x);
     persist(next);
-    window.vtToast('Assinatura renovada — receita lançada no Financeiro.', 'ok');
+    window.vtToast('Assinatura renovada — cobrança lançada como pendente no Financeiro (A Receber).', 'ok');
   };
   const cancelar = async (a) => {
     if (!(await window.vtConfirm('Cancelar a assinatura "' + a.plano + '" de ' + a.patient + '?', { title: 'Cancelar assinatura', confirmLabel: 'Cancelar assinatura' }))) return;
@@ -193,7 +213,11 @@ function ProjecoesTab({ fin, save }) {
     const limISO = limit.toISOString().slice(0, 10);
     return agenda.filter((a) => a.status !== 'Cancelado' && (a.date || '') >= todayISO && (a.date || '') <= limISO).length;
   };
-  const tk = ticketMedio || 250;
+  // Sem receita paga no mês não há ticket: a projeção NÃO inventa
+  // um valor de fábrica (antes era `ticketMedio || 250`) — sem base,
+  // a tela mostra que faltam dados em vez de projetar número falso.
+  const temTicket = ticketMedio > 0;
+  const tk = ticketMedio;
   const projs = [[30, aheadCount(30)], [60, aheadCount(60)], [90, aheadCount(90)]];
 
   // --- Meta mensal ---
@@ -225,13 +249,13 @@ function ProjecoesTab({ fin, save }) {
 
       <div className="vt-card vt-sec fin-prem" style={{ marginBottom: 16 }}>
         <h3 className="vt-sec-title">Projeção de receita</h3>
-        <p className="vt-muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>Baseada nos agendamentos futuros × ticket médio ({finBRL(tk)}).</p>
+        <p className="vt-muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>{temTicket ? `Baseada nos agendamentos futuros × ticket médio (${finBRL(tk)}).` : 'Sem dados suficientes: ainda não há receita paga neste mês para calcular o ticket médio. A projeção aparece assim que houver receita paga.'}</p>
         <div className="fin-row3">
           {projs.map(([dias, n]) => (
             <div key={dias} className="fin-ov-card neutral">
               <span className="fin-ov-ic" style={{ background: 'var(--teal-t)', color: 'var(--teal-d)' }}><VtIcon name="chart" size={20} /></span>
               <div className="fin-ov-l">Próximos {dias} dias</div>
-              <div className="fin-ov-v up">{finBRL(n * tk)}</div>
+              <div className="fin-ov-v up">{temTicket ? finBRL(n * tk) : '—'}</div>
               <div className="vt-muted" style={{ fontSize: 12, marginTop: 2 }}>{n} agendamento(s)</div>
             </div>
           ))}

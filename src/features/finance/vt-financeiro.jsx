@@ -82,7 +82,7 @@ window.vtTxMethod = function (t) { return window.vtNormalizeMethod(t && (t.metho
    como pago, lança a taxa de maquininha como CUSTO SEPARADO (nunca
    embutida no valor) e os splits configurados. Respeita pago/pendente:
    se o lançamento já está pago, não lança nada de novo. */
-window.vtDarBaixaFin = function (fin, save, id, method, parcelas, paidDate) {
+window.vtDarBaixaFin = function (fin, save, id, method, parcelas, paidDate, conta) {
   const tx = (fin.tx || []).find((t) => t.id === id);
   if (!tx) return { ok: false, error: 'Lançamento não encontrado.' };
   if (tx.status === 'pago' || tx.status === 'recebido') return { ok: false, error: 'Lançamento já está baixado.' };
@@ -92,16 +92,16 @@ window.vtDarBaixaFin = function (fin, save, id, method, parcelas, paidDate) {
   const feeVal = feeN > 0 ? +(Number(tx.value || 0) * feeN / 100).toFixed(2) : 0;
   const extra = [];
   if (feeVal > 0) {
-    extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${((window.vtPayMethod(mId) || {}).label || mId)} (${feeN}%${parcelas ? ' · ' + parcelas + 'x' : ''}) — ${tx.desc}`, cat: 'Taxas de cartão', value: feeVal, date: dataPg, status: 'pago', method: mId, paidAt: dataPg, origemBaixaId: id });
+    extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${((window.vtPayMethod(mId) || {}).label || mId)} (${feeN}%${parcelas ? ' · ' + parcelas + 'x' : ''}) — ${tx.desc}`, cat: 'Taxas de cartão', value: feeVal, date: dataPg, status: 'pago', method: mId, conta: conta || null, paidAt: dataPg, origemBaixaId: id });
   }
   (window.vtPayCfg().splits || []).forEach((sp) => {
     const pctN = parseFloat(String(sp.pct).replace(',', '.')) || 0;
     if (pctN > 0) {
       const val = +(Number(tx.value || 0) * pctN / 100).toFixed(2);
-      extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method: mId, paidAt: dataPg, origemBaixaId: id });
+      extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method: mId, conta: conta || null, paidAt: dataPg, origemBaixaId: id });
     }
   });
-  const next = { ...fin, tx: [...extra, ...fin.tx.map((t) => t.id === id ? { ...t, status: 'pago', method: mId, parcelas: parcelas || t.parcelas || null, taxaMaquininha: feeVal, paidAt: dataPg } : t)] };
+  const next = { ...fin, tx: [...extra, ...fin.tx.map((t) => t.id === id ? { ...t, status: 'pago', method: mId, parcelas: parcelas || t.parcelas || null, taxaMaquininha: feeVal, conta: conta || t.conta || null, paidAt: dataPg } : t)] };
   save(next);
   return { ok: true, taxa: feeVal, fee: feeN };
 };

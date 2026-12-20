@@ -202,12 +202,34 @@ function vacLinkEstoque(rec) {
   return { temEstoque: ids.length > 0, baixados, pendentes };
 }
 
+/* Próximas doses de um paciente, em ordem — UMA fonte só: a aba
+   Vacinação e o cartão de vacinas do Resumo (PrResumo) leem daqui.
+   (Antes o Resumo tinha um cartão FIXO "V10 / Antirrábica — Em dia"
+   para qualquer paciente, sem ler vacina nenhuma.) */
+function vacAgendadas(vaccines) {
+  return (vaccines || []).filter((v) => v.proxima).map((v) => ({ ...v, st: vStatus(v.proxima) }))
+    .filter((v) => v.st).sort((a, b) => (vParse(a.proxima) || 0) - (vParse(b.proxima) || 0));
+}
+/* Lembrete de próxima dose pelo caminho que o app já usa nos outros
+   envios manuais (WaTemplatesModal e as ações rápidas do Resumo):
+   monta o link wa.me com o texto pronto para o usuário DISPARAR —
+   nada é "enviado" automaticamente por aqui. Sem telefone do
+   responsável, devolve null e a tela avisa em vez de fingir envio. */
+function vacWaLembrete(patient, vac) {
+  const phone = (patient && (patient.whats || patient.phone)) || '';
+  if (!String(phone).replace(/\D/g, '')) return null;
+  const msg = `Olá ${patient.owner || ''}! Lembrete: a próxima dose da vacina ${vac.tipo} de ${patient.name} está prevista para ${vac.proxima}. Agende com antecedência! 🐾`;
+  const link = (typeof window !== 'undefined' && window.vtWaLink)
+    ? window.vtWaLink(phone, msg)
+    : ('https://wa.me/' + String(phone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msg));
+  return link ? { phone, msg, link } : null;
+}
+
 /* ---------- Aba Vacinação ---------- */
 function VacinaTab({ p, vaccines, onSave, vet, atId }) {
   const [modal, setModal] = vUse(false);
   const list = [...vaccines].sort((a, b) => (vParse(b.aplicacao) || 0) - (vParse(a.aplicacao) || 0));
-  const agendadas = vaccines.filter((v) => v.proxima).map((v) => ({ ...v, st: vStatus(v.proxima) }))
-    .filter((v) => v.st).sort((a, b) => (vParse(a.proxima) || 0) - (vParse(b.proxima) || 0));
+  const agendadas = vacAgendadas(vaccines);
   const atrasadas = agendadas.filter((v) => v.st.cls === 'red').length;
   const proximas = agendadas.filter((v) => v.st.cls === 'amber').length;
 
@@ -284,7 +306,7 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
                 <div style={{ flex: 1 }}><b>{v.tipo}</b><i>{(VAC_INTERVALS.find((x) => x.id === v.protocolo) || {}).label || v.protocolo} · 📅 na agenda · lembrete ao responsável em {vReminder(v.proxima)}</i></div>
                 <span className="vac-due">{v.proxima}</span>
                 <span className={`vt-tag ${v.st.cls === 'red' ? 'red' : v.st.cls === 'amber' ? 'amber' : 'teal'}`}>{v.st.label} · {v.st.txt}</span>
-                <button className="pr-qbtn" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => window.vtToast(`Confirmação de vacinação enviada ao responsável ${p.owner} via WhatsApp.`, 'ok')}>💬 Confirmar</button>
+                <button className="pr-qbtn" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => { const r = vacWaLembrete(p, v); if (!r) { window.vtToast('Responsável sem número de WhatsApp cadastrado.', 'err'); return; } window.open(r.link, '_blank', 'noopener'); }}>💬 Avisar no WhatsApp</button>
               </div>
             ))}
           </div>
