@@ -692,12 +692,19 @@ window.vtAlertaPerdaPeso = function (patient, data) {
    permite VINCULAR cada exame ao paciente certo com 1 toque
    (quando o nome gravado no exame casa com um registro, ele já vem
    sugerido; senão, escolhe-se na lista). Vincular MOVE o exame
-   para a chave do paciente — sem duplicar. */
+   para a chave do paciente — sem duplicar.
+   p43: o aviso tem ESCOPO DE CONTA (a varredura filtra exames de
+   outras contas e legados para quem não tem pacientes), cada item
+   pode ser DISPENSADO ("Ignorar este aviso") sem apagar o exame,
+   e sem pacientes o banner nem renderiza. */
 function OdontoOrfaosBanner({ patients, onLinked }) {
   const [tick, setTick] = vtUseState(0);
   const [sel, setSel] = vtUseState({});
   void tick;
   if (!window.vtOdontoOrfaos || !window.vtOdontoVincularOrfao) return null;
+  /* p43 — sem pacientes não há aviso: nada para vincular e o exame
+     pode nem ser desta conta. Conta nova/vazia não vê nada. */
+  if (!(patients || []).length) return null;
   const orfaos = window.vtOdontoOrfaos(patients || []);
   if (!orfaos.length) return null;
   const vincular = (o, entry, targetId) => {
@@ -709,6 +716,17 @@ function OdontoOrfaosBanner({ patients, onLinked }) {
       if (onLinked) onLinked(targetId);
     } else {
       window.vtToast('Não foi possível vincular este exame agora.', 'err');
+    }
+  };
+  /* p43 — dispensar NÃO apaga o exame: ele continua salvo neste
+     aparelho; só o aviso some para esta conta (e volta se o exame
+     for regravado/editado). */
+  const ignorar = (o, entry) => {
+    if (window.vtOdontoIgnorarOrfao && window.vtOdontoIgnorarOrfao(o.keyId, entry)) {
+      window.vtToast('Aviso ignorado para este exame. Ele continua salvo neste aparelho.', 'ok');
+      setTick((t) => t + 1);
+    } else {
+      window.vtToast('Não foi possível ignorar este aviso agora.', 'err');
     }
   };
   return (
@@ -728,6 +746,7 @@ function OdontoOrfaosBanner({ patients, onLinked }) {
               {(patients || []).map((pp) => <option key={pp.id} value={pp.id}>{pp.name}</option>)}
             </select>
             <button className="vt-btn-primary" style={{ padding: '6px 13px', fontSize: 12.5 }} onClick={() => vincular(o, entry, target)}>Vincular a este paciente</button>
+            <button type="button" title="Some da lista sem apagar o exame" style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline', padding: '6px 4px' }} onClick={() => ignorar(o, entry)}>Ignorar este aviso</button>
           </div>
         );
       }))}

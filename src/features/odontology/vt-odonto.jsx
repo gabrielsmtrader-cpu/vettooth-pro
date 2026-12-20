@@ -258,7 +258,9 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
       : 'Sem anormalidades';
     const entry = { id, date: new Date().toLocaleDateString('pt-BR'), vet: (window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe'),
       species, speciesLabel: window.OD_SPECIES[species].label, total, anorm, tratados, summary,
-      marks: JSON.parse(JSON.stringify(marks)), shapes: JSON.parse(JSON.stringify(shapes)) };
+      marks: JSON.parse(JSON.stringify(marks)), shapes: JSON.parse(JSON.stringify(shapes)),
+      /* p43 — carimbo da conta que arquivou (escopo da varredura de órfãos) */
+      accountEmail: (window.vtOdontoContaEmail ? window.vtOdontoContaEmail() : '') };
     const next = [entry, ...history];
     setHistory(next); odStore(`vt-odonto-hist:${patientId}`, next);
     setMarks({}); setShapes([]); setSelected(null);

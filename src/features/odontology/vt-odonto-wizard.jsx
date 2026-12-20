@@ -2491,6 +2491,10 @@
            continua sendo a fonte; o campo facilita a recuperação
            de órfãos e a conferência do vínculo). */
         patientId: wiz.patientId,
+        /* p43 — carimbo da CONTA logada que salvou o exame (NÃO é o
+           ownerEmail do entry, que é o e-mail do tutor): a varredura
+           de órfãos só mostra exame carimbado para a própria conta. */
+        accountEmail: vtOdontoContaEmail(),
         /* p29 — identidade do volante gravada no exame: reabrir o
            laudo restaura a clínica e a escolha de valores. */
         volante: !!wiz.volante,
@@ -2602,11 +2606,84 @@
     return false;
   }
 
-  /* Varredura de órfãos: [{ keyId, entries }] — só chaves com exames
-     e sem paciente correspondente no workspace. */
-  function vtOdontoOrfaos(patients) {
+  /* ─── Rodada Aviso de Órfãos — Escopo por Conta (p43) ─────
+     A varredura da p39 comparava as chaves do NAVEGADOR com os
+     pacientes da conta logada, sem saber de quem era o exame:
+     num navegador já usado por outra conta/testes, o exame alheio
+     virava "órfão" da conta nova (foto de 19/12: usuária nova, zero
+     pacientes, recebida pelo aviso de um exame de teste que não era
+     dela — sem paciente para vincular e sem como dispensar).
+     Correções:
+     1. Todo exame novo nasce com o carimbo da conta (accountEmail
+        — o e-mail da SESSÃO; não confundir com o ownerEmail do
+        exame, que é o e-mail do tutor). Exame carimbado de OUTRA
+        conta nunca aparece como órfão para esta.
+     2. Exame LEGADO sem carimbo (ex.: o do Alfajor, salvo antes
+        da p43) só aparece se o workspace tiver ao menos 1 paciente
+        — contexto plausível de ser do mesmo usuário. Conta nova/
+        vazia não vê aviso de exame sem carimbo.
+     3. Dispensa por exame ("Ignorar este aviso"): some da lista
+        SEM apagar o exame; a dispensa é por conta + chave + id do
+        exame, guardando a assinatura do conteúdo — se o exame for
+        regravado/editado, o aviso pode voltar. */
+
+  /* E-mail da conta logada (sessão), normalizado. '' se não houver. */
+  function vtOdontoContaEmail() {
+    try {
+      const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || null;
+      return String((u && u.email) || '').trim().toLowerCase();
+    } catch (e) { return ''; }
+  }
+
+  function vtOdontoNormEmail(v) { return String(v || '').trim().toLowerCase(); }
+
+  /* Assinatura barata do conteúdo do exame (tamanho + hash do JSON):
+     muda quando o exame é regravado ou editado. */
+  function vtOdontoEntrySig(entry) {
+    try {
+      const s = JSON.stringify(entry || {});
+      let h = 0;
+      for (let i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
+      return s.length + ':' + (h >>> 0).toString(36);
+    } catch (e) { return ''; }
+  }
+
+  /* Dispensas DESTA conta: { '<keyId>|<entryId>': '<sig>' } no
+     localStorage, em chave própria por conta (os exames também são
+     locais ao aparelho — a dispensa acompanha o mesmo escopo e
+     nunca vaza para outra conta do mesmo navegador). */
+  function vtOdontoIgnoradosKey(conta) { return 'vt-odonto-ignorados:' + (conta || ''); }
+  function vtOdontoIgnorados(conta) {
+    try {
+      const o = JSON.parse(localStorage.getItem(vtOdontoIgnoradosKey(conta)) || '{}');
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    } catch (e) { return {}; }
+  }
+
+  /* "Ignorar este aviso" para UM exame órfão: grava a dispensa
+     (conta + chave + id + assinatura atual do exame) e devolve
+     true se gravou. O exame NÃO é apagado nem movido. */
+  function vtOdontoIgnorarOrfao(keyId, entry, contaEmail) {
+    if (!keyId || !entry) return false;
+    const conta = contaEmail !== undefined && contaEmail !== null ? vtOdontoNormEmail(contaEmail) : vtOdontoContaEmail();
+    const map = vtOdontoIgnorados(conta);
+    map[keyId + '|' + (entry.id || '')] = vtOdontoEntrySig(entry);
+    try { localStorage.setItem(vtOdontoIgnoradosKey(conta), JSON.stringify(map)); return true; }
+    catch (e) { return false; }
+  }
+
+  /* Varredura de órfãos com escopo de conta: [{ keyId, entries }] —
+     só chaves sem paciente correspondente no workspace, e dentro
+     delas só os exames VISÍVEIS para a conta logada:
+     - com carimbo (accountEmail): só os da própria conta;
+     - sem carimbo (legado): só se o workspace tiver paciente(s);
+     - dispensados e inalterados: fora da lista. */
+  function vtOdontoOrfaos(patients, contaEmail) {
+    const conta = contaEmail !== undefined && contaEmail !== null ? vtOdontoNormEmail(contaEmail) : vtOdontoContaEmail();
+    const lista = patients || [];
     const ids = {};
-    (patients || []).forEach((p) => { if (p && p.id) ids[p.id] = 1; });
+    lista.forEach((p) => { if (p && p.id) ids[p.id] = 1; });
+    const ignorados = vtOdontoIgnorados(conta);
     const out = [];
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -2614,7 +2691,15 @@
         if (!k || k.indexOf('vt-odonto-hist:') !== 0) continue;
         const keyId = k.slice('vt-odonto-hist:'.length);
         if (ids[keyId]) continue;
-        const entries = vtOdontoReadHist(keyId);
+        const entries = vtOdontoReadHist(keyId).filter((e) => {
+          if (!e) return false;
+          const dono = vtOdontoNormEmail(e.accountEmail);
+          if (dono) { if (!conta || dono !== conta) return false; }
+          else if (!lista.length) return false;
+          const ig = ignorados[keyId + '|' + (e.id || '')];
+          if (ig !== undefined && ig === vtOdontoEntrySig(e)) return false;
+          return true;
+        });
         if (entries.length) out.push({ keyId, entries });
       }
     } catch (e) { /* localStorage indisponível */ }
@@ -2645,7 +2730,11 @@
     dst.forEach((e) => { if (e && e.id) dstIds[e.id] = 1; });
     const merged = dst.slice();
     let moved = 0;
-    sel.forEach((e) => { if (e && e.id && dstIds[e.id]) return; merged.unshift(e); moved += 1; });
+    /* p43 — o exame vinculado passa a ser DESTA conta: regrava o
+       carimbo para a conta logada (se um dia o paciente for
+       excluído, o exame volta como órfão da conta certa). */
+    const contaVinculo = vtOdontoContaEmail();
+    sel.forEach((e) => { if (e && e.id && dstIds[e.id]) return; if (e && contaVinculo) e.accountEmail = contaVinculo; merged.unshift(e); moved += 1; });
     const selIds = {};
     sel.forEach((e) => { if (e && e.id) selIds[e.id] = 1; });
     const rest = src.filter((e) => !(e && selIds[e.id]));
@@ -2659,5 +2748,5 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao });
 })();
