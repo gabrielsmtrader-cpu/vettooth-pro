@@ -14,6 +14,16 @@
    a navegação ganhou portão: voltar é livre, avançar (Continuar
    ou clique numa bolinha futura já destravada) exige o passo
    atual válido — doneSteps/furthest/goTo no overlay.
+   p59 (correções do teste E2E de 20/12): "Decidir depois"
+   grava a decisão (o assistente não reabre sozinho); sem
+   planos configurados o passo 5 não exige método de
+   pagamento; os serviços gerados no passo 3 herdam a
+   duração do tipo e nunca nascem com nome duplicado; a
+   caixinha do passo 2 não usa mais a cor da especialidade
+   desmarcada (a Cardiologia parecia erro); os textos de
+   ajuda do assistente ganham quebra de palavras longas
+   para nunca vazarem do painel.
+
    Adendo da p56: o passo 3 segue a mesma lei — o editor de
    modelo é o VtModeloConsultaEditor compartilhado com
    Configurações › Modelos de consulta (anamnese, roteiro e
@@ -240,7 +250,7 @@
     backdrop: { position: 'fixed', inset: 0, background: 'rgba(10,26,43,.55)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 },
     panel: { background: 'var(--bg, #f6f8fa)', width: 'min(1060px, 96vw)', height: 'min(92vh, 100%)', maxHeight: '94vh', borderRadius: 18, boxShadow: '0 24px 70px rgba(0,0,0,.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
     head: { padding: '18px 24px 10px', background: 'var(--card, #fff)', borderBottom: '1px solid var(--line, #e2e8f0)' },
-    body: { padding: '18px 24px', overflowY: 'auto', flex: 1 },
+    body: { padding: '18px 24px', overflowY: 'auto', flex: 1, overflowWrap: 'break-word' },
     foot: { padding: '13px 24px', background: 'var(--card, #fff)', borderTop: '1px solid var(--line, #e2e8f0)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
     inp: { width: '100%', padding: '8px 11px', border: '1px solid var(--line, #dbe2ea)', borderRadius: 9, fontSize: 14, background: 'var(--card, #fff)', color: 'var(--ink, #16324a)' },
     lbl: { display: 'block', fontSize: 12.5, fontWeight: 700, color: 'var(--muted, #64748b)', marginBottom: 5 },
@@ -249,7 +259,7 @@
     row3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 13 },
     card: { background: 'var(--card, #fff)', border: '1px solid var(--line, #e2e8f0)', borderRadius: 13, padding: '15px 17px', marginBottom: 14 },
     h: { fontSize: 19, fontWeight: 800, color: 'var(--ink, #16324a)', margin: '0 0 4px' },
-    sub: { fontSize: 13, color: 'var(--muted, #64748b)', margin: '0 0 14px', lineHeight: 1.5 },
+    sub: { fontSize: 13, color: 'var(--muted, #64748b)', margin: '0 0 14px', lineHeight: 1.5, overflowWrap: 'break-word' },
     btn: { border: 0, borderRadius: 10, padding: '11px 20px', background: 'var(--teal, #14a8a0)', color: '#fff', fontWeight: 800, fontSize: 14, cursor: 'pointer' },
     btnGhost: { border: '1px solid var(--line, #dbe2ea)', borderRadius: 10, padding: '10px 17px', background: 'var(--card, #fff)', color: 'var(--ink, #16324a)', fontWeight: 700, fontSize: 14, cursor: 'pointer' },
     btnLink: { border: 0, background: 'none', color: 'var(--teal, #14a8a0)', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', padding: '6px 4px' },
@@ -440,6 +450,10 @@
       const inv = data.inventory || [];
       const vh = window.vtPricingCfg ? (Number(window.vtPricingCfg().valorHora) || 0) : 0;
       const cat = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
+      /* Nomes já tomados (catálogo atual + os que este salvamento
+         criar, entre todos os tipos da tela): serviço gerado no
+         passo 3 nunca nasce com nome idêntico a outro (E2E 20/12). */
+      const nomesUsados = new Set(cat.map((s) => String(s.nome || '')));
       let changed = false;
       const out = [];
       ct3.rows.forEach((r) => {
@@ -457,7 +471,18 @@
           window.vtSaveServiceItem(item);
         });
         plan.creates.forEach((c) => {
-          const saved = window.vtSaveServiceItem({ nome: c.nome, tipo: 'Procedimento', preco: c.preco, custo: 0, insumos: [], tempoMin: 0, ativo: true });
+          let nome = c.nome;
+          if (nomesUsados.has(nome)) {
+            const sufSlot = { base: ' Geral', cao: ' Cães', gato: ' Felinos', equino: ' Equinos' }[c.slot] || '';
+            if (sufSlot && nome.slice(-sufSlot.length) !== sufSlot) nome += sufSlot;
+            let k = 2;
+            while (nomesUsados.has(nome)) { nome = c.nome + (sufSlot && c.nome.slice(-sufSlot.length) !== sufSlot ? sufSlot : '') + ' (' + k + ')'; k += 1; }
+          }
+          nomesUsados.add(nome);
+          /* tempoMin herda a DURAÇÃO DO TIPO (r.dur): antes nascia
+             sempre 0 e o passo 4 mostrava duração 0 em todos os
+             procedimentos gerados daqui (E2E 20/12). */
+          const saved = window.vtSaveServiceItem({ nome, tipo: 'Procedimento', preco: c.preco, custo: 0, insumos: [], tempoMin: Number(r.dur) || 0, ativo: true });
           if (saved && saved.id) finalLinks[c.slot] = saved.id;
         });
         if (plan.updates.length || plan.creates.length) changed = true;
@@ -491,9 +516,10 @@
       return true;
     };
     const concluir = () => {
-      /* Passo 5 (adendo do Gabriel): o teste gratuito exige o método
-         de pagamento cadastrado ANTES; durante o teste nada é
-         cobrado; o plano só é obrigatório se a vitrine estiver
+      /* Passo 5 (adendo do Gabriel): com planos configurados, o
+         teste gratuito exige o método de pagamento cadastrado
+         ANTES; durante o teste nada é cobrado; o plano só é
+         obrigatório se a vitrine estiver
          configurada (sem planos configurados, o trial começa sem
          plano escolhido — estado honesto, sem valor fictício).
          NENHUMA cobrança acontece aqui: sem gateway nesta fase, o
@@ -503,19 +529,48 @@
       const plano = ct5.planos.find((p) => p.id === planoId) || null;
       if (ct5.planos.length && !plano) { setErro('Escolha o plano que você quer para depois do teste — dá para trocar ou cancelar quando quiser.'); return; }
       const agora = new Date();
+      /* Sem planos configurados (correção E2E 20/12): não há valor
+         nem cobrança futura para garantir, então o método de
+         pagamento NÃO é exigido — o trial começa sem ele
+         (pagamento null, o estado que o vtSaasMontarTrial já
+         previa para a vitrine vazia) e o passo 5 deixa de ser um
+         beco sem saída. Se a pessoa preencher o método mesmo
+         assim, ele é validado e gravado como hoje; preenchimento
+         PARCIAL continua erro claro, para ninguém achar que
+         cadastrou o que não cadastrou. Com planos configurados,
+         vale a regra da p41: plano + método obrigatórios. */
+      const semPlanos = ct5.planos.length === 0;
+      const metodoPreenchido = metodo === 'cartao'
+        ? !!(String(card.nome || '').trim() || String(card.numero || '').trim() || String(card.validade || '').trim() || String(card.cvv || '').trim())
+        : !!String(pixChave || '').trim();
       let pagamento = null;
-      if (metodo === 'cartao') {
-        if (!String(card.nome || '').trim()) { setErro('Informe o nome do titular do cartão.'); return; }
-        const v = window.vtCardValido(card.numero, card.validade, card.cvv);
-        if (!v.ok) { setErro(v.erro); return; }
-        pagamento = { metodo: 'cartao', cartao_bandeira: window.vtCardBandeira(card.numero), cartao_final: window.vtCardDigitos(card.numero).slice(-4), cartao_nome: String(card.nome).trim(), cadastrado_em: agora.toISOString() };
-      } else {
-        if (String(pixChave || '').trim().length < 3) { setErro('Informe a sua chave Pix para a cobrança ao fim do teste.'); return; }
-        pagamento = { metodo: 'pix', pix_chave: String(pixChave).trim(), cadastrado_em: agora.toISOString() };
+      if (!semPlanos || metodoPreenchido) {
+        if (metodo === 'cartao') {
+          if (!String(card.nome || '').trim()) { setErro('Informe o nome do titular do cartão.'); return; }
+          const v = window.vtCardValido(card.numero, card.validade, card.cvv);
+          if (!v.ok) { setErro(v.erro); return; }
+          pagamento = { metodo: 'cartao', cartao_bandeira: window.vtCardBandeira(card.numero), cartao_final: window.vtCardDigitos(card.numero).slice(-4), cartao_nome: String(card.nome).trim(), cadastrado_em: agora.toISOString() };
+        } else {
+          if (String(pixChave || '').trim().length < 3) { setErro('Informe a sua chave Pix para a cobrança ao fim do teste.'); return; }
+          pagamento = { metodo: 'pix', pix_chave: String(pixChave).trim(), cadastrado_em: agora.toISOString() };
+        }
       }
       window.vtSaasIniciarTrial({ plano, ciclo, pagamento });
       window.vtOnboardingSaveCfg({ pending: false, done: true, doneAt: agora.toISOString() });
       if (window.vtToast) window.vtToast('Teste gratuito iniciado: ' + ct5.trialDias + ' dias com acesso total. Bom trabalho!', 'ok');
+      if (onDone) onDone();
+    };
+    /* "Decidir depois" (correção E2E 20/12): adiar é uma DECISÃO
+       gravada, como no concluir() — antes o botão só fechava o
+       assistente, o gatilho (vtOnboardingPending) continuava
+       verdadeiro e ele reabria do passo 1 a cada recarregamento.
+       Grava pending:false + done:true, com a marca `adiado` para
+       o histórico distinguir de quem concluiu pelo trial. O
+       assistente não reabre sozinho; o que já foi preenchido
+       (clínica, especialidades, tipos) ficou salvo nos seus
+       lugares e segue ajustável nas Configurações. */
+    const decidirDepois = () => {
+      window.vtOnboardingSaveCfg({ pending: false, done: true, adiado: true, doneAt: new Date().toISOString() });
       if (onDone) onDone();
     };
     /* Portão de avanço (p56): salvar o passo atual É validá-lo —
@@ -594,10 +649,15 @@
           {boot.models.filter((m) => m.id !== 'livre').map((m) => {
             const on = specs.indexOf(m.id) >= 0;
             const c = m.color || '#14a8a0';
+            /* A caixinha desmarcada NÃO usa a cor da especialidade:
+               a Cardiologia é vermelha (#dc2626) e a borda colorida
+               permanente parecia erro de campo (E2E 20/12).
+               Desmarcada = borda neutra; a cor só aparece marcada
+               (fundo + borda da caixinha) e na borda do cartão. */
             return (
               <button key={m.id} onClick={() => toggleSpec(m.id)} style={{ textAlign: 'left', padding: '15px 16px', borderRadius: 13, border: `2px solid ${on ? c : 'var(--line, #e2e8f0)'}`, background: on ? `${c}0d` : 'var(--card, #fff)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 7 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                  <span style={{ width: 21, height: 21, borderRadius: 6, border: `2px solid ${c}`, background: on ? c : 'transparent', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800 }}>{on ? '✓' : ''}</span>
+                  <span style={{ width: 21, height: 21, borderRadius: 6, border: `2px solid ${on ? c : 'var(--line, #cbd5e1)'}`, background: on ? c : 'transparent', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800 }}>{on ? '✓' : ''}</span>
                   <b style={{ fontSize: 14.5, color: 'var(--ink, #16324a)' }}>{m.label}</b>
                 </span>
                 {m.desc ? <span style={{ fontSize: 12, color: 'var(--muted, #64748b)', lineHeight: 1.45 }}>{m.desc}</span> : null}
@@ -753,20 +813,31 @@
     const step5 = (
       <div>
         <h2 style={S.h}>Escolha seu plano e comece o teste gratuito</h2>
-        <p style={S.sub}>Último passo. Cadastre sua forma de pagamento e comece agora o <b>teste gratuito de {ct5.trialDias} dias</b> com <b>acesso total</b> ao VetTooth Pro.</p>
+        <p style={S.sub}>{ct5.planos.length === 0
+          ? <>Último passo. Comece agora o <b>teste gratuito de {ct5.trialDias} dias</b> com <b>acesso total</b> ao VetTooth Pro — os planos ainda estão sendo configurados, então <b>nenhuma forma de pagamento é pedida agora</b>.</>
+          : <>Último passo. Cadastre sua forma de pagamento e comece agora o <b>teste gratuito de {ct5.trialDias} dias</b> com <b>acesso total</b> ao VetTooth Pro.</>}</p>
         <div style={{ ...S.card, borderColor: 'var(--teal, #14a8a0)', background: 'rgba(20,168,160,.06)' }}>
           <b style={{ fontSize: 14, color: 'var(--ink, #16324a)' }}>Como funciona o teste</b>
           <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--muted, #64748b)', lineHeight: 1.65 }}>
             <li>Durante os {ct5.trialDias} dias de teste, <b>nada é cobrado</b> — e você usa o plano completo, com acesso total.</li>
             <li>Se <b>cancelar dentro do período de teste</b>, <b>nada é cobrado</b>.</li>
-            <li>Se não cancelar, ao fim do teste o <b>primeiro mês</b> do plano escolhido é cobrado automaticamente no método cadastrado.</li>
-            <li>Por isso o cadastro do método de pagamento é obrigatório já no teste: é ele que garante a sua continuidade, sem interromper o seu trabalho.</li>
+            {ct5.planos.length === 0 ? (
+              <React.Fragment>
+                <li>Os <b>planos ainda estão sendo configurados</b>: quando forem publicados, você escolhe o seu — <b>nenhuma cobrança existe antes dessa escolha</b>.</li>
+                <li>Por isso, <b>nenhuma forma de pagamento é pedida agora</b>: ela só é cadastrada quando você escolher um plano.</li>
+              </React.Fragment>
+            ) : (
+              <React.Fragment>
+                <li>Se não cancelar, ao fim do teste o <b>primeiro mês</b> do plano escolhido é cobrado automaticamente no método cadastrado.</li>
+                <li>Por isso o cadastro do método de pagamento é obrigatório já no teste: é ele que garante a sua continuidade, sem interromper o seu trabalho.</li>
+              </React.Fragment>
+            )}
           </ul>
         </div>
         {ct5.planos.length === 0 ? (
           <div style={S.card}>
             <b style={{ fontSize: 14, color: 'var(--ink, #16324a)' }}>Planos em configuração</b>
-            <p style={{ fontSize: 13, color: 'var(--muted, #64748b)', lineHeight: 1.55, margin: '7px 0 0' }}>Os planos e valores estão sendo configurados e serão publicados em breve — nenhum valor é cobrado ou prometido antes disso. Você já pode cadastrar sua forma de pagamento e começar o teste gratuito com acesso total; quando os planos forem publicados, você escolhe o seu.</p>
+            <p style={{ fontSize: 13, color: 'var(--muted, #64748b)', lineHeight: 1.55, margin: '7px 0 0' }}>Os planos e valores estão sendo configurados e serão publicados em breve — nenhum valor é cobrado ou prometido antes disso. Você já pode começar o teste gratuito com acesso total, <b>sem cadastrar forma de pagamento</b>; quando os planos forem publicados, você escolhe o seu e cadastra o pagamento.</p>
           </div>
         ) : (
           <div>
@@ -792,7 +863,8 @@
           </div>
         )}
         <div style={S.card}>
-          <b style={{ fontSize: 14, color: 'var(--ink, #16324a)' }}>Forma de pagamento</b>
+          <b style={{ fontSize: 14, color: 'var(--ink, #16324a)' }}>{ct5.planos.length === 0 ? 'Forma de pagamento (opcional por enquanto)' : 'Forma de pagamento'}</b>
+          {ct5.planos.length === 0 ? <p style={{ fontSize: 12.5, color: 'var(--muted, #64748b)', lineHeight: 1.55, margin: '6px 0 0' }}>Enquanto os planos não são publicados, este cadastro é <b>opcional</b>: pode deixar em branco e começar o teste agora. Se preencher, preencha por completo — ele fica guardado para quando você escolher o plano.</p> : null}
           <div style={{ display: 'flex', gap: 8, margin: '11px 0 13px', flexWrap: 'wrap' }}>
             {[['cartao', 'Cartão de crédito'], ['pix', 'Pix']].map(([id, l]) => (
               <button key={id} onClick={() => setMetodo(id)} style={{ ...(metodo === id ? S.btn : S.btnGhost), padding: '9px 16px' }}>{l}</button>
@@ -835,7 +907,7 @@
             {step > 1 ? <button style={S.btnGhost} onClick={back}>← Voltar</button> : null}
             <span style={{ flex: 1 }} />
             {step === 4 ? <button style={S.btnLink} onClick={() => { setErro(''); markDone(4); setStep(5); }}>Pular por agora</button> : null}
-            {step === 5 ? <button style={S.btnLink} onClick={() => { if (onDone) onDone(); }}>Decidir depois</button> : null}
+            {step === 5 ? <button style={S.btnLink} onClick={decidirDepois}>Decidir depois</button> : null}
             {step < 5 ? <button style={S.btn} onClick={next}>Continuar →</button> : <button style={S.btn} onClick={concluir}>Começar meu teste gratuito ✓</button>}
           </div>
         </div>
