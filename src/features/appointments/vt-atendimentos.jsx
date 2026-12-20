@@ -1190,7 +1190,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   const agendaExtra = agenda
     .filter((ev) => ev.patient && agIsAgendado(ev.status) && !ev._mirroredAtId)
     .map((ev) => {
-      const p = patients.find((x) => x.name === ev.patient) || {};
+      const p = patients.find((x) => (ev.patientId && x.id === ev.patientId) || x.name === ev.patient) || {}; // p70: ID primeiro (o evento passou a gravar patientId)
       return {
         id: 'AG:' + ev.id, _fromAgenda: true, _agId: ev.id,
         patientName: ev.patient, patientId: p.id || null,

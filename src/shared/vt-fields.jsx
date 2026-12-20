@@ -284,6 +284,67 @@ function vtPhoneComplete(v) { const d = onlyD(v); return d.length === 10 || d.le
 function vtCepComplete(v) { return onlyD(v).length === 8; }
 function vtChipComplete(v) { return onlyD(v).length === 15; }
 
+/* p70 (Bloco 6) — vínculo por ID, não por nome. O ID que o registro
+   tiver (patientId / atId / tutorId / clientId) é a via principal;
+   o nome vira fallback NORMALIZADO (trim + caixa + espaços) e só
+   vale SEM ambiguidade: se o nome é de mais de um paciente do
+   workspace, o registro sem ID não é atribuído a nenhum deles
+   (homônimos — os dois "Thor" — nunca trocam financeiro/agenda),
+   salvo quando a própria transação traz o responsável e ele
+   desempata. Caso real: a transação 'Belinha ' (espaço no fim)
+   não achava a paciente 'Belinha' e R$ 180 pendentes sumiam da
+   ficha — o trim do fallback resolve sem tocar no dado gravado. */
+function vtNormNome(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ' '); }
+function vtNomeEq(a, b) { const x = vtNormNome(a); return !!x && x === vtNormNome(b); }
+function vtPacienteUnicoPorNome(nome, patients) {
+  const n = vtNormNome(nome);
+  if (!n) return null;
+  const hits = (patients || []).filter((p) => p && vtNormNome(p.name) === n);
+  return hits.length === 1 ? hits[0] : null;
+}
+/* A transação t é do paciente p? ctx: { atIds:Set(ids dos
+   atendimentos de p), patients:[todos], atById:{id:atendimento} }.
+   atId que resolve para atendimento de OUTRO paciente VETA o
+   fallback por nome (o ID já disse de quem é). */
+function vtTxDoPaciente(t, p, ctx) {
+  if (!t || !p) return false;
+  if (t.patientId) return t.patientId === p.id;
+  const atIds = ctx && ctx.atIds;
+  if (t.atId && atIds && atIds.has(t.atId)) return true;
+  if (t.atId && ctx && ctx.atById) {
+    const at = ctx.atById[t.atId];
+    if (at && at.patientId && at.patientId !== p.id) return false;
+  }
+  if (t.patient && vtNomeEq(t.patient, p.name)) {
+    const all = (ctx && ctx.patients) || null;
+    if (!all) return true;
+    const unico = vtPacienteUnicoPorNome(t.patient, all);
+    if (unico) return unico.id === p.id;
+    if (t.owner && p.owner) return vtNomeEq(t.owner, p.owner);
+    return false;
+  }
+  return false;
+}
+/* O evento de agenda ev é do paciente p? (mesma régua da transação:
+   patientId do evento manda; nome é fallback sem ambiguidade) */
+function vtEventoDoPaciente(ev, p, ctx) {
+  if (!ev || !p) return false;
+  if (ev.patientId) return ev.patientId === p.id;
+  if (ev.patient && vtNomeEq(ev.patient, p.name)) {
+    const all = (ctx && ctx.patients) || null;
+    if (!all) return true;
+    const unico = vtPacienteUnicoPorNome(ev.patient, all);
+    if (unico) return unico.id === p.id;
+    if (ev.owner && p.owner) return vtNomeEq(ev.owner, p.owner);
+    return false;
+  }
+  return false;
+}
+/* p70 (Bloco 6) — cidade ÚNICA do responsável: a fonte é o endereço
+   (address.city); o campo avulso `city` é o legado e só vale quando
+   o endereço não tem cidade (nos dados reais os dois coincidem). */
+function vtCidadeDoResponsavel(o) { if (!o) return ''; return (o.address && o.address.city) || o.city || ''; }
+
 const EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'uol.com.br', 'bol.com.br'];
 
 /* ---------------- componente de campo ---------------- */
@@ -427,6 +488,7 @@ Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
   maskDoc, maskUF, VtLimites,
   validCPF, validCNPJ, validEmail, vtValidDateBR, vtValidUF, vtPhoneComplete, vtCepComplete, vtChipComplete, VT_UFS, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
+  vtNormNome, vtNomeEq, vtPacienteUnicoPorNome, vtTxDoPaciente, vtEventoDoPaciente, vtCidadeDoResponsavel,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
   vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });

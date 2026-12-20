@@ -82,7 +82,7 @@ function PatientsList({ patients, onOpen, onNew }) {
   const ag = d.agendaAppts || [];
   const fmtNext = (iso) => window.vtDate ? window.vtDate(iso) : (iso ? (() => { const dd = new Date(iso + 'T00:00:00'); return `${dd.getDate()}/${String(dd.getMonth() + 1).padStart(2, '0')}/${dd.getFullYear()}`; })() : '');
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
-  const nextOf = (p) => { const today = new Date().toISOString().slice(0, 10); return (ag.filter((a) => a.patient === p.name && a.status !== 'Cancelado' && (a.date || '') >= today).sort((a, b) => (a.date || '').localeCompare(b.date || '')))[0]; };
+  const nextOf = (p) => (window.vtProximosAgendamentos ? window.vtProximosAgendamentos(p, d, 1) : [])[0]; // p70: regra única (a da ficha) — antes era a regra fraca: nome exato, só data, incluindo realizado
   return (
     <div>
       <div className="vt-page-head vt-head-row">
@@ -583,6 +583,39 @@ function vtParseDateKey(d) {
    (VtStore.currentUser — nome; fallback: e-mail). Usado pelo histórico
    de sinais vitais/peso e pelos resultados de exames da ficha, para
    registrar QUEM lançou cada registro. */
+/* p70 (Bloco 6) — regra ÚNICA de "próximo agendamento" do paciente,
+   usada pelo cabeçalho da ficha, pelo card "Próximos Agendamentos" e
+   pelo selo "Próximo:" da lista (antes eram TRÊS regras: a do
+   cabeçalho era a certa desde a p60; o card aceitava o de hoje já
+   passado; a lista aceitava realizado e comparava só a data, em
+   UTC). A regra: agendamento FUTURO (data + hora, relógio LOCAL) e
+   NÃO concluído (status Realizado/Cancelado fora; evento espelhado
+   de atendimento finalizado fora; atendimento finalizado ligado
+   pelo _agId fora), do paciente por ID (vtEventoDoPaciente: o
+   patientId do evento manda, o nome é fallback sem ambiguidade).
+   Devolve os eventos ordenados por data+hora (limit fatia). */
+window.vtProximosAgendamentos = function (p, data, limit) {
+  if (!p) return [];
+  const d = data || {};
+  const ag = Array.isArray(d.agendaAppts) ? d.agendaAppts : [];
+  const ats = Array.isArray(d.atendimentos) ? d.atendimentos : [];
+  const atPorId = {};
+  ats.forEach((a) => { if (a && a.id) atPorId[a.id] = a; });
+  const concluido = (ev) => {
+    if (!ev) return true;
+    if (ev.status === 'Realizado' || ev.status === 'Cancelado') return true;
+    if (ev._mirroredAtId && atPorId[ev._mirroredAtId] && atPorId[ev._mirroredAtId].status === 'finalizado') return true;
+    return ats.some((a) => a && a._agId === ev.id && a.status === 'finalizado');
+  };
+  const agora = new Date();
+  const hojeISO = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0') + '-' + String(agora.getDate()).padStart(2, '0');
+  const horaAtual = agora.getHours() + agora.getMinutes() / 60;
+  const ctx = { patients: Array.isArray(d.patients) ? d.patients : [] };
+  const fut = ag.filter((ev) => ev && !concluido(ev) && window.vtEventoDoPaciente && window.vtEventoDoPaciente(ev, p, ctx))
+    .filter((ev) => (ev.date || '') > hojeISO || ((ev.date || '') === hojeISO && (Number(ev.start) || 0) > horaAtual))
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || ((Number(a.start) || 0) - (Number(b.start) || 0)));
+  return limit ? fut.slice(0, limit) : fut;
+};
 window.vtAutorAtual = function () {
   try {
     const u = window.VtStore && window.VtStore.currentUser ? window.VtStore.currentUser() : null;
@@ -1035,29 +1068,12 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const lastOdoData = lastOdo ? (/^\d{4}-\d{2}-\d{2}/.test(lastOdo.date || '') ? (String(lastOdo.date).slice(8, 10) + '/' + String(lastOdo.date).slice(5, 7) + '/' + String(lastOdo.date).slice(0, 4)) : (lastOdo.date || '—')) : '';
   const lastOdoDesc = lastOdo ? ((lastOdo.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || lastOdo.summary || 'Exame odontológico') : '';
   const proximaConsulta = (() => {
-    const d = window.VtStore && window.VtStore.getData();
-    /* p60: próxima consulta = agendamento FUTURO (data + hora) e NÃO
-       concluído. Antes o filtro só excluía 'Cancelado' e comparava
-       só a DATA: o evento de hoje de manhã, já realizado, seguia
-       exibido como "Próxima Consulta" o dia inteiro (achado do E2E
-       de 20/12). Concluído = status 'Realizado' no evento OU
-       atendimento finalizado ligado a ele (_agId / _mirroredAtId) —
-       o cruzamento cobre também os eventos antigos que a
-       finalização de antes não marcava. */
-    const atPorId = {};
-    ((d && d.atendimentos) || []).forEach((a) => { if (a && a.id) atPorId[a.id] = a; });
-    const concluido = (ev) => {
-      if (!ev) return false;
-      if (ev.status === 'Realizado' || ev.status === 'Cancelado') return true;
-      if (ev._mirroredAtId && atPorId[ev._mirroredAtId] && atPorId[ev._mirroredAtId].status === 'finalizado') return true;
-      return Object.keys(atPorId).some((id) => atPorId[id]._agId === ev.id && atPorId[id].status === 'finalizado');
-    };
-    const ag = ((d && d.agendaAppts) || []).filter((a) => a && a.patient === p.name && !concluido(a))
-      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || ((Number(a.start) || 0) - (Number(b.start) || 0)));
-    const agora = new Date();
-    const hojeISO = agora.toISOString().slice(0, 10);
-    const horaAtual = agora.getHours() + agora.getMinutes() / 60;
-    const fut = ag.find((a) => (a.date || '') > hojeISO || ((a.date || '') === hojeISO && (Number(a.start) || 0) > horaAtual));
+    /* p70 (Bloco 6): a regra é a ÚNICA (window.vtProximosAgendamentos)
+       — a mesma do card "Próximos Agendamentos" e da lista de
+       pacientes. A régua de futuro/não-concluído é a da p60; o que
+       muda é o casamento, que sai do nome exato para o ID
+       (vtEventoDoPaciente). */
+    const fut = (window.vtProximosAgendamentos ? window.vtProximosAgendamentos(p, pfStore, 1) : [])[0];
     if (!fut) return null;
     const dt = new Date(fut.date + 'T00:00:00');
     return `${dt.getDate()}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()} - ${fmtH ? fmtH(fut.start) : fut.start}`;
@@ -1289,8 +1305,17 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 // Totais somam TODAS as receitas do paciente (a lista
                 // exibida continua com as 5 mais recentes).
                 const atIdsPac = new Set(history.map((a) => a.id));
+                /* p70 (Bloco 6): o casamento da transação com o
+                   paciente é por ID (vtTxDoPaciente) — patientId, ou
+                   atId de um atendimento dele; o nome é fallback
+                   normalizado e sem ambiguidade. Era nome exato:
+                   'Belinha ' (espaço) não casava e os dois pacientes
+                   "Thor" dividiam o financeiro um do outro. */
+                const atPorIdPac = {};
+                ((d && d.atendimentos) || []).forEach((a) => { if (a && a.id) atPorIdPac[a.id] = a; });
+                const ctxTxPac = { atIds: atIdsPac, patients: (d && d.patients) || [], atById: atPorIdPac };
                 const pmPac = (v) => (window.vtParseMoney ? window.vtParseMoney(v) : (parseFloat(String(v == null ? '' : v).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || Number(v) || 0));
-                const txPacAll = txAll.filter((t) => (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type)) && (t.patient === p.name || t.patientId === p.id || (t.atId && atIdsPac.has(t.atId))));
+                const txPacAll = txAll.filter((t) => (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type)) && window.vtTxDoPaciente && window.vtTxDoPaciente(t, p, ctxTxPac));
                 const txPac = txPacAll.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
                 const isPagoPac = (t) => t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido';
                 const totalPago = txPacAll.filter(isPagoPac).reduce((s, t) => s + pmPac(t.value != null ? t.value : t.valor), 0);
@@ -1315,17 +1340,12 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               })()}
               {(() => {
                 const d = window.VtStore && window.VtStore.getData();
-                const agAll = (d && d.agendaAppts) || [];
-                /* Rodada Ficha Completa (Parte A4): "Próximos" é
-                   FUTURO de verdade — antes o card listava os 3
-                   primeiros por data (incl. o de hoje já realizado,
-                   espelhado de um atendimento finalizado) com selo
-                   verde fixo. Agora: só date >= hoje, fora cancelados
-                   e fora os já realizados; o selo mostra o status REAL
-                   do registro e o verde é só de "Confirmado". */
-                const hojeISO = new Date().toISOString().slice(0, 10);
-                const finIds = new Set(history.filter((h) => h.fechamento || h.status === 'finalizado').map((h) => h.id));
-                const agPac = agAll.filter((a) => a.patient === p.name && a.status !== 'Cancelado' && (a.date || '') >= hojeISO && !(a._mirroredAtId && finIds.has(a._mirroredAtId))).sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.start || '').localeCompare(String(b.start || ''))).slice(0, 3);
+                /* p70 (Bloco 6): o card usa a MESMA regra única do
+                   cabeçalho e da lista (window.vtProximosAgendamentos)
+                   — futuro com data+hora e não concluído, por ID.
+                   (A régua anterior deste card era a terceira regra:
+                   só data >= hoje, sem excluir 'Realizado'.) */
+                const agPac = window.vtProximosAgendamentos ? window.vtProximosAgendamentos(p, d, 3) : [];
                 if (!agPac.length) return null;
                 return (
                   <div className="vt-card pf-ocard">

@@ -443,7 +443,7 @@ function VtAddress({ value, onChange, label }) {
       <div className="vt-form-row">
         <VtField label="Bairro" value={a.district} onChange={set('district')} width="34%" limit={60} />
         <VtField label="Cidade" value={a.city} onChange={set('city')} width="46%" limit={60} />
-        <VtField label="Estado" value={a.state} onChange={set('state')} width="14%" mask="uf" />
+        <VtField label="Estado" value={a.state} onChange={set('state')} width="14%" mask="uf" validate="uf" />
       </div>
     </div>
   );

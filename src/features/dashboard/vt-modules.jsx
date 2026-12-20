@@ -1182,6 +1182,25 @@ function vtOrcamentoTotalTutor(o) {
   }
   return pm(o.total);
 }
+/* p70 (Bloco 6) — o paciente é DESTE responsável? O tutorId gravado
+   no paciente (transferência, p66) manda; sem ele, o nome do
+   responsável no paciente é o fallback, comparado NORMALIZADO
+   (trim/caixa) em vez de exato. */
+function vtPetDoTutor(p, owner) {
+  if (!p || !owner) return false;
+  if (p.tutorId) return !!owner.id && p.tutorId === owner.id;
+  return window.vtNomeEq ? window.vtNomeEq(p.owner, owner.name) : p.owner === owner.name;
+}
+/* p70 (Bloco 6) — fallback por nome de paciente SEM ambiguidade: o
+   nome (de atendimento/transação/orçamento sem ID) só é atribuído
+   quando é de UM único paciente no workspace inteiro e esse
+   paciente é deste responsável. Nome de homônimos (dois "Thor")
+   sem ID não entra em ficha nenhuma. */
+function vtNomeDePetUnico(nome, pets, patients) {
+  if (!nome || !window.vtPacienteUnicoPorNome) return false;
+  const u = window.vtPacienteUnicoPorNome(nome, patients);
+  return !!u && pets.some((p) => p.id === u.id);
+}
 function vtTutorResumo(owner, data) {
   const d = data || {};
   const patients = Array.isArray(d.patients) ? d.patients : [];
@@ -1189,17 +1208,21 @@ function vtTutorResumo(owner, data) {
   const txs = (d.fin && Array.isArray(d.fin.tx)) ? d.fin.tx : [];
   const orcs = Array.isArray(d.orcamentos) ? d.orcamentos : [];
   const nome = (owner && owner.name) || '';
-  const pets = patients.filter((p) => p && p.owner === nome);
+  /* p70 (Bloco 6): seleção por ID primeiro (tutorId/patientId/atId/
+     clientId); o nome é fallback normalizado e sem ambiguidade
+     (vtNomeDePetUnico). As FÓRMULAS abaixo não mudam — só quem entra
+     em cada conjunto. */
+  const pets = patients.filter((p) => p && vtPetDoTutor(p, owner));
   const petIds = pets.map((p) => p.id);
   const petNames = pets.map((p) => p.name);
-  const visits = ats.filter((a) => a && (petIds.includes(a.patientId) || petNames.includes(a.patient)))
+  const visits = ats.filter((a) => a && (petIds.includes(a.patientId) || vtNomeDePetUnico(a.patient || a.patientName, pets, patients)))
     .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
   const atIds = visits.map((a) => a.id);
-  const clientTx = txs.filter((t) => vtTxReceitaTutor(t) && (petIds.includes(t.patientId) || petNames.includes(t.patient) || (t.atId && atIds.includes(t.atId)) || t.owner === nome || (owner && owner.id && t.clientId === owner.id)));
+  const clientTx = txs.filter((t) => vtTxReceitaTutor(t) && (petIds.includes(t.patientId) || (t.atId && atIds.includes(t.atId)) || (t.owner && window.vtNomeEq && window.vtNomeEq(t.owner, nome)) || (owner && owner.id && t.clientId === owner.id) || vtNomeDePetUnico(t.patient, pets, patients)));
   const txPendentes = clientTx.filter((t) => !vtTxPagoTutor(t));
   const pendente = txPendentes.reduce((s, t) => s + vtTxValorTutor(t), 0);
   const totalPago = clientTx.filter(vtTxPagoTutor).reduce((s, t) => s + vtTxValorTutor(t), 0);
-  const orcamentos = orcs.filter((o) => o && (petIds.includes(o.patientId) || petNames.includes(o.patientName) || (o.atId && atIds.includes(o.atId))))
+  const orcamentos = orcs.filter((o) => o && (petIds.includes(o.patientId) || vtNomeDePetUnico(o.patientName, pets, patients) || (o.atId && atIds.includes(o.atId))))
     .map((o) => ({ id: o.id, patientId: o.patientId || null, patientName: o.patientName || '', atId: o.atId || null, date: o.date || '', status: o.status || '', total: vtOrcamentoTotalTutor(o) }));
   return { pets, visits, visitsFin: visits.filter(vtAtFinalizado), clientTx, txPendentes, pendente, totalPago, totalGasto: totalPago, orcamentos, ultimaVisita: visits.length ? visits[0].date : null };
 }
@@ -1220,18 +1243,27 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
   const [modal, setModal] = vtUseState(false);
   const [profile, setProfile] = vtUseState(null);
   const [f, setF] = vtUseState({ type: 'PF' });
+  const [errF, setErrF] = vtUseState({}); // p70: erro por campo do cadastro do responsável (padrão errField das rodadas p55/p57)
+  vtUseEffect(() => { if (!modal) setErrF({}); }, [modal]);
+  const chF = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErrF((e) => (e[k] ? { ...e, [k]: '' } : e)); };
   const patients = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.patients) || []; })();
   // inclui automaticamente tutores que vieram do cadastro de pacientes
   const merged = (() => {
     const out = owners.slice();
     patients.forEach((p) => {
-      if (p.owner && !out.some((o) => o.name === p.owner)) {
+      if (!p.owner) return;
+      /* p70 (Bloco 6): paciente com tutorId de um responsável já
+         cadastrado NÃO gera derivado; e o nome é comparado
+         normalizado — 'Maria Silva' × 'maria silva ' não viram
+         duas pessoas na lista. */
+      const jaTem = out.some((o) => (p.tutorId && o.id === p.tutorId) || (window.vtNomeEq ? window.vtNomeEq(o.name, p.owner) : o.name === p.owner));
+      if (!jaTem) {
         out.push({ id: 'C-auto-' + p.id, name: p.owner, cpf: p.cpf || '—', phone: p.phone || p.whats || '—', phone2: p.phone2 || '', whats: p.whats || '', email: p.email || '—', city: (p.address && p.address.city) || '—', birth: p.ownerBirth || '', address: p.address || null, type: 'PF', _fromPatient: true });
       }
     });
     return out;
   })();
-  const petsOf = (o) => patients.filter((p) => p.owner === o.name);
+  const petsOf = (o) => patients.filter((p) => vtPetDoTutor(p, o)); // p70: tutorId manda, nome normalizado é fallback (era nome exato)
   const persist = (next) => { setOwners(next); if (window.VtStore) window.VtStore.setData({ owners: next }); };
   const list = merged
     .filter((o) => {
@@ -1241,14 +1273,89 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
         && (cliTipo === 'Todos' || (o.type || 'PF') === cliTipo);
     })
     .sort((a, b) => cliSort === 'animais' ? (petsOf(b).length - petsOf(a).length) : a.name.localeCompare(b.name));
-  const add = () => {
-    if (!f.name || !f.name.trim()) { window.vtToast('Informe o nome do responsável.', 'err'); return; }
-    if (f.id && !f._fromPatient) { persist(owners.map((o) => o.id === f.id ? { ...o, ...f } : o)); window.vtToast('Responsável atualizado.', 'ok'); }
-    else if (f._fromPatient) { persist([{ ...f, id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode(), _fromPatient: false }, ...owners]); window.vtToast('Responsável atualizado.', 'ok'); }
-    else { const o = { id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode(), name: f.name.trim(), cpf: f.cpf || '—', phone: f.phone || '—', phone2: f.phone2 || '', whats: f.whats || '', email: f.email || '—', city: (f.address && f.address.city) || f.city || '—', birth: f.birth || '', address: f.address || null, obs: f.obs || '', pets: 0, type: f.type }; persist([o, ...owners]); window.vtToast(`Responsável ${o.name} cadastrado · ${o.code}.`, 'ok'); }
+  const add = async () => {
+    /* p70 (Bloco 6) — o cadastro do responsável passa a validar como
+       os outros formulários do app (p40/p44/p57): nome obrigatório
+       (≤ 80), CPF/CNPJ com dígito verificador se preenchido,
+       nascimento em data real e não futura, telefones completos se
+       preenchidos, e-mail válido se preenchido e UF entre as 27.
+       Erro sob o campo (errF) + toast com o primeiro erro; salvar
+       barrado enquanto houver erro. Era o formulário menos validado
+       do app: CPF inválido, 31/02 e telefone parcial salvavam. */
+    const erros = {};
+    const nome = (f.name || '').trim();
+    if (!nome) erros.name = 'Informe o nome do responsável.';
+    else if (nome.length > 80) erros.name = 'Nome muito longo — o limite é 80 caracteres.';
+    const dig = (v) => (window.onlyD ? window.onlyD(v || '') : String(v || '').replace(/\D/g, ''));
+    const cpfDig = dig(f.cpf);
+    if (cpfDig && cpfDig.length !== 11 && cpfDig.length !== 14) erros.cpf = 'CPF/CNPJ incompleto — confira os números.';
+    else if (cpfDig.length === 11 && window.validCPF && !window.validCPF(f.cpf)) erros.cpf = 'CPF inválido — confira os números.';
+    else if (cpfDig.length === 14 && window.validCNPJ && !window.validCNPJ(f.cpf)) erros.cpf = 'CNPJ inválido — confira os números.';
+    if (f.birth) {
+      if (window.vtValidDateBR && !window.vtValidDateBR(f.birth)) erros.birth = 'Data de nascimento inválida — use uma data real (DD/MM/AAAA).';
+      else if (window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) erros.birth = 'Data de nascimento não pode ser no futuro.';
+    }
+    [['whats', 'WhatsApp'], ['phone', 'Telefone'], ['phone2', 'Outro telefone']].forEach(([k, lbl]) => {
+      if (dig(f[k]) && window.vtPhoneComplete && !window.vtPhoneComplete(f[k])) erros[k] = lbl + ' incompleto — informe DDD + número.';
+    });
+    if (f.email && f.email !== '—' && window.validEmail && !window.validEmail(f.email)) erros.email = 'Email inválido.';
+    const ufEnd = f.address && f.address.state;
+    if (ufEnd && window.vtValidUF && !window.vtValidUF(ufEnd)) erros.uf = 'UF inválida — use uma das 27 UFs.';
+    setErrF(erros);
+    const primeiroErro = Object.keys(erros).map((k) => erros[k]).filter(Boolean)[0];
+    if (primeiroErro) { window.vtToast(primeiroErro, 'err'); return; }
+    /* p70 — cidade ÚNICA: a fonte é o endereço; o campo avulso
+       `city` é legado e só vale quando o endereço não tem cidade.
+       Ao salvar, os dois lugares recebem a cidade efetiva (migração
+       na gravação, sem perder o que já estava em qualquer um). */
+    const cidade = (f.address && f.address.city) || f.city || '';
+    const fNorm = { ...f, name: nome, city: cidade, address: f.address ? { ...f.address, city: cidade } : f.address };
+    if (f.id && !f._fromPatient) { persist(owners.map((o) => o.id === f.id ? { ...o, ...fNorm } : o)); window.vtToast('Responsável atualizado.', 'ok'); }
+    else if (f._fromPatient) { persist([{ ...fNorm, id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode(), _fromPatient: false }, ...owners]); window.vtToast('Responsável atualizado.', 'ok'); }
+    else {
+      /* p70 — trava de duplicidade na CRIAÇÃO: mesmo CPF (dígitos)
+         ou mesmo nome (normalizado) + telefone igual, contra
+         cadastrados E derivados, pede confirmação antes de criar
+         o segundo. Recusar mantém o modal aberto. */
+      const telsNovos = [dig(f.whats), dig(f.phone)].filter(Boolean);
+      const dup = merged.find((o) => {
+        if (cpfDig && dig(o.cpf) && dig(o.cpf) === cpfDig) return true;
+        const mesmoNome = window.vtNomeEq ? window.vtNomeEq(o.name, nome) : (o.name || '') === nome;
+        if (!mesmoNome || !telsNovos.length) return false;
+        return [dig(o.whats), dig(o.phone), dig(o.phone2)].filter(Boolean).some((t) => telsNovos.indexOf(t) >= 0);
+      });
+      if (dup) {
+        const okDup = await window.vtConfirm(`Já existe um responsável parecido cadastrado: ${dup.name} (${window.vtClienteCode ? window.vtClienteCode(dup) : ''}). Cadastrar mesmo assim?`, { title: 'Possível duplicidade', confirmLabel: 'Cadastrar mesmo assim' });
+        if (!okDup) return;
+      }
+      const o = { id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode(), name: nome, cpf: f.cpf || '—', phone: f.phone || '—', phone2: f.phone2 || '', whats: f.whats || '', email: f.email || '—', city: cidade || '—', birth: f.birth || '', address: fNorm.address || null, obs: f.obs || '', pets: 0, type: f.type };
+      persist([o, ...owners]); window.vtToast(`Responsável ${o.name} cadastrado · ${o.code}.`, 'ok');
+    }
     setModal(false); setF({ type: 'PF' });
   };
-  const del = (o) => { if (!window.vtIsAdmin()) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; } persist(owners.filter((x) => x.id !== o.id)); setProfile(null); window.vtToast('Responsável excluído.', 'ok'); };
+  const del = async (o) => {
+    if (!window.vtIsAdmin()) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
+    /* p70 (Bloco 6) — excluir com confirmação e com verdade. Antes:
+       um clique apagava sem perguntar; o derivado "excluído"
+       continuava na lista (a exclusão era falsa) e o cadastrado
+       com animais ressurgia como derivado, sem o CLI. Agora:
+       derivado e cadastrado COM animais são bloqueados com a
+       explicação; sem animais, confirma e exclui de verdade. */
+    const linked = petsOf(o);
+    const code = window.vtClienteCode ? window.vtClienteCode(o) : '';
+    if (!owners.some((x) => x.id === o.id)) {
+      await window.vtConfirm(`Este responsável não tem cadastro próprio: ele aparece automaticamente a partir de ${linked.length} animal(is) vinculado(s). Excluir aqui não apagaria nada — para ele sumir da lista, transfira ou exclua os animais dele.`, { title: 'Responsável automático', confirmLabel: 'Entendi' });
+      return;
+    }
+    if (linked.length) {
+      const nomes = linked.slice(0, 3).map((p) => p.name).join(', ') + (linked.length > 3 ? '…' : '');
+      await window.vtConfirm(`${o.name} tem ${linked.length} animal(is) vinculado(s) (${nomes}). Se o cadastro for excluído, o responsável REAPARECE como automático a partir dos animais — e sem o código ${code}. Transfira os animais para outro responsável (ou exclua os animais) antes de excluir o responsável.`, { title: 'Exclusão bloqueada', confirmLabel: 'Entendi' });
+      return;
+    }
+    const ok = await window.vtConfirm(`Excluir o responsável ${o.name} (${code})? Ele não tem animais vinculados. Esta ação não pode ser desfeita.`, { title: 'Excluir responsável', confirmLabel: 'Excluir' });
+    if (!ok) return;
+    persist(owners.filter((x) => x.id !== o.id)); setProfile(null); window.vtToast('Responsável excluído.', 'ok');
+  };
   const edit = (o) => { if (!window.vtIsSecretaria()) { window.vtToast('Sem permissão para editar.', 'err'); return; } setProfile(null); setF({ ...o }); setModal(true); };
 
   // foco vindo da busca global → abrir perfil do responsável
@@ -1373,7 +1480,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
               {outroNum && <div className="vt-clin-row"><span>Outro telefone</span><b>{outroNum}</b></div>}
               <div className="vt-clin-row"><span>Email</span><b>{profile.email}</b></div>
               {profile.birth && <div className="vt-clin-row"><span>Nascimento</span><b>{profile.birth}</b></div>}
-              <div className="vt-clin-row"><span>Cidade</span><b>{profile.city}</b></div>
+              <div className="vt-clin-row"><span>Cidade</span><b>{(window.vtCidadeDoResponsavel ? window.vtCidadeDoResponsavel(profile) : profile.city) || '—'}</b></div>
               {profile.address && (profile.address.street || profile.address.cep) && <div className="vt-clin-row"><span>Endereço</span><b style={{ fontSize: 12 }}>{[profile.address.street, profile.address.num, profile.address.complement, profile.address.district, profile.address.city, profile.address.state].filter(Boolean).join(', ')}{profile.address.cep ? ' · CEP ' + profile.address.cep : ''}</b></div>}
               <div className="vt-clin-row"><span>Visitas (12 meses)</span><b style={{ color: 'var(--teal-d)' }}>{visitasUltimo12m} visitas</b></div>
               <div className="vt-clin-row"><span>Classificação</span><b><span style={{ background: clBg, color: clColor, fontWeight: 700, fontSize: 12, padding: '1px 10px', borderRadius: 20 }}>{clIcon} {classificacao}</span></b></div>
@@ -1539,7 +1646,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
               <span className="vt-cell-name"><span className="vt-pet-avatar" style={{ background: o.type === 'PJ' ? '#16395f' : '#14a8a0' }}>{o.name[0]}</span><span><b>{o.name}</b><i className="vt-id">{window.vtClienteCode(o)}</i></span></span>
               <span className="vt-muted">{o.cpf}</span>
               <span>{o.phone}</span>
-              <span className="vt-muted">{o.city}</span>
+              <span className="vt-muted">{(window.vtCidadeDoResponsavel ? window.vtCidadeDoResponsavel(o) : o.city) || '—'}</span>
               <span><span className="vt-tag teal">{petsOf(o).length} {petsOf(o).length === 1 ? 'animal' : 'animais'}</span></span>
             </button>
           ))}
@@ -1553,24 +1660,24 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
             <button className="fin-modal-x" onClick={() => setModal(false)}>×</button>
             <h3>{f.id ? 'Editar responsável' : 'Novo responsável'}</h3>
             <div className="vt-form-row">
-              <VtField label="Nome / Razão social" value={f.name} onChange={(v) => setF({ ...f, name: v })} width="100%" required limit={120} />
+              <VtField label="Nome / Razão social" value={f.name} onChange={chF('name')} width="100%" required limit={80} error={errF.name} />
             </div>
             <div className="vt-form-row">
-              <VtDocField label="CPF / CNPJ" value={f.cpf} onChange={(v) => setF({ ...f, cpf: v })} width="48%" />
-              <VtField label="WhatsApp (mensagens automáticas)" value={f.whats} onChange={(v) => setF({ ...f, whats: window.maskPhone(v) })} width="48%" />
+              <VtDocField label="CPF / CNPJ" value={f.cpf} onChange={chF('cpf')} width="48%" />
+              <VtField label="WhatsApp (mensagens automáticas)" value={f.whats} onChange={(v) => chF('whats')(window.maskPhone(v))} width="48%" error={errF.whats} />
+            </div>
+            {errF.cpf && <div className="vtf-err" style={{ margin: '-4px 0 8px' }}>{errF.cpf}</div>}
+            <div className="vt-form-row">
+              <VtField label="Telefone" value={f.phone} onChange={(v) => chF('phone')(window.maskPhone(v))} placeholder="(00) 00000-0000" width="48%" error={errF.phone} />
+              <VtField label="Outro telefone" value={f.phone2} onChange={(v) => chF('phone2')(window.maskPhone(v))} placeholder="(00) 00000-0000" width="48%" error={errF.phone2} />
             </div>
             <div className="vt-form-row">
-              <VtField label="Telefone" value={f.phone} onChange={(v) => setF({ ...f, phone: window.maskPhone(v) })} placeholder="(00) 00000-0000" width="48%" />
-              <VtField label="Outro telefone" value={f.phone2} onChange={(v) => setF({ ...f, phone2: window.maskPhone(v) })} placeholder="(00) 00000-0000" width="48%" />
+              <VtEmailField label="Email" value={f.email} onChange={chF('email')} width="60%" error={errF.email} />
+              <VtField label="Nascimento" value={f.birth} onChange={(v) => chF('birth')(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="36%" error={errF.birth} />
             </div>
-            <div className="vt-form-row">
-              <VtEmailField label="Email" value={f.email} onChange={(v) => setF({ ...f, email: v })} width="60%" />
-              <VtField label="Nascimento" value={f.birth} onChange={(v) => setF({ ...f, birth: window.maskDate ? window.maskDate(v) : v })} placeholder="DD/MM/AAAA" width="36%" />
-            </div>
-            <div className="vt-form-row">
-              <VtField label="Cidade" value={f.city} onChange={(v) => setF({ ...f, city: v })} width="100%" limit={60} />
-            </div>
-            <VtAddress value={f.address} onChange={(addr) => setF((p) => ({ ...p, address: addr, city: addr.city || p.city }))} label="Endereço completo" />
+            {/* p70: UM campo Cidade só — o do bloco Endereço (com ViaCEP). O campo avulso que existia aqui gravava em f.city e divergia do endereço na edição; a cidade efetiva é address.city (leitura por vtCidadeDoResponsavel). */}
+            <VtAddress value={f.address} onChange={(addr) => { setF((p) => ({ ...p, address: addr, city: addr.city || p.city })); setErrF((e) => (e.uf ? { ...e, uf: '' } : e)); }} label="Endereço completo" />
+            {errF.uf && <div className="vtf-err" style={{ marginTop: 4 }}>{errF.uf}</div>}
             <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }} value={f.obs || ''} onChange={(e) => setF({ ...f, obs: e.target.value })} placeholder="Preferências de contato, histórico, anotações..." /></span></label>
             <div className="fin-modal-actions" style={{ marginTop: 8 }}>
               <button className="vt-btn-ghost" onClick={() => setModal(false)}>Cancelar</button>
@@ -1599,7 +1706,7 @@ function agColorFor(a) {
   // prioriza cor explícita; senão deriva da espécie do paciente
   if (a.color) return a.color;
   const p = ((window.VtStore && window.VtStore.getData()) || {}).patients || [];
-  const pat = p.find((x) => x.name === a.patient);
+  const pat = p.find((x) => (a.patientId && x.id === a.patientId) || x.name === a.patient); // p70: ID primeiro
   return AG_SPECIES_COLOR[agSpeciesGroup(pat ? pat.species : a.species)] || 'teal';
 }
 const AG_STATUS = { Confirmado: 'green', Pendente: 'amber', 'Em andamento': 'blue', Cancelado: 'red', Realizado: 'navy' };
@@ -1630,7 +1737,7 @@ function fmtH(h) { const hh = Math.floor(h); const mm = Math.round((h - hh) * 60
 /* endereço de visita externa (equino → propriedade; demais → endereço do tutor) */
 function agAddrOf(appt) {
   const data = (window.VtStore && window.VtStore.getData()) || {};
-  const pat = (data.patients || []).find((p) => p.name === appt.patient);
+  const pat = (data.patients || []).find((p) => (appt.patientId && p.id === appt.patientId) || p.name === appt.patient); // p70: ID primeiro
   if (!pat) return null;
   const a = (pat.species === 'Cavalo' && pat.property) ? pat.property : (pat.address || {});
   const parts = [a.street, a.num, a.district, a.city, a.state].filter(Boolean);
@@ -1734,7 +1841,16 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
         if (bm) { window.vtToast(bm, 'err'); return; }
       }
     }
-    const rec = isEdit ? ev : { ...ev, id: 'AP' + Date.now().toString(36) };
+    let rec = isEdit ? ev : { ...ev, id: 'AP' + Date.now().toString(36) };
+    /* p70 (Bloco 6): evento sem patientId cujo nome é de UM único
+       paciente cadastrado ganha o vínculo por ID ao salvar — é o
+       que liga a ficha do paciente ao evento sem depender do nome
+       (renomear o paciente não órfã o agendamento). Nome ambíguo
+       (homônimos) não carimba: fica sem ID até escolher da lista. */
+    if (rec.patient && !rec.patientId && window.vtPacienteUnicoPorNome) {
+      const unicoPac = window.vtPacienteUnicoPorNome(rec.patient, ((window.VtStore && window.VtStore.getData()) || {}).patients || []);
+      if (unicoPac) rec = { ...rec, patientId: unicoPac.id };
+    }
     const baseList = isEdit ? appts.map((a) => a.id === rec.id ? rec : a) : [...appts, rec];
     persist(baseList);
     setModal(null); window.vtToast('Agendamento salvo.', 'ok');
@@ -1801,12 +1917,12 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const agLunchEndH   = agCfg.useLunch ? parseInt((agCfg.lunchEnd   || '13:00').split(':')[0], 10) : -1;
   const isWorkday = (iso) => { const d = new Date(iso + 'T12:00:00'); const keys = ['dom','seg','ter','qua','qui','sex','sab']; return agDays[keys[d.getDay()]] !== false && !isHoliday(iso); };
 
-  const blank = (date, start) => ({ patient: '', kind: CT.length ? CT[0].label : '' /* p46: sem tipos cadastrados, nasce vazio — o formulário cobra o cadastro dos tipos do próprio usuário */, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', parceiraId: '', value: '', alerta: '1 dia', status: 'Pendente', obs: '' });
+  const blank = (date, start) => ({ patient: '', patientId: '', kind: CT.length ? CT[0].label : '' /* p46: sem tipos cadastrados, nasce vazio — o formulário cobra o cadastro dos tipos do próprio usuário */, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', parceiraId: '', value: '', alerta: '1 dia', status: 'Pendente', obs: '' }); // p70: patientId nasce no evento (vínculo por ID)
 
   const vets = window.vtVets();
   const anyEsp = Object.values(fEsp).some(Boolean), anyVet = Object.values(fVet).some(Boolean), anySt = Object.values(fSt).some(Boolean);
   const matches = (a) => {
-    if (anyEsp && !fEsp[agSpeciesGroup((((window.VtStore.getData() || {}).patients || []).find((p) => p.name === a.patient) || {}).species)]) return false;
+    if (anyEsp && !fEsp[agSpeciesGroup((((window.VtStore.getData() || {}).patients || []).find((p) => (a.patientId && p.id === a.patientId) || p.name === a.patient) || {}).species)]) return false; // p70: ID primeiro
     if (anyVet && !fVet[(a.vet || '').replace('M.V. ', '')]) return false;
     if (anySt && !fSt[a.status || 'Pendente']) return false;
     return true;
@@ -2034,7 +2150,7 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
       </div>
     );
   }
-  const pat = (((window.VtStore.getData() || {}).patients) || []).find((p) => p.name === ev.patient) || {};
+  const pat = (((window.VtStore.getData() || {}).patients) || []).find((p) => (ev.patientId && p.id === ev.patientId) || p.name === ev.patient) || {}; // p70: ID primeiro
   const owners = ((window.VtStore.getData() || {}).owners) || [];
   const ow = owners.find((o) => o.name === pat.owner) || {};
   const d = ev.date ? new Date(ev.date + 'T00:00:00') : null;
@@ -2235,7 +2351,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
      vigente × espécie dele (na edição, o valor gravado é
      preservado até o tipo ser trocado — mesmo desenho do Novo
      Atendimento). */
-  const pickPatient = (pac) => { setF((prev) => { const pv = !ev.id ? precoDoTipo(prev.kind, pac.name) : ''; return { ...prev, patient: pac.name, ...(pv ? { value: pv } : {}) }; }); setPacOpen(false); };
+  const pickPatient = (pac) => { setF((prev) => { const pv = !ev.id ? precoDoTipo(prev.kind, pac.name) : ''; return { ...prev, patient: pac.name, patientId: pac.id, ...(pv ? { value: pv } : {}) }; }); setPacOpen(false); }; // p70: escolher da lista grava o patientId
   const exists = !!(ev.id);
   /* p46: mínimo do campo Data — criar só de hoje em diante; ao editar
      um registro de data passada, a data original dele é o mínimo (o
@@ -2249,7 +2365,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         <h3>{exists ? 'Editar agendamento' : 'Novo agendamento'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Paciente</span><span className="vtf-inputwrap">
-            <input className="vtf-input" value={f.patient} maxLength={80} onChange={(e) => { s('patient')(e.target.value); setPacOpen(true); }} onFocus={() => setPacOpen(true)} onBlur={() => setTimeout(() => setPacOpen(false), 150)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
+            <input className="vtf-input" value={f.patient} maxLength={80} onChange={(e) => { const v = e.target.value; setF((p) => ({ ...p, patient: v, patientId: (p.patientId && (pacientes.find((x) => x.id === p.patientId) || {}).name === v) ? p.patientId : '' })); setPacOpen(true); }} onFocus={() => setPacOpen(true)} onBlur={() => setTimeout(() => setPacOpen(false), 150)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
             {pacOpen && sugestoes.length > 0 && (
               <span className="vtf-suggest">
                 {sugestoes.map((p) => (
