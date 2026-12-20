@@ -78,7 +78,7 @@ function PatientsList({ patients, onOpen, onNew }) {
       <div className="vt-toolbar-row" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div className="vt-search inline">
           <VtIcon name="search" size={17} />
-          <input placeholder="Buscar por nome, espécie, raça, responsável ou ID..." value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Buscar por nome, espécie, raça, responsável ou ID..." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <label className="vtf" style={{ flex: 'none', width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={sp} onChange={(e) => setSp(e.target.value)}>{['Todos', 'Cão', 'Gato', 'Cavalo', 'Bovino', 'Ave', 'Coelho', 'Roedor', 'Réptil'].map((s) => <option key={s}>{s}</option>)}</select></span></label>
         <label className="vtf" style={{ flex: 'none', width: 170 }}><span className="vtf-inputwrap"><select className="vtf-input" value={vet} onChange={(e) => setVet(e.target.value)}><option>Todos</option>{vets.map((v) => <option key={v}>{v}</option>)}</select></span></label>
@@ -215,7 +215,7 @@ function TransferModal({ patient, onClose, onTransfer }) {
         )}
         {!tutor && !creating && (
           <>
-            <div className="vt-search inline" style={{ margin: '2px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar responsável cadastrado…" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} /></div>
+            <div className="vt-search inline" style={{ margin: '2px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar responsável cadastrado…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <div className="vt-xfer-list">
               {filtered.map((o) => (
                 <button key={o.id} className="vt-xfer-item" onClick={() => { setTutor(o.name); setCreating(false); }}>
@@ -246,7 +246,7 @@ function TransferModal({ patient, onClose, onTransfer }) {
               <div className="vt-xfer-chip"><span><b>{prop}</b>{prop === (patient.property && patient.property.name) ? <i> (propriedade atual)</i> : null}</span><button className="vt-link" onClick={() => { setProp(''); setPropQ(''); }}>Trocar</button></div>
             ) : (
               <>
-                <div className="vt-search inline" style={{ margin: '2px 0 8px' }}><VtIcon name="search" size={16} /><input placeholder="Buscar ou digitar nova propriedade…" value={propQ} maxLength={80} onChange={(e) => setPropQ(e.target.value)} /></div>
+                <div className="vt-search inline" style={{ margin: '2px 0 8px' }}><VtIcon name="search" size={16} /><input placeholder="Buscar ou digitar nova propriedade…" value={propQ} onChange={(e) => setPropQ(e.target.value)} /></div>
                 <div className="vt-xfer-list">
                   {propFiltered.map((p) => (
                     <button key={p} className="vt-xfer-item" onClick={() => setProp(p)}>
@@ -435,6 +435,45 @@ function vtParseDateKey(d) {
   const t = Date.parse(d || '');
   return isNaN(t) ? 0 : t;
 }
+/* ── p51 — Numeração PAC sequencial POR CONTA ──────────────────────
+   Até a p50 o número do paciente era um pedaço do relógio
+   ('P-' + últimos dígitos de Date.now()): o primeiro paciente de uma
+   conta nova nascia "0265" sem ter relação com a conta. Agora o número
+   é a sequência do próprio workspace: maior número já usado + 1,
+   começando em 1. Pacientes existentes NUNCA são renumerados. */
+// O número que identifica o paciente para o usuário: os dígitos do
+// code (PAC-…) quando ele existe; senão os dígitos do id (P-…).
+window.vtPacienteSeqDe = function (p) {
+  if (!p) return null;
+  const mc = /^PAC-(\d+)$/.exec(String(p.code || ''));
+  if (mc) return parseInt(mc[1], 10);
+  const mi = /^P-(\d+)$/.exec(String(p.id || ''));
+  if (mi) return parseInt(mi[1], 10);
+  return null;
+};
+// Próximo número da conta: devolve { seq, id, code } com id 'P-…'
+// único na lista (a guarda avança a sequência se o id já existir).
+window.vtNextPacienteId = function (patients) {
+  const list = Array.isArray(patients) ? patients : [];
+  let max = 0;
+  list.forEach((p) => { const s = window.vtPacienteSeqDe(p); if (s && s > max) max = s; });
+  let seq = max + 1;
+  const ids = {};
+  list.forEach((p) => { if (p && p.id) ids[p.id] = true; });
+  let id = 'P-' + String(seq).padStart(3, '0');
+  while (ids[id]) { seq += 1; id = 'P-' + String(seq).padStart(3, '0'); }
+  return { seq, id, code: 'PAC-' + String(seq).padStart(3, '0') };
+};
+// O código exibido do paciente (PAC- + número, mínimo 3 dígitos).
+// Esta função era referenciada por lista/ficha/PDF/busca desde sempre,
+// mas nunca tinha sido definida — as telas mostravam o id cru.
+window.vtPacienteCode = function (p) {
+  if (!p) return '';
+  if (/^PAC-\d+$/.test(String(p.code || ''))) return String(p.code);
+  const digits = String(p.id || '').replace(/\D/g, '');
+  if (!digits) return String(p.id || '');
+  return 'PAC-' + digits.padStart(3, '0');
+};
 /* Rodada Refinos: autor dos lançamentos clínicos = usuário logado
    (VtStore.currentUser — nome; fallback: e-mail). Usado pelo histórico
    de sinais vitais/peso e pelos resultados de exames da ficha, para
@@ -949,7 +988,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 {(p.diseases || []).length > 0 && <span className="pf-pill amber">{p.diseases.join(', ')}</span>}
               </div>
             </div>
-            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : <button className="vt-btn-ghost" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={15} /> Novo atendimento</button>}</div>
+            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : null}</div>{/* p51 — o "Novo atendimento" de cima saiu: fica só o botão de baixo, nas Ações Rápidas */}
           </div>
 
           {xfer && <TransferModal patient={p} onClose={() => setXfer(false)} onTransfer={doTransfer} />}
@@ -1339,9 +1378,9 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                             <button className="vt-btn-ghost" onClick={() => setExResForm({ nome: '', data: window.PR ? window.PR.todayBR() : '', texto: '', arquivo: null })}>+ Inserir resultado</button>
                           ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
-                              <input style={inp} value={exResForm.nome || ''} maxLength={80} onChange={(e) => setExResForm({ ...exResForm, nome: e.target.value })} placeholder="Nome do exame (ex.: Hemograma completo)" />
+                              <input style={inp} value={exResForm.nome || ''} onChange={(e) => setExResForm({ ...exResForm, nome: e.target.value })} placeholder="Nome do exame (ex.: Hemograma completo)" />
                               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Data<input style={{ ...inp, width: 130 }} value={exResForm.data || ''} onChange={(e) => setExResForm({ ...exResForm, data: window.maskDate ? window.maskDate(e.target.value) : e.target.value })} placeholder="dd/mm/aaaa" /></label>
+                                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Data<input style={{ ...inp, width: 130 }} value={exResForm.data || ''} onChange={(e) => setExResForm({ ...exResForm, data: e.target.value })} placeholder="dd/mm/aaaa" /></label>
                                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Laudo (PDF ou imagem, até 4 MB)<input type="file" style={{ fontSize: 12.5 }} onChange={onArquivo} /></label>
                               </div>
                               {exResForm.arquivo ? <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Arquivo: <b>{exResForm.arquivo.nome}</b> ({exResForm.arquivo.size}) <button className="vt-btn-ghost" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => setExResForm({ ...exResForm, arquivo: null })}>remover</button></span> : null}
@@ -1472,7 +1511,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                         <button className="vt-btn-ghost" onClick={() => setAnxForm({ titulo: '', arquivo: null })}>+ Adicionar anexo</button>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
-                          <input style={inpA} value={anxForm.titulo || ''} maxLength={120} onChange={(e) => setAnxForm({ ...anxForm, titulo: e.target.value })} placeholder="O que é este arquivo? (ex.: Raio-X de tórax, Etiqueta da vacina)" />
+                          <input style={inpA} value={anxForm.titulo || ''} onChange={(e) => setAnxForm({ ...anxForm, titulo: e.target.value })} placeholder="O que é este arquivo? (ex.: Raio-X de tórax, Etiqueta da vacina)" />
                           <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 3 }}>Arquivo (documento ou foto, até 4 MB — foto grande é reduzida automaticamente)<input type="file" style={{ fontSize: 12.5 }} onChange={onArqNovo} /></label>
                           {anxForm.arquivo ? <span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Arquivo: <b>{anxForm.arquivo.nome}</b> ({anxForm.arquivo.size}) <button className="vt-btn-ghost" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => setAnxForm({ ...anxForm, arquivo: null })}>remover</button></span> : null}
                           <div style={{ display: 'flex', gap: 8 }}>
@@ -1541,7 +1580,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
           <div className="vt-card pf-actions">
             <h3 className="pf-aside-title">Ações Rápidas</h3>
             <button className="pf-act teal" onClick={() => setOdoHistOpen(true)}><VtIcon name="tooth" size={16} /> Odontogramas</button>
-            <button className="pf-act navy" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={16} /> Novo Procedimento</button>
+            <button className="pf-act navy" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={16} /> Novo atendimento</button>
             <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, responsável: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, true)}><VtIcon name="receipt" size={16} /> Gerar PDF do Prontuário</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Responsável (sem notas internas)</button>
@@ -1727,11 +1766,16 @@ function NewPatientForm({ onBack, onSave, initial }) {
       window.vtToast('Verifique os campos destacados.', 'err');
       return;
     }
-    const id = initial ? initial.id : 'P-' + String(Date.now()).slice(-4);
+    // p51 — paciente novo recebe o próximo número da PRÓPRIA conta
+    // (sequência do workspace via vtNextPacienteId), nunca o relógio.
+    const novoPac = !initial && window.vtNextPacienteId
+      ? window.vtNextPacienteId(((window.VtStore && window.VtStore.getData()) || {}).patients || [])
+      : null;
+    const id = initial ? initial.id : (novoPac ? novoPac.id : 'P-' + String(Date.now()).slice(-4));
     const splitList = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
     const birth = f.birth || (f.idade ? window.vtIdadeToBirth(f.idade) : '');
     const patient = {
-      id, name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
+      id, ...(initial ? (initial.code ? { code: initial.code } : {}) : (novoPac ? { code: novoPac.code } : {})), name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
       neutered: f.neutered || false, birth: birth, idade: f.idade || '', idadeManual: !!f.idadeManual, weight: f.weight || '',
       color: f.color || '', chip: f.chip || '', size: f.size || '—', rga: f.rga || '',
       obs: f.obs || '', obsInterna: f.obsInterna || '',
@@ -1767,7 +1811,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="vt-form-row" style={{ margin: 0 }}>
-              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={errs.name} limit={60} />
+              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={errs.name} />
               <label className="vtf" style={{ width: '24%' }}>
                 <span className="vtf-label">Espécie<i className="vtf-req">*</i></span>
                 <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => { if (e.target.value === '__nova') { const n = prompt('Nova espécie:'); if (n && n.trim()) { window.vtAddEspecie(n.trim()); setF((p) => ({ ...p, species: n.trim(), breed: '', color: '' })); } return; } setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' })); }}>
@@ -1785,7 +1829,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
             {novaRaca && (
               <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
                 <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova raça ({f.species})</span>
-                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} maxLength={50} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('vt-nova-raca-ok') && document.getElementById('vt-nova-raca-ok').click(); } }} /></span></label>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('vt-nova-raca-ok') && document.getElementById('vt-nova-raca-ok').click(); } }} /></span></label>
                 <button type="button" id="vt-nova-raca-ok" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const canon = window.vtAddRaca(f.species, novaRacaTxt); if (!canon) { window.vtToast('Informe o nome da raça.', 'err'); return; } const pt = window.vtPorteFor(f.species, canon); setF((p) => ({ ...p, breed: canon, color: '', size: pt || p.size })); setNovaRaca(false); window.vtToast(`Raça "${canon}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
                 <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaRaca(false)}>Cancelar</button>
               </div>
@@ -1818,8 +1862,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span>
           </label>
-          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} />
-          <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="24%" limit={20} />
+          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v))} placeholder="15 dígitos" width="22%" />
+          <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="24%" />
           <label className="vtf" style={{ width: '16%' }}>
             <span className="vtf-label">Status</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.status} onChange={(e) => s('status')(e.target.value)}>
@@ -1829,8 +1873,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
 
         <div className="vt-form-sec">Plano de saúde & convênio</div>
         <div className="vt-form-row">
-          <VtField label="Plano de saúde" value={f.plan} onChange={s('plan')} placeholder="Ex.: PetLove, Porto Seguro" width="40%" limit={60} />
-          <VtField label="Número do plano" value={f.planNum} onChange={s('planNum')} placeholder="Nº da carteirinha" width="32%" limit={30} />
+          <VtField label="Plano de saúde" value={f.plan} onChange={s('plan')} placeholder="Ex.: PetLove, Porto Seguro" width="40%" />
+          <VtField label="Número do plano" value={f.planNum} onChange={s('planNum')} placeholder="Nº da carteirinha" width="32%" />
           <VtField label="Validade" value={f.planExp} onChange={s('planExp')} mask="date" placeholder="DD/MM/AAAA" width="24%" />
         </div>
 
@@ -1896,32 +1940,32 @@ function NewPatientForm({ onBack, onSave, initial }) {
         <div className="vt-form-sec">Endereço do responsável <span className="vt-cep-msg">{cepMsg}</span></div>
         <div className="vt-form-row">
           <VtField label="CEP" value={f.cep} onChange={onCep} mask="cep" placeholder="00000-000" width="20%" />
-          <VtField label="Rua" value={f.street} onChange={s('street')} width="50%" limit={120} />
-          <VtField label="Número" value={f.num} onChange={s('num')} width="14%" mask="digits" limit={10} />
-          <VtField label="Complemento" value={f.complement} onChange={s('complement')} placeholder="Apto, bloco" width="12%" limit={60} />
+          <VtField label="Rua" value={f.street} onChange={s('street')} width="50%" />
+          <VtField label="Número" value={f.num} onChange={s('num')} width="14%" />
+          <VtField label="Complemento" value={f.complement} onChange={s('complement')} placeholder="Apto, bloco" width="12%" />
         </div>
         <div className="vt-form-row">
-          <VtField label="Bairro" value={f.district} onChange={s('district')} width="34%" limit={60} />
-          <VtField label="Cidade" value={f.city} onChange={s('city')} width="46%" limit={60} />
-          <VtField label="Estado" value={f.state} onChange={s('state')} width="14%" mask="uf" />
+          <VtField label="Bairro" value={f.district} onChange={s('district')} width="34%" />
+          <VtField label="Cidade" value={f.city} onChange={s('city')} width="46%" />
+          <VtField label="Estado" value={f.state} onChange={s('state')} width="14%" />
         </div>
 
         {isHorse && (
           <>
             <div className="vt-form-sec">🐴 Propriedade (equino) <span className="vt-cep-msg">{propCepMsg}</span></div>
             <div className="vt-form-row">
-              <VtField label="Nome da propriedade" value={f.propName} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" error={errs.propName} limit={80} />
-              <VtField label="Proprietário" value={f.propOwner} onChange={s('propOwner')} placeholder="Responsável" width="48%" limit={80} />
+              <VtField label="Nome da propriedade" value={f.propName} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" error={errs.propName} />
+              <VtField label="Proprietário" value={f.propOwner} onChange={s('propOwner')} placeholder="Responsável" width="48%" />
             </div>
             <div className="vt-form-row">
               <VtField label="Telefone" value={f.propPhone} onChange={s('propPhone')} mask="phone" placeholder="(00) 00000-0000" width="30%" />
               <VtField label="CEP" value={f.propCep} onChange={onPropCep} mask="cep" placeholder="00000-000" width="20%" />
-              <VtField label="Cidade" value={f.propcity} onChange={s('propcity')} width="36%" limit={60} />
-              <VtField label="UF" value={f.propstate} onChange={s('propstate')} width="10%" mask="uf" />
+              <VtField label="Cidade" value={f.propcity} onChange={s('propcity')} width="36%" />
+              <VtField label="UF" value={f.propstate} onChange={s('propstate')} width="10%" />
             </div>
             <div className="vt-form-row">
-              <VtField label="Endereço" value={f.propstreet} onChange={s('propstreet')} width="74%" limit={120} />
-              <VtField label="Número" value={f.propNum} onChange={s('propNum')} width="22%" mask="digits" limit={10} />
+              <VtField label="Endereço" value={f.propstreet} onChange={s('propstreet')} width="74%" />
+              <VtField label="Número" value={f.propNum} onChange={s('propNum')} width="22%" />
             </div>
           </>
         )}
