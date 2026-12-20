@@ -232,8 +232,10 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
   const [drawColor, setDrawColor] = React.useState('#ef4444');
   const [histOpen, setHistOpen] = React.useState(false);
 
-  const [history, setHistory] = React.useState(() => odLoad(`vt-odonto-hist:${patientId || '_avulso'}`, []));
-  React.useEffect(() => { setHistory(odLoad(`vt-odonto-hist:${patientId || '_avulso'}`, [])); }, [patientId]);
+  /* p77 — o histórico é o da fonte única (window.vtOdontoReadHist:
+     workspace sincronizado, mesclando o legado não migrado). */
+  const [history, setHistory] = React.useState(() => (window.vtOdontoReadHist ? window.vtOdontoReadHist(patientId) : []));
+  React.useEffect(() => { setHistory(window.vtOdontoReadHist ? window.vtOdontoReadHist(patientId) : []); }, [patientId]);
 
   const updateTooth = (num, entry) => {
     setMarks((m) => { const next = { ...m }; if (entry === null) delete next[num]; else next[num] = entry; return next; });
@@ -262,7 +264,15 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
       /* p43 — carimbo da conta que arquivou (escopo da varredura de órfãos) */
       accountEmail: (window.vtOdontoContaEmail ? window.vtOdontoContaEmail() : '') };
     const next = [entry, ...history];
-    setHistory(next); odStore(`vt-odonto-hist:${patientId}`, next);
+    /* p77 — arquiva na fonte durável (workspace, via
+       window.vtOdontoWriteHist: sincroniza e aposenta a chave
+       legada; o fallback de cota é o dela). Se NENHUMA fonte
+       gravar, NÃO limpa o exame da tela: avisa e mantém. */
+    if (!(window.vtOdontoWriteHist && window.vtOdontoWriteHist(patientId, next))) {
+      window.vtToast('Não foi possível arquivar o exame neste aparelho (armazenamento cheio). O exame continua na tela.', 'err');
+      return;
+    }
+    setHistory(next);
     setMarks({}); setShapes([]); setSelected(null);
     window.vtToast('Exame arquivado no histórico. Novo exame iniciado.', 'ok');
   };

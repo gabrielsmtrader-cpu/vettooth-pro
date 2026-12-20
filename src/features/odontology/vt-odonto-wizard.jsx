@@ -495,9 +495,9 @@
     if (!data) return null;
     let fin = null;
     (data.patients || []).filter((p) => p && p.volante).forEach((p) => {
-      let hist = [];
-      try { hist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + p.id) || '[]'); } catch (e) { hist = []; }
-      (Array.isArray(hist) ? hist : []).forEach((entry) => {
+      /* p77 — leitura pela fonte única (workspace + legado). */
+      const hist = vtOdontoReadHist(p.id);
+      hist.forEach((entry) => {
         const r = vtVolanteReceberSync(fin ? { ...data, fin } : data, p, entry);
         if (r) fin = r;
       });
@@ -610,7 +610,7 @@
       const result = [];
       allPatients.forEach(p => {
         if (!p.owner || seen.has(p.owner)) return;
-        const hist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + p.id) || '[]');
+        const hist = vtOdontoReadHist(p.id);
         if (hist.length > 0) { seen.add(p.owner); result.push(p.owner); }
       });
       return result.slice(0, 5);
@@ -633,7 +633,7 @@
     }, [selectedOwner, ownerMap, patientQuery]);
 
     const getLastVisit = (patientId) => {
-      const hist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + patientId) || '[]');
+      const hist = vtOdontoReadHist(patientId);
       if (!hist.length) return null;
       hist.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       return hist[0].date || null;
@@ -920,7 +920,7 @@
       setW({ sedRows: rows, sedTipo: rows.filter(r => r.tipo).map(r => r.tipo).join(', ') });
     };
     const loadPrevNotes = () => {
-      const hist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + wiz.patientId) || '[]');
+      const hist = vtOdontoReadHist(wiz.patientId);
       if (!hist.length) return;
       hist.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       if (hist[0].clinicalNotes) setW({ clinicalNotes: hist[0].clinicalNotes });
@@ -1660,7 +1660,7 @@
 
     const loadPrev = () => {
       if (!wiz.patientId) return;
-      const hist = JSON.parse(localStorage.getItem(`vt-odonto-hist:${wiz.patientId}`) || '[]');
+      const hist = vtOdontoReadHist(wiz.patientId);
       if (!hist.length) { window.vtToast && window.vtToast('Nenhum exame anterior encontrado.', 'err'); return; }
       setW({ chartNotes: hist[0].chartNotes || wiz.chartNotes });
       window.vtToast && window.vtToast('Anotações do exame anterior carregadas.', 'ok');
@@ -2477,7 +2477,16 @@
          A identidade vem do initialPatientId (quem chamou sabe de
          qual paciente é o exame) e do seed do registro — inclusive a
          marcação volante, para a ponte p30 reconciliar no re-save. */
-      if (initialData) return { ...WIZ_DEFAULTS, ...patientSeed(initialPatientId), ...initialData, examId: examId || initialData.id || null, patientId: initialPatientId || initialData.patientId || null };
+      if (initialData) {
+        const base = { ...WIZ_DEFAULTS, ...patientSeed(initialPatientId), ...initialData, examId: examId || initialData.id || null, patientId: initialPatientId || initialData.patientId || null };
+        /* p77 — o exame gravado não guarda mais o chartSnapshot
+           dentro do equiChart (é a mesma imagem do chartImage,
+           duplicada): a reabertura reidrata o snapshot a partir
+           do chartImage, e os consumidores do estado (passos 3
+           e 5) leem exatamente como antes. */
+        if (base.equiChart && !base.equiChart.chartSnapshot && base.chartImage) base.equiChart = { ...base.equiChart, chartSnapshot: base.chartImage };
+        return base;
+      }
       return { ...WIZ_DEFAULTS, ...patientSeed(initialPatientId) };
     });
     const setW = (patch) => setWizRaw(p => ({ ...p, ...patch }));
@@ -2573,7 +2582,10 @@
         anomaliasObs: w.anomaliasObs,
         chartNotes: w.chartNotes,
         chartImage: w.chartImage,
-        equiChart: w.equiChart || {},
+        /* p77 — sem a cópia duplicada da imagem dentro do
+           equiChart (chartSnapshot): a imagem mora uma vez só,
+           no chartImage acima. Ver vtOdontoEqParaGravar. */
+        equiChart: vtOdontoEqParaGravar(w.equiChart),
         signatureData: w.signatureData || '',
         images: w.images || [],
         billing: { charges: w.charges, callout: w.callout, taxRate: w.taxRate, paid: w.paid, paidType: w.paidType, refNum: w.refNum },
@@ -2606,8 +2618,12 @@
         const baseCob = vtWizBaseCobranca(w);
         if (baseCob.origem === 'consulta') { entry.charges = baseCob.total; entry.billing = { ...entry.billing, charges: baseCob.total }; }
       }
-      const key = `vt-odonto-hist:${w.patientId}`;
-      const hist = JSON.parse(localStorage.getItem(key) || '[]');
+      /* p77 — a lista de partida é a da FONTE ÚNICA
+         (vtOdontoReadHist: workspace + legado não migrado) e a
+         gravação é a da fonte única (vtOdontoWriteHist: workspace
+         sincronizado; a chave legada deste paciente é aposentada
+         ao gravar). */
+      const hist = vtOdontoReadHist(w.patientId);
       if (w.examId) {
         const idx = hist.findIndex(h => h.id === w.examId);
         if (idx >= 0) hist[idx] = entry; else hist.unshift(entry);
@@ -2617,11 +2633,10 @@
           window.vtSaveOdontoCfg({ ...odontoCfg, odonto_num_next: examNum + 1 });
         }
       }
-      /* p39 — gravação protegida: se o localStorage recusar (cota),
+      /* p39 — gravação protegida: se NENHUMA fonte gravar (cota),
          o exame NÃO foi salvo — avisar e NÃO fechar, em vez de
          confirmar um salvamento que não aconteceu. */
-      try { localStorage.setItem(key, JSON.stringify(hist)); }
-      catch (err) { window.vtToast && window.vtToast('Não foi possível salvar o exame neste aparelho (armazenamento cheio). O exame continua aberto — nada foi fechado.', 'err'); return null; }
+      if (!vtOdontoWriteHist(w.patientId, hist)) { window.vtToast && window.vtToast('Não foi possível salvar o exame neste aparelho (armazenamento cheio). O exame continua aberto — nada foi fechado.', 'err'); return null; }
       savedSigRef.current = vtWizSignature(w);
       /* p30 — ponte volante: o valor do exame volante vira Contas a
          Receber com a clínica parceira como pagadora (idempotente
@@ -2747,6 +2762,9 @@
      Fonte única da chave do exame + recuperação de órfãos.
      Os exames vivem em localStorage 'vt-odonto-hist:<patientId>'
      (FORA do workspace JSON — não sincronizam entre aparelhos).
+     [p77: a fonte passou a ser o WORKSPACE (odontoExams) — a
+     chave legada é só o passado a migrar e o fallback de cota;
+     ver a seção "Rodada Exame Durável (p77)" em vtOdontoReadHist.]
      Salvar e ler é SEMPRE pelo id real do registro do paciente.
      Exame cuja chave não casa com nenhum paciente do workspace é
      ÓRFÃO (ex.: gravado sob '_avulso', sob id de registro duplicado
@@ -2755,10 +2773,174 @@
      ao paciente certo (mover, sem duplicar). */
   function vtOdontoHistKey(patientId) { return 'vt-odonto-hist:' + patientId; }
 
-  function vtOdontoReadHist(patientId) {
+  /* ─── Rodada Exame Durável (p77) ─────────────────────────
+     Investigação (harness com o app montado, conta de teste):
+     a cota do localStorage (~5,18 milhões de caracteres nesta
+     origem) estourava no 5º exame de um paciente. Cada exame
+     gravado ocupava ~618 mil caracteres — 99,6% disso era a
+     MESMA imagem do gráfico gravada DUAS vezes no registro
+     (chartImage + equiChart.chartSnapshot, ~308 mil cada) — e
+     o histórico vivia numa chave lateral do aparelho, fora do
+     workspace: não sincronizava, não entrava no backup e um
+     aparelho cheio perdia o exame em silêncio até a p62/p76
+     passarem a avisar.
+     Correção, em três partes:
+     1. O histórico passa a viver no WORKSPACE da conta, campo
+        odontoExams ({ [patientId]: [exames] }) — a fonte que
+        sincroniza com o Supabase e entra no backup.
+     2. O registro gravado NÃO carrega mais a imagem duplicada:
+        ela mora uma vez só, no chartImage (a cópia canônica
+        que o laudo/PDF leem); a reabertura reidrata o
+        chartSnapshot do estado a partir dele.
+     3. Migração na leitura do que já existe: a leitura MESCLA
+        workspace + chave legada (nada some antes de migrar) e
+        a varredura vtOdontoMigrarLegado move os exames de
+        pacientes existentes para o workspace, aposentando a
+        chave legada de cada um. Exame ÓRFÃO (sem paciente no
+        workspace) NÃO é migrado: fica na chave legada, onde a
+        varredura de órfãos (p39/p43/p49) sempre o achou. */
+
+  /* Leitura CRUA da chave legada (pré-p77), sem mescla. */
+  function vtOdontoLegacyHist(patientId) {
     if (!patientId) return [];
     try { const h = JSON.parse(localStorage.getItem(vtOdontoHistKey(patientId)) || '[]'); return Array.isArray(h) ? h : []; }
     catch (e) { return []; }
+  }
+
+  /* Exames do paciente NO WORKSPACE (a fonte durável). */
+  function vtOdontoWsHist(patientId) {
+    if (!patientId || !window.VtStore || !window.VtStore.getData) return [];
+    try {
+      const d = window.VtStore.getData() || {};
+      const all = (d.odontoExams && typeof d.odontoExams === 'object' && !Array.isArray(d.odontoExams)) ? d.odontoExams : {};
+      const h = all[patientId];
+      return Array.isArray(h) ? h : [];
+    } catch (e) { return []; }
+  }
+
+  /* Data comparável do exame: ISO 'AAAA-MM-DD…' (wizard) ou BR
+     'DD/MM/AAAA' (módulo avulso). '' quando não dá para ler —
+     serve só para ordenar a mescla, nunca para decidir dono. */
+  function vtOdontoDataKey(e) {
+    const s = String((e && e.date) || '');
+    const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (br) return br[3] + '-' + br[2] + '-' + br[1];
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3];
+    return '';
+  }
+
+  /* FONTE ÚNICA de leitura do histórico: workspace + o que
+     ainda existir na chave legada deste paciente (pré-migração
+     ou fallback de cota), sem duplicar exame. Em conflito de id,
+     manda a versão da chave legada: ela só sobrevive quando é a
+     lista completa mais recente (a gravação no workspace a
+     aposenta; a gravação que cai no fallback escreve a lista
+     inteira nela). Mais recente primeiro. */
+  function vtOdontoReadHist(patientId) {
+    if (!patientId) return [];
+    const ws = vtOdontoWsHist(patientId);
+    const leg = vtOdontoLegacyHist(patientId);
+    if (!leg.length) return ws.slice();
+    if (!ws.length) return leg.slice();
+    const legIds = {};
+    leg.forEach((e) => { if (e && e.id) legIds[e.id] = 1; });
+    const merged = leg.concat(ws.filter((e) => !(e && e.id && legIds[e.id])));
+    merged.sort((a, b) => vtOdontoDataKey(b).localeCompare(vtOdontoDataKey(a)));
+    return merged;
+  }
+
+  /* O equiChart como vai para o registro gravado: SEM o
+     chartSnapshot (a mesma imagem do chartImage, duplicada —
+     ~308 mil caracteres por exame, medidos na investigação). */
+  function vtOdontoEqParaGravar(eq) {
+    if (!eq || typeof eq !== 'object') return {};
+    if (!eq.chartSnapshot) return eq;
+    const c = { ...eq };
+    delete c.chartSnapshot;
+    return c;
+  }
+
+  /* Registro enxuto para (re)gravar: se o exame tem a imagem
+     duplicada (legado), ela passa a morar só no chartImage. */
+  function vtOdontoSlimEntry(e) {
+    if (!e || typeof e !== 'object') return e;
+    const eq = e.equiChart;
+    if (!eq || !eq.chartSnapshot) return e;
+    const c = { ...e };
+    if (!c.chartImage) c.chartImage = eq.chartSnapshot;
+    c.equiChart = vtOdontoEqParaGravar(eq);
+    return c;
+  }
+
+  /* Grava a lista COMPLETA do paciente na fonte durável.
+     1) Workspace (VtStore.setData): gravou → aposenta a chave
+        legada deste paciente (o conteúdo dela já está na lista
+        mesclada que quem chama montou via vtOdontoReadHist) e
+        devolve true. A confirmação é por RELER o workspace —
+        NÃO pelo retorno do setData: a ponte de sincronização
+        (vt-db.jsx) envolve o setData e devolve undefined mesmo
+        quando grava, então quem confia no retorno cai no
+        fallback à toa e duplica a gravação (provado no harness
+        da p77, primeira versão desta função).
+     2) Workspace recusou (cota do aparelho): cai para a chave
+        legada, o comportamento de antes da p77, e devolve o
+        resultado dela — o exame fica neste aparelho e a
+        próxima gravação/migração o leva ao workspace.
+     Devolve false só quando NENHUMA das duas fontes grava. */
+  function vtOdontoWriteHist(patientId, hist) {
+    if (!patientId || !Array.isArray(hist)) return false;
+    if (window.VtStore && window.VtStore.getData && window.VtStore.setData) {
+      try {
+        const d = window.VtStore.getData() || {};
+        const all = { ...((d.odontoExams && typeof d.odontoExams === 'object' && !Array.isArray(d.odontoExams)) ? d.odontoExams : {}) };
+        all[patientId] = hist;
+        window.VtStore.setData({ odontoExams: all });
+        const d2 = window.VtStore.getData() || {};
+        const all2 = (d2.odontoExams && typeof d2.odontoExams === 'object' && !Array.isArray(d2.odontoExams)) ? d2.odontoExams : {};
+        const cur = all2[patientId];
+        const gravou = Array.isArray(cur) && cur.length === hist.length
+          && cur.every((e, i) => ((e && e.id) || null) === ((hist[i] && hist[i].id) || null));
+        if (gravou) {
+          try { localStorage.removeItem(vtOdontoHistKey(patientId)); } catch (e) {}
+          return true;
+        }
+      } catch (e) { /* cai para a chave legada */ }
+    }
+    try { localStorage.setItem(vtOdontoHistKey(patientId), JSON.stringify(hist)); return true; }
+    catch (e) { return false; }
+  }
+
+  /* Migração p77: move para o workspace os exames das chaves
+     legadas cujos pacientes EXISTEM neste workspace (mescla
+     sem duplicar, registro já enxuto; a chave só é aposentada
+     quando a gravação no workspace confirma). Chave sem
+     paciente correspondente é ÓRFÃ — fica onde está, para a
+     varredura de órfãos continuar achando e vinculando como
+     sempre. Idempotente: migrado, não há mais chave para
+     migrar. Devolve quantos exames migraram. */
+  function vtOdontoMigrarLegado() {
+    if (!window.VtStore || !window.VtStore.getData) return 0;
+    let d = null;
+    try { d = window.VtStore.getData(); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.patients)) return 0;
+    const ids = {};
+    d.patients.forEach((p) => { if (p && p.id) ids[p.id] = 1; });
+    let migrados = 0;
+    try {
+      const chaves = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf('vt-odonto-hist:') === 0) chaves.push(k.slice('vt-odonto-hist:'.length));
+      }
+      chaves.forEach((pid) => {
+        if (!ids[pid]) return; /* órfã: não toca */
+        const leg = vtOdontoLegacyHist(pid);
+        if (!leg.length) return;
+        if (vtOdontoWriteHist(pid, vtOdontoReadHist(pid).map(vtOdontoSlimEntry))) migrados += leg.length;
+      });
+    } catch (e) { /* localStorage indisponível: o próximo gatilho tenta de novo */ }
+    return migrados;
   }
 
   /* O wizard tem conteúdo que se perderia ao sair sem salvar?
@@ -2953,6 +3135,32 @@
         if (entries.length) out.push({ keyId, entries });
       }
     } catch (e) { /* localStorage indisponível */ }
+    /* p77 — órfãos que já vivem no WORKSPACE (o paciente foi
+       excluído DEPOIS da migração): sem esta passada, o exame
+       some da vista sem sumir dos dados — a varredura antiga só
+       enxergava a chave do aparelho. O workspace é da CONTA
+       (não do aparelho): exame sem carimbo aqui é da conta
+       logada (não se aplica a regra do dono do aparelho, que
+       existe para a chave compartilhada do aparelho); com
+       carimbo, vale a mesma regra 1 das chaves legadas. */
+    try {
+      const d = (window.VtStore && window.VtStore.getData && window.VtStore.getData()) || {};
+      const all = (d.odontoExams && typeof d.odontoExams === 'object' && !Array.isArray(d.odontoExams)) ? d.odontoExams : {};
+      Object.keys(all).forEach((keyId) => {
+        if (ids[keyId]) return;
+        if (out.some((o) => o.keyId === keyId)) return; /* já veio da chave legada (a leitura é mesclada) */
+        const entries = (Array.isArray(all[keyId]) ? all[keyId] : []).filter((e) => {
+          if (!e) return false;
+          const dono = vtOdontoNormEmail(e.accountEmail);
+          if (dono) { if (!conta || dono !== conta) return false; }
+          else if (!lista.length) return false;
+          const ig = ignorados[keyId + '|' + (e.id || '')];
+          if (ig !== undefined && ig === vtOdontoEntrySig(e)) return false;
+          return true;
+        });
+        if (entries.length) out.push({ keyId, entries });
+      });
+    } catch (e) { /* workspace indisponível */ }
     return out;
   }
 
@@ -2988,15 +3196,30 @@
     const selIds = {};
     sel.forEach((e) => { if (e && e.id) selIds[e.id] = 1; });
     const rest = src.filter((e) => !(e && selIds[e.id]));
-    try {
-      localStorage.setItem(vtOdontoHistKey(targetPatientId), JSON.stringify(merged));
-      if (rest.length) localStorage.setItem(vtOdontoHistKey(fromKeyId), JSON.stringify(rest));
-      else localStorage.removeItem(vtOdontoHistKey(fromKeyId));
-    } catch (e) { return { moved: 0, remaining: src.length }; }
+    /* p77 — destino E fonte gravam pela fonte única: o destino
+       recebe os exames (já enxutos) no workspace; a fonte fica
+       só com o que não foi movido — no workspace ou na chave
+       legada, conforme a gravação confirmar (a varredura de
+       órfãos enxerga as duas fontes). */
+    if (!vtOdontoWriteHist(targetPatientId, merged.map(vtOdontoSlimEntry))) return { moved: 0, remaining: src.length };
+    if (!vtOdontoWriteHist(fromKeyId, rest)) return { moved: 0, remaining: src.length };
     if (moved) { try { window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: targetPatientId } })); } catch (e) {} }
     return { moved, remaining: rest.length };
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtOdontoWriteHist: vtOdontoWriteHist, vtOdontoMigrarLegado: vtOdontoMigrarLegado, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
+
+  /* Gatilhos da migração p77 (idempotente — sem chave legada
+     de paciente existente, a varredura não faz nada):
+     1) quando o app restaura dados de outro aparelho
+        (vtDataRestored, o mesmo evento que a p30 ouve);
+     2) uma vez, segundos após a carga do app — cobre abrir o
+        app já logado, sem restauração.
+     Toda gravação de exame (persistExam/vincular) também
+     aposenta a chave legada do paciente gravado. */
+  try {
+    document.addEventListener('vtDataRestored', () => { vtOdontoMigrarLegado(); });
+    setTimeout(() => { vtOdontoMigrarLegado(); }, 4000);
+  } catch (e) {}
 })();

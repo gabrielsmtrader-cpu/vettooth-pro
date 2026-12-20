@@ -62,7 +62,7 @@ window.VtStore = (function () {
     'customConsultModels', 'docTemplates', 'estoqueCfg', 'financeiroCfg',
     'integrations', 'integrationsCfg', 'lgpdCfg',
     'notifCfg', 'onboardingCfg', 'saasAssinatura', 'odontoCfg', 'odontoDxCfg', 'odontoFindings', 'odontoHistory',
-    'odontoGraficos', 'payCfg', 'precos', 'securityCfg', 'signatures',
+    'odontoExams', 'odontoGraficos', 'payCfg', 'precos', 'securityCfg', 'signatures',
     'splitCfg', 'sysCfg', 'vtConfig',
   ];
 

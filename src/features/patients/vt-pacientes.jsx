@@ -503,9 +503,8 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
 }
 
 function OdoHistModal({ patient, onClose, onNewOdonto }) {
-  const hist = React.useMemo(() => {
-    try { return JSON.parse(localStorage.getItem('vt-odonto-hist:' + patient.id) || '[]'); } catch(e) { return []; }
-  }, [patient.id]);
+  /* p77 — fonte única do histórico (workspace + legado). */
+  const hist = React.useMemo(() => (window.vtOdontoReadHist ? window.vtOdontoReadHist(patient.id) : []), [patient.id]);
   const printEntry = (entry) => {
     // Exames salvos pelo wizard: abre no Step 5 e imprime o PDF fiel ao preview
     if (entry.source === 'wizard' && window._vtOpenOdontoEdit) {
@@ -1077,7 +1076,8 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
      ('vt-odonto-hist:<id>') — a ficha não os lia em nenhum card
      (só no modal da aba Odontograma). O mais recente entra em
      "Últimos registros", como vacina/exame/procedimento. */
-  const odoHist = (() => { try { const h = JSON.parse(localStorage.getItem('vt-odonto-hist:' + p.id) || '[]'); return Array.isArray(h) ? h : []; } catch (e) { return []; } })();
+  /* p77 — fonte única do histórico (workspace + legado). */
+  const odoHist = window.vtOdontoReadHist ? window.vtOdontoReadHist(p.id) : [];
   const lastOdo = odoHist[0] || null;
   const lastOdoData = lastOdo ? (/^\d{4}-\d{2}-\d{2}/.test(lastOdo.date || '') ? (String(lastOdo.date).slice(8, 10) + '/' + String(lastOdo.date).slice(5, 7) + '/' + String(lastOdo.date).slice(0, 4)) : (lastOdo.date || '—')) : '';
   const lastOdoDesc = lastOdo ? ((lastOdo.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || lastOdo.summary || 'Exame odontológico') : '';

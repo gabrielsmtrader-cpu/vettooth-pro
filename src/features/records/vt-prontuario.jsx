@@ -602,7 +602,8 @@ function PrHistorico({ history }) {
                   {e.odontoRef && e.odontoRef.source === 'wizard' && (
                     <button className="vt-link" style={{ marginTop: 4, padding: 0 }} onClick={() => {
                       let entry = null;
-                      try { entry = (JSON.parse(localStorage.getItem('vt-odonto-hist:' + e.odontoRef.patientId) || '[]') || []).find((h) => h.id === e.odontoRef.entryId) || null; } catch (err) { entry = null; }
+                      /* p77 — busca o exame pela fonte única (workspace + legado). */
+                      try { entry = ((window.vtOdontoReadHist ? window.vtOdontoReadHist(e.odontoRef.patientId) : []) || []).find((h) => h.id === e.odontoRef.entryId) || null; } catch (err) { entry = null; }
                       if (entry && window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(e.odontoRef.patientId, entry.id, entry);
                       else window.vtToast('Não foi possível abrir o laudo deste odontograma.', 'err');
                     }}>Ver laudo</button>
@@ -1667,6 +1668,8 @@ function buildHistory(patient, weights) {
      pelo wizard/módulo vivem em localStorage 'vt-odonto-hist:<id>' e
      NUNCA viravam eventos — o histórico clínico não mostrava o
      odontograma realizado (paciente volante nem atendimento tem).
+     [p77: a fonte passou a ser o workspace (odontoExams), lida por
+     window.vtOdontoReadHist, que mescla o legado não migrado.]
      Agora cada exame salvo vira evento, lendo a chave que já existe
      (exame antigo aparece sem refazer nada). Sem `value` de
      propósito: o valor já entra pelo atendimento e contar de novo
@@ -1674,8 +1677,9 @@ function buildHistory(patient, weights) {
      é a clínica, não o tutor. `odontoRef` deixa o PrHistorico
      abrir o laudo do exame salvo. */
   try {
-    const odoHist = JSON.parse(localStorage.getItem('vt-odonto-hist:' + patient.id) || '[]');
-    (Array.isArray(odoHist) ? odoHist : []).forEach((e) => {
+    /* p77 — a fonte do histórico é a única (workspace + legado). */
+    const odoHist = window.vtOdontoReadHist ? window.vtOdontoReadHist(patient.id) : [];
+    odoHist.forEach((e) => {
       if (!e || typeof e !== 'object') return;
       const dt = /^\d{4}-\d{2}-\d{2}/.test(e.date || '')
         ? (String(e.date).slice(8, 10) + '/' + String(e.date).slice(5, 7) + '/' + String(e.date).slice(0, 4))

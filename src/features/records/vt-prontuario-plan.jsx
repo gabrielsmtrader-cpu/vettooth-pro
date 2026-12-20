@@ -16,13 +16,14 @@ function PrOdonto({ at, patch, patient }) {
 
   const [wizExams, setWizExams] = useS(() => {
     if (!patient || !patient.id) return [];
-    try { return JSON.parse(localStorage.getItem(`vt-odonto-hist:${patient.id}`) || '[]'); } catch(e) { return []; }
+    /* p77 — fonte única do histórico (workspace + legado). */
+    return window.vtOdontoReadHist ? window.vtOdontoReadHist(patient.id) : [];
   });
 
   useE(() => {
     const refresh = () => {
       if (!patient || !patient.id) return;
-      try { setWizExams(JSON.parse(localStorage.getItem(`vt-odonto-hist:${patient.id}`) || '[]')); } catch(e) {}
+      setWizExams(window.vtOdontoReadHist ? window.vtOdontoReadHist(patient.id) : []);
     };
     window.addEventListener('vt-odonto-saved', refresh);
     return () => window.removeEventListener('vt-odonto-saved', refresh);
