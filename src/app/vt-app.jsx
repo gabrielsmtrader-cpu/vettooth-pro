@@ -275,7 +275,7 @@ function TopBar({ user, onLogout, onAvatar, onProfileUpdate, nav, onLock, canAdm
       <div className="vt-topbar-spacer" />
       <div className="vt-topbar-actions">
         <SyncIndicator />
-        {canAdmin && onAdmin && <button className="vt-bell" title="Painel Admin — usuários da plataforma" onClick={onAdmin} style={{ width: 'auto', padding: '0 12px', fontSize: 13, fontWeight: 700, gap: 6, color: 'var(--teal)' }}>🛡️ Admin</button>}
+        {canAdmin && onAdmin && <button className="vt-bell" title="Área Admin — usuários, assinaturas e sistema da plataforma" onClick={onAdmin} style={{ width: 'auto', padding: '0 12px', fontSize: 13, fontWeight: 700, gap: 6, color: 'var(--teal)' }}>🛡️ Admin</button>}
         {onLock && <button className="vt-bell" title="Bloquear tela (PIN)" onClick={onLock} style={{ fontSize: 16 }}>🔒</button>}
         <button className="vt-bell" onClick={() => window.vtToast && window.vtToast('Sem notificações novas.', 'ok')}><VtIcon name="bell" size={20} /><span className="dot" /></button>
         <div className="vt-user" style={{ position: 'relative' }} onClick={() => setMenu(!menu)}>
@@ -1124,6 +1124,15 @@ function App() {
 
   const isOdonto = active === 'odontograma';
 
+  // p52: a Área Admin toma o site inteiro (menu esquerdo e
+  // seções) — não é mais uma janela sobre o app. Quem entra é
+  // a role REAL (abrirAdmin já conferiu); "Voltar ao app" é
+  // setAdminOpen(false), sem logout; a prévia de roles sai da
+  // área para esta interface normal, com a faixa da p42.
+  if (adminOpen && !isOdonto && typeof AdminPanel !== 'undefined') {
+    return <AdminPanel actor={user} onClose={() => setAdminOpen(false)} onPreview={entrarPrevia} onSelfUpdated={() => { const u = window.VtStore.currentUser(); if (u) setUser(u); }} />;
+  }
+
   return (
     <div className="vt-app">
       {!isOdonto && <Sidebar active={active} setActive={setActive} />}
@@ -1149,7 +1158,6 @@ function App() {
           {active === 'config' && <ConfigModule />}
           {active === 'ia' && <IAModule key={'ia-'+(focusIA?.patientId||'x')+'-'+dataVer} initialPrompt={focusIA?.prompt} contextPatientId={focusIA?.patientId} />}
         </main>
-        {adminOpen && !isOdonto && typeof AdminPanel !== 'undefined' && <AdminPanel actor={user} onClose={() => setAdminOpen(false)} onPreview={entrarPrevia} onSelfUpdated={() => { const u = window.VtStore.currentUser(); if (u) setUser(u); }} />}
         {obShow && window.VtOnboardingOverlay ? <window.VtOnboardingOverlay onDone={() => setObShow(false)} /> : null}
       </div>
     </div>

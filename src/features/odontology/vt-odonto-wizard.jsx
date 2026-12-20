@@ -562,7 +562,7 @@
     const ownerMap = useMemo(() => {
       const map = {};
       allPatients.forEach(p => {
-        const owner = p.owner || 'Sem tutor';
+        const owner = p.owner || 'Sem responsável';
         if (!map[owner]) map[owner] = [];
         map[owner].push(p);
       });
@@ -738,7 +738,7 @@
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <span style={vfLabel}>Nome do responsável (opcional)</span>
-                <input className="vt-input" placeholder="Tutor, se souber" value={vf.tutor} maxLength={80} onChange={setVfField('tutor')} style={{ width: '100%', fontSize: 13 }} />
+                <input className="vt-input" placeholder="Responsável, se souber" value={vf.tutor} maxLength={80} onChange={setVfField('tutor')} style={{ width: '100%', fontSize: 13 }} />
               </div>
               <div>
                 <span style={vfLabel}>Telefone (opcional)</span>
@@ -756,11 +756,11 @@
         {/* Coluna Esquerda – Tutores */}
         <div style={{ width: '42%', minWidth: 220, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, background: 'var(--card)' }}>
-            <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Tutores</span>
+            <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Responsáveis</span>
             <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--bg)', borderRadius: 20, padding: '2px 8px' }}>{filteredOwners.length}</span>
           </div>
           <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--line)', flexShrink: 0, background: 'var(--card)' }}>
-            <input className="vt-input" placeholder="🔍 Buscar tutor…" value={ownerQuery} maxLength={100} onChange={e => setOwnerQuery(e.target.value)}
+            <input className="vt-input" placeholder="🔍 Buscar responsável…" value={ownerQuery} maxLength={100} onChange={e => setOwnerQuery(e.target.value)}
               style={{ width: '100%', fontSize: 13 }} />
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '12px 12px' }}>
@@ -770,11 +770,11 @@
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
                   {recentOwners.filter(o => allOwners.includes(o)).map(renderOwnerCard)}
                 </div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>Todos os Tutores</div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>Todos os Responsáveis</div>
               </>
             )}
             {filteredOwners.length === 0
-              ? <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>Nenhum tutor encontrado.</div>
+              ? <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>Nenhum responsável encontrado.</div>
               : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{filteredOwners.map(renderOwnerCard)}</div>
             }
           </div>
@@ -797,7 +797,7 @@
               ? <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 32 }}>
                   <div style={{ textAlign: 'center', color: 'var(--muted)' }}>
                     <div style={{ fontSize: 40, marginBottom: 12 }}>🐾</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Selecione um tutor</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Selecione um responsável</div>
                     <div style={{ fontSize: 13 }}>Os pacientes aparecerão aqui</div>
                   </div>
                 </div>
@@ -936,7 +936,7 @@
           <summary style={{ fontWeight:700, fontSize:19, cursor:'pointer' }}>Informações</summary>
           <label style={{ display:'block', marginTop:16 }}>
             <span>Informações adicionais da avaliação inicial</span>
-            <textarea value={wiz.initialInformation || ''} onChange={e => setW({ initialInformation:e.target.value })} rows={4} maxLength={4000} style={{ width:'100%', marginTop:8, padding:12, border:'1px solid #cbd5df', borderRadius:8, fontFamily:'inherit', resize:'vertical' }} placeholder="Queixa principal, informações do tutor e observações adicionais…" />
+            <textarea value={wiz.initialInformation || ''} onChange={e => setW({ initialInformation:e.target.value })} rows={4} maxLength={4000} style={{ width:'100%', marginTop:8, padding:12, border:'1px solid #cbd5df', borderRadius:8, fontFamily:'inherit', resize:'vertical' }} placeholder="Queixa principal, informações do responsável e observações adicionais…" />
           </label>
         </details>
 
@@ -1920,7 +1920,7 @@
               </div>
               {/* Direita: tutor */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 10px', borderLeft: '1px solid #eee', paddingLeft: 12 }}>
-                <SecDiv label="Tutor / Responsável" />
+                <SecDiv label="Responsável" />
                 <PCell label="Nome" value={wiz.ownerName} span />
                 {wiz.ownerPhone   && <PCell label="Telefone" value={wiz.ownerPhone} />}
                 {wiz.ownerEmail   && <PCell label="E-mail" value={wiz.ownerEmail} />}

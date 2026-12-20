@@ -258,7 +258,7 @@ window.PR_ANAMNESE_BY_MODEL = {
     { k: 'ectoparasita', q: 'Controle ectoparasitário', type: 'quick', opts: ['Em dia', 'Atrasado', 'Nenhum'], ordem: 14 },
     { k: 'odonto', q: 'Histórico odontológico', type: 'text', ordem: 15 },
     { k: 'reprodutivo', q: 'Histórico reprodutivo', type: 'text', ordem: 16 },
-    { k: 'obsTutor', q: 'Observações do tutor', type: 'text', ordem: 17 },
+    { k: 'obsTutor', q: 'Observações do responsável', type: 'text', ordem: 17 },
   ],
   odonto: [
     { k: 'halitose', q: 'Halitose (mau hálito)?', type: 'quick', opts: ['Não', 'Leve', 'Forte'], ordem: 1 },
@@ -1275,7 +1275,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
             <div>
               <h1 style={{ margin: 0, lineHeight: 1.15 }}>{profile.name}</h1>
               <p style={{ margin: '4px 0 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-                {profile.type === 'PJ' ? 'Pessoa jurídica' : 'Tutor'} · <b className="vt-cli-code inline">{window.vtClienteCode(profile)}</b>
+                {profile.type === 'PJ' ? 'Pessoa jurídica' : 'Responsável'} · <b className="vt-cli-code inline">{window.vtClienteCode(profile)}</b>
                 <span style={{ background: clBg, color: clColor, fontWeight: 700, fontSize: 12, padding: '2px 10px', borderRadius: 20, border: '1.5px solid ' + clColor }}>{clIcon} {classificacao}</span>
                 <span style={{ background: statusFinBg, color: statusFinColor, fontWeight: 700, fontSize: 12, padding: '2px 10px', borderRadius: 20, border: '1.5px solid ' + statusFinColor }}>{statusFinLabel}</span>
               </p>
@@ -1450,7 +1450,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
                     <span className="vt-pat-emoji-badge">{isPJ ? '🏢' : '👤'}</span>
                   </span>
                   <span className="vt-pat-info">
-                    <b>{o.name} <span className="vt-pill" style={{ color: isPJ ? '#16395f' : 'var(--teal-d)', background: isPJ ? '#e6edf5' : 'var(--teal-t, #e0f7f2)' }}>{isPJ ? 'PJ' : 'Tutor'}</span></b>
+                    <b>{o.name} <span className="vt-pill" style={{ color: isPJ ? '#16395f' : 'var(--teal-d)', background: isPJ ? '#e6edf5' : 'var(--teal-t, #e0f7f2)' }}>{isPJ ? 'PJ' : 'Responsável'}</span></b>
                     <span className="vt-cli-code">{window.vtClienteCode(o)}</span>
                     <i>{o.cpf && o.cpf !== '—' ? o.cpf : 'CPF/CNPJ não informado'}</i>
                     <span className="vt-pat-sub"><VtIcon name="phone" size={12} /> {whats || '—'}</span>
@@ -1474,7 +1474,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
       ) : (
       <div className="vt-card vt-table-card">
         <div className="vt-table cols-5">
-          <div className="vt-tr vt-th"><span>Tutor</span><span>CPF / CNPJ</span><span>Telefone</span><span>Cidade</span><span>Animais</span></div>
+          <div className="vt-tr vt-th"><span>Responsável</span><span>CPF / CNPJ</span><span>Telefone</span><span>Cidade</span><span>Animais</span></div>
           {list.map((o) => (
             <button key={o.id} className="vt-tr vt-row-btn" onClick={() => setProfile(o)}>
               <span className="vt-cell-name"><span className="vt-pet-avatar" style={{ background: o.type === 'PJ' ? '#16395f' : '#14a8a0' }}>{o.name[0]}</span><span><b>{o.name}</b><i className="vt-id">{window.vtClienteCode(o)}</i></span></span>
@@ -1641,7 +1641,7 @@ function agGCalUrl(ev) {
   const e0 = ev.start + (ev.dur || 1), eh = Math.floor(e0), em = Math.round((e0 - eh) * 60);
   const start = `${d}T${pad(sh)}${pad(sm)}00`, end = `${d}T${pad(eh)}${pad(em)}00`;
   const text = `${ev.kind || 'Atendimento'} — ${ev.patient}`;
-  const details = `Paciente: ${ev.patient}${pat.species ? ' (' + pat.species + ')' : ''}\nTutor: ${pat.owner || '—'}\nVeterinário: ${ev.vet || '—'}\n${ev.obs || ''}`;
+  const details = `Paciente: ${ev.patient}${pat.species ? ' (' + pat.species + ')' : ''}\nResponsável: ${pat.owner || '—'}\nVeterinário: ${ev.vet || '—'}\n${ev.obs || ''}`;
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${start}/${end}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(ev.local || 'Clínica própria')}`;
 }
 
@@ -1987,7 +1987,7 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
     <div className="vt-card ag-detail-card">
       <div className="ag-detail-top"><h3 className="ag-detail-title">Detalhes do Agendamento</h3><button className="ag-detail-x" onClick={onClose}>✕</button></div>
       {(() => { const k = AG_STATUS[ev.status] || 'amber'; return <span className="vt-pill" style={{ marginBottom: 8, display: 'inline-block', color: AG_COLORS[k], background: AG_COLOR_BG[k] }}>{ev.status || 'Pendente'}</span>; })()}
-      {row('users', 'Tutor', `${pat.owner || '—'}${(ow.phone && ow.phone !== '—') ? '  ·  ' + ow.phone : ''}`)}
+      {row('users', 'Responsável', `${pat.owner || '—'}${(ow.phone && ow.phone !== '—') ? '  ·  ' + ow.phone : ''}`)}
       {row('paw', 'Paciente', `${ev.patient}${pat.species ? ` (${pat.species}${pat.breed && pat.breed !== '—' ? ', ' + pat.breed : ''})` : ''}`)}
       {row('stethoscope', 'Motivo', ev.kind)}
       {row('pin', 'Local', `${ev.local || 'Clínica própria'}${ev.endereco ? '  ·  ' + ev.endereco : ''}`)}
@@ -2016,7 +2016,7 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
           const link = buildWaLink();
           return link
             ? <button className="ag-msg-btn" onClick={() => window.open(link, '_blank', 'noopener')}>💬 Enviar WhatsApp</button>
-            : <button className="ag-msg-btn" style={{ opacity: 0.5, cursor: 'not-allowed' }} title="Tutor sem número de WhatsApp cadastrado" onClick={() => window.vtToast('Tutor sem número de WhatsApp cadastrado.', 'err')}>💬 Sem número</button>;
+            : <button className="ag-msg-btn" style={{ opacity: 0.5, cursor: 'not-allowed' }} title="Responsável sem número de WhatsApp cadastrado" onClick={() => window.vtToast('Responsável sem número de WhatsApp cadastrado.', 'err')}>💬 Sem número</button>;
         })()}
       </div>
     </div>
@@ -2207,7 +2207,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         <div className="fin-modal-actions" style={{ marginTop: 16 }}>
           {exists && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={excluir}>Excluir</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (!f.kind) { window.vtToast('Cadastre um tipo de atendimento em Configurações › Tipos de consulta antes de agendar.', 'err'); return; } if (window.vtAgDateBlocked(f.date, exists ? ev.date : '', todayISO)) { window.vtToast('Não é possível agendar em data passada. Escolha hoje ou uma data futura.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o tutor.`, 'ok'); }}>Salvar</button>
+          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (!f.kind) { window.vtToast('Cadastre um tipo de atendimento em Configurações › Tipos de consulta antes de agendar.', 'err'); return; } if (window.vtAgDateBlocked(f.date, exists ? ev.date : '', todayISO)) { window.vtToast('Não é possível agendar em data passada. Escolha hoje ou uma data futura.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o responsável.`, 'ok'); }}>Salvar</button>
         </div>
       </div>
     </div>
@@ -2747,7 +2747,7 @@ function RelatoriosModule() {
         !buscaL || (p.name||'').toLowerCase().includes(buscaL) ||
         (p.species||'').toLowerCase().includes(buscaL) || (p.owner||'').toLowerCase().includes(buscaL)
       );
-      const html = `<table><thead><tr><th>Código</th><th>Paciente</th><th>Espécie</th><th>Raça</th><th>Tutor</th><th>Status</th></tr></thead><tbody>
+      const html = `<table><thead><tr><th>Código</th><th>Paciente</th><th>Espécie</th><th>Raça</th><th>Responsável</th><th>Status</th></tr></thead><tbody>
         ${rows.map(p=>`<tr><td>${window.vtPacienteCode?window.vtPacienteCode(p):p.id}</td><td>${p.name||''}</td><td>${p.species||''}</td><td>${p.breed||''}</td><td>${p.owner||''}</td><td>${p.status||'Ativo'}</td></tr>`).join('')}
       </tbody></table>`;
       return (
@@ -2758,11 +2758,11 @@ function RelatoriosModule() {
             <button className="vt-btn-primary" onClick={()=>imprimir('Relatório de Pacientes',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
-            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por nome, espécie, tutor…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
+            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por nome, espécie, responsável…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             <table className="pr-dtable" style={{width:'100%'}}>
-              <thead><tr><th>Código</th><th>Paciente</th><th>Espécie</th><th>Raça</th><th>Tutor</th><th>Status</th></tr></thead>
+              <thead><tr><th>Código</th><th>Paciente</th><th>Espécie</th><th>Raça</th><th>Responsável</th><th>Status</th></tr></thead>
               <tbody>
                 {rows.map((p,i)=>{
                   const st = p.status||'Ativo';
@@ -2913,7 +2913,7 @@ function RelatoriosModule() {
           <button className="vt-back" onClick={()=>{setOpen(null);setBusca('')}}><VtIcon name="chevron" size={16}/> Relatórios</button>
           <div className="vt-page-head vt-head-row">
             <div><h1>Taxa de Retorno</h1><p>Pacientes que retornaram à clínica no período</p></div>
-            <button className="vt-btn-primary" onClick={()=>imprimir('Taxa de Retorno',`<table><thead><tr><th>Paciente</th><th>Espécie</th><th>Tutor</th><th>Visitas</th></tr></thead><tbody>${retornaram.map(r=>`<tr><td>${r.name}</td><td>${r.species}</td><td>${r.owner}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`)}><VtIcon name="print" size={15}/> Imprimir</button>
+            <button className="vt-btn-primary" onClick={()=>imprimir('Taxa de Retorno',`<table><thead><tr><th>Paciente</th><th>Espécie</th><th>Responsável</th><th>Visitas</th></tr></thead><tbody>${retornaram.map(r=>`<tr><td>${r.name}</td><td>${r.species}</td><td>${r.owner}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`)}><VtIcon name="print" size={15}/> Imprimir</button>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12,marginBottom:18}}>
             {[
@@ -2929,7 +2929,7 @@ function RelatoriosModule() {
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             <table className="pr-dtable" style={{width:'100%'}}>
-              <thead><tr><th>Paciente</th><th>Espécie</th><th>Tutor</th><th>Nº de visitas</th><th>Última visita</th></tr></thead>
+              <thead><tr><th>Paciente</th><th>Espécie</th><th>Responsável</th><th>Nº de visitas</th><th>Última visita</th></tr></thead>
               <tbody>
                 {rows.map((r,i)=>(
                   <tr key={i} style={{background:r.count>1?'var(--green-t)':'transparent'}}>
@@ -3224,10 +3224,10 @@ function NotificacoesTab() {
   return (
     <div className="vt-card vt-sec vt-form">
       <div className="vt-form-sec">Notificações automáticas</div>
-      <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Escolha por qual canal cada evento é enviado ao tutor.</p>
+      <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Escolha por qual canal cada evento é enviado ao responsável.</p>
       <div className="vt-clin-rows">
         <Row title="Confirmação de agendamento" sub="Enviada quando uma consulta é marcada" wa="waAgenda" em="emAgenda" />
-        <Row title="Lembrete 24h antes" sub="Lembra o tutor da consulta no dia anterior" wa="waLembrete" em="emLembrete" />
+        <Row title="Lembrete 24h antes" sub="Lembra o responsável da consulta no dia anterior" wa="waLembrete" em="emLembrete" />
         <Row title="Cobrança" sub="Aviso de fatura/cobrança pendente" wa="waCobranca" em="emCobranca" />
         <Row title="Pós-consulta / resumo" sub="Enviada após o encerramento do atendimento" wa="waPosConsulta" em="emPosConsulta" />
       </div>
@@ -3303,15 +3303,15 @@ function LgpdTab() {
     <div>
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
         <div className="vt-form-sec">Termos de uso & política de privacidade</div>
-        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>O uso do sistema implica o tratamento de dados pessoais de tutores e da equipe conforme a Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018). Os dados são armazenados localmente neste dispositivo.</p>
+        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>O uso do sistema implica o tratamento de dados pessoais de responsáveis e da equipe conforme a Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018). Os dados são armazenados localmente neste dispositivo.</p>
         {c.termos
           ? <p className="vt-ai-note"><VtIcon name="check" size={15} /> Termos aceitos em <b>{c.termosData}</b></p>
           : <div className="vt-form-actions" style={{ marginTop: 4 }}><button className="vt-btn-primary" onClick={aceitar}>Aceitar termos e política</button></div>}
       </div>
 
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
-        <div className="vt-form-sec">Consentimento do tutor</div>
-        <label className="pr-check" onClick={() => save({ ...c, consentimento: !c.consentimento })}><span className="pr-check-box" style={c.consentimento ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{c.consentimento ? '✓' : ''}</span>Coletar consentimento do tutor no cadastro (uso de dados e contato)</label>
+        <div className="vt-form-sec">Consentimento do responsável</div>
+        <label className="pr-check" onClick={() => save({ ...c, consentimento: !c.consentimento })}><span className="pr-check-box" style={c.consentimento ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{c.consentimento ? '✓' : ''}</span>Coletar consentimento do responsável no cadastro (uso de dados e contato)</label>
       </div>
 
       <div className="vt-card vt-sec">
@@ -4133,7 +4133,7 @@ function ClinicaTab() {
             {[['shWhats', 'WhatsApp', f.shWhats !== false], ['shEmail', 'E-mail', f.shEmail !== false], ['shLink', 'Link de validação', f.shLink !== false], ['shDownload', 'Download em PDF', f.shDownload !== false]].map(([k, l, on]) => (
               <label key={k} className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={on} onChange={(e) => s(k)(e.target.checked)} /><span>{l}</span></label>
             ))}
-            <small style={{ fontSize: 11, color: 'var(--faint)' }}>Botões exibidos na Prévia Digital enviada ao tutor.</small>
+            <small style={{ fontSize: 11, color: 'var(--faint)' }}>Botões exibidos na Prévia Digital enviada ao responsável.</small>
           </div>
         )}
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'compra' ? '' : 'compra')}>Opção de compra <VtIcon name="chevron" size={16} /></button>
@@ -5008,9 +5008,9 @@ function ModelosTab() {
     // pelo DocPage uma única vez. As sementes antigas eram documentos
     // completos em texto e duplicavam todos esses blocos na prévia e
     // na impressão (inclusive a assinatura "M.V. M.V. ... — CRMV").
-    'Receituário padrão': 'Prescrição:\n{{medicamentos}}\n\nOrientações ao tutor:\n{{orientacoes}}',
+    'Receituário padrão': 'Prescrição:\n{{medicamentos}}\n\nOrientações ao responsável:\n{{orientacoes}}',
     'Pedido de exame': 'Hipótese diagnóstica / suspeita clínica: {{suspeita}}\n\nExames solicitados:\n{{exames}}',
-    'Orçamento': 'Itens do orçamento:\n{{itens_orcamento}}\n\nValidade: 15 dias a contar da data de emissão.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: {{data}}',
+    'Orçamento': 'Itens do orçamento:\n{{itens_orcamento}}\n\nValidade: 15 dias a contar da data de emissão.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao responsável antes da execução.\n\nData: {{data}}',
     'Laudo odontológico': 'Achados: {{achados}}\nConduta: ',
     'Termo de consentimento': 'Eu, {{tutor}}, autorizo o procedimento em {{paciente}}.\n\nData: ___/___/______\nAssinatura: _______________________',
     'Pós-operatório': '1. Repouso por X dias\n2. Medicação conforme receita\n3. Retorno em: ___',

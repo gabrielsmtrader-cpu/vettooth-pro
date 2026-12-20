@@ -153,7 +153,10 @@ window.vtAgeToBirth = function (anos, meses) {
    precedência sobre o cálculo em TODAS as telas (window.vtAgeText);
    a data continua gravada. Trocar a data limpa o ajuste manual; limpar
    a edição volta ao cálculo. Zero nunca é idade válida e a data de
-   nascimento nunca é futura. Teto de sanidade: VT_IDADE_MAX_ANOS. */
+   nascimento nunca é futura. Teto de sanidade: VT_IDADE_MAX_ANOS.
+   (p53) Ao salvar, a idade digitada é CONVERTIDA à forma canônica:
+   o valor é totalizado em dias (1 mês = 30 dias) e re-decomposto —
+   60 dias viram "2 meses", 18 meses viram "1 ano e 6 meses". */
 window.VT_IDADE_MAX_ANOS = 50;
 window.vtAgeParts = function (br) {
   const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
@@ -197,11 +200,55 @@ window.vtAgeParseText = function (txt) {
   if (!a && !me && !d) { const n = s.match(/^\s*(\d+)\s*$/); return n ? { anos: +n[1], meses: 0, dias: 0 } : null; }
   return { anos: a ? +a[1] : 0, meses: me ? +me[1] : 0, dias: d ? +d[1] : 0 };
 };
+/* ---- Conversão da idade MANUAL à forma canônica (p53) ----
+   O valor digitado no editor (anos/meses/dias) é totalizado em dias
+   com a convenção 1 mês = 30 dias (a dos exemplos: 60 dias = 2 meses,
+   180 dias = 6 meses) e re-decomposto: anos = total ÷ 360, resto em
+   meses de 30 dias e dias. A forma canônica usa as MESMAS palavras do
+   vtAgeFormat (1 ano/anos, 1 mês/meses, 1 dia/dias), ligadas como
+   lista ("1 ano e 6 meses"; "1 ano, 1 mês e 10 dias") — é a mesma
+   gramática da idade calculada, sem um segundo formato no app.
+   Diferença consciente: a idade da DATA segue o vtAgeFormat (que
+   mostra anos+meses ou meses ou dias, pelo calendário); a manual
+   canônica preserva o resto em dias ao lado dos meses porque foi o
+   usuário quem informou aqueles dias (75 dias = "2 meses e 15 dias"). */
+window.vtAgeTotalDias = function (p) {
+  if (!p) return 0;
+  return (parseInt(p.anos, 10) || 0) * 360 + (parseInt(p.meses, 10) || 0) * 30 + (parseInt(p.dias, 10) || 0);
+};
+window.vtAgeFromDias = function (total) {
+  const t = Math.max(0, parseInt(total, 10) || 0);
+  const anos = Math.floor(t / 360);
+  const resto = t - anos * 360;
+  const meses = Math.floor(resto / 30);
+  return { anos: anos, meses: meses, dias: resto - meses * 30 };
+};
+window.vtAgeCanonFormat = function (p) {
+  const c = window.vtAgeFromDias(window.vtAgeTotalDias(p));
+  const pedacos = [];
+  if (c.anos > 0) pedacos.push(c.anos === 1 ? '1 ano' : c.anos + ' anos');
+  if (c.meses > 0) pedacos.push(c.meses === 1 ? '1 mês' : c.meses + ' meses');
+  if (c.dias > 0) pedacos.push(c.dias === 1 ? '1 dia' : c.dias + ' dias');
+  if (!pedacos.length) return '';
+  if (pedacos.length === 1) return pedacos[0];
+  return pedacos.slice(0, -1).join(', ') + ' e ' + pedacos[pedacos.length - 1];
+};
+/* Texto manual JÁ gravado → forma canônica, para registros salvos
+   antes da conversão valerem a mesma regra em todas as telas.
+   Só converte quando o texto tem unidade explícita (ano/mês/dia);
+   texto livre legado sem unidade fica exatamente como está. */
+window.vtAgeCanonFromText = function (txt) {
+  const s = (txt || '').toString().toLowerCase();
+  if (!/(anos?|m[eê]s|dias?)/.test(s)) return '';
+  const p = window.vtAgeParseText(s);
+  if (!p) return '';
+  return window.vtAgeCanonFormat(p);
+};
 /* FONTE ÚNICA da idade exibida: manual (se houver) > cálculo da data > texto legado */
 window.vtAgeText = function (patient, curta) {
   if (!patient) return '';
   if (patient.idadeManual && patient.idade) {
-    if (!curta) return patient.idade;
+    if (!curta) return window.vtAgeCanonFromText(patient.idade) || patient.idade;
     return window.vtAgeFormatCurta(window.vtAgeParseText(patient.idade)) || patient.idade;
   }
   const parts = window.vtAgeParts(patient.birth);
@@ -227,7 +274,7 @@ function VtAgeField({ birth, idade, idadeManual, onBirth, onIdade, onIdadeManual
   const toISO = (br) => { const m = (br || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
   const todayISO = () => { const n = new Date(); const p = (x) => String(x).padStart(2, '0'); return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`; };
   const parts = window.vtAgeParts(birth);
-  const display = idadeManual && idade ? idade : (parts ? window.vtAgeFormat(parts) : (idade || '—'));
+  const display = idadeManual && idade ? (window.vtAgeCanonFromText(idade) || idade) : (parts ? window.vtAgeFormat(parts) : (idade || '—'));
 
   const onDate = (e) => {
     const v = e.target.value; // yyyy-mm-dd
@@ -257,10 +304,17 @@ function VtAgeField({ birth, idade, idadeManual, onBirth, onIdade, onIdadeManual
       onIdade(parts ? window.vtAgeFormat(parts) : '');
       setEditing(false); return;
     }
-    if (a + me + d <= 0) { setErr('A idade não pode ser zero — informe ao menos 1 dia, 1 mês ou 1 ano.'); return; }
-    if (a * 12 + me > window.VT_IDADE_MAX_ANOS * 12) { setErr(`Idade máxima: ${window.VT_IDADE_MAX_ANOS} anos.`); return; }
-    const txt = window.vtAgeFormat({ anos: a, meses: me, dias: d });
-    const sameAsCalc = !!parts && parts.anos === a && parts.meses === me && parts.dias === d;
+    /* p53: totaliza o digitado (1 mês = 30 dias) e grava JÁ convertido
+       à forma canônica — 60 dias salvam como "2 meses", 18 meses como
+       "1 ano e 6 meses". Zero e teto valem sobre o total convertido. */
+    const totalDias = window.vtAgeTotalDias({ anos: a, meses: me, dias: d });
+    if (totalDias <= 0) { setErr('A idade não pode ser zero — informe ao menos 1 dia, 1 mês ou 1 ano.'); return; }
+    if (totalDias > window.VT_IDADE_MAX_ANOS * 360) { setErr(`Idade máxima: ${window.VT_IDADE_MAX_ANOS} anos.`); return; }
+    const txt = window.vtAgeCanonFormat({ anos: a, meses: me, dias: d });
+    /* Se o valor convertido é exatamente o que a data já calcula
+       (ex.: digitou 60 dias e a data dá "2 meses"), NÃO vira manual:
+       a idade continua seguindo a data, como na p44. */
+    const sameAsCalc = !!parts && txt === window.vtAgeFormat(parts);
     onIdade(txt);
     if (onIdadeManual) onIdadeManual(!sameAsCalc);
     setEditing(false);

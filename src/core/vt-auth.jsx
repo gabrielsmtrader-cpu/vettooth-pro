@@ -503,7 +503,17 @@ window.VtStore = (function () {
        e é o gatilho do onboarding — contas que já existiam nunca a
        recebem, logo nunca veem o assistente nem o filtro de
        especialidades do atendimento. */
-    db.data[key] = Object.assign(emptyData(), { onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
+    /* p46: conta nova nasce SEM tipos de atendimento — consultTypes: []
+       gravado no workspace que nasce. Sem o campo, window.vtConsults()
+       cai no fallback window.VtData.consultTypes (catálogo embutido no
+       código, mutável na sessão por vtSaveConsults) e o usuário novo
+       "herda" tipos que nunca cadastrou; com o campo presente, mesmo
+       vazio, a lista é a dele e só cresce pelo que ele configurar
+       (onboarding passo 3 / Configurações › Tipos de consulta). O
+       carimbo fica SÓ aqui: emptyData()/login()/getData() servem a
+       contas existentes e não podem marcar um workspace legado como
+       "configurado vazio". */
+    db.data[key] = Object.assign(emptyData(), { consultTypes: [], onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
     saveDB(db);
     setSession(key);
     try {
@@ -935,6 +945,93 @@ window.VtStore = (function () {
     return { ok: true, users, assinaturasDisponiveis: !!assinaturas, geradoEm: Date.now() };
   }
 
+
+  // Lista TODAS as linhas de saas_assinaturas (a seção
+  // Assinaturas da Área Admin), normalizadas pelo mesmo
+  // assinaturaResumo da p42 + a conta dona da linha. Só a
+  // tabela da plataforma: workspace de clínica não é lido
+  // aqui (trava de fronteira da p52). Sem a tabela no
+  // servidor, devolve disponiveis=false e lista vazia — o
+  // estado honesto de módulo inativo, sem inventar linha.
+  async function adminListAssinaturas() {
+    const actor = adminActor();
+    if (!actor) return { ok: false, error: 'Sessão expirada.' };
+    if (!canAccessAdmin(actor.role)) return { ok: false, error: 'Acesso restrito à administração.' };
+    if (!hasRemoteDB()) await waitRemoteDB();
+    if (!hasRemoteDB()) return { ok: false, error: 'Sem conexão com o servidor para listar as assinaturas.' };
+    let rows = null;
+    try {
+      const r = await window.vtDB.from('saas_assinaturas').select('*').order('created_at', { ascending: false });
+      if (!r.error) rows = r.data || [];
+    } catch (e) { rows = null; }
+    if (!rows) return { ok: true, disponiveis: false, assinaturas: [] };
+    const assinaturas = rows.map((row) => Object.assign(assinaturaResumo(row) || {}, {
+      id: row.id || '',
+      usuarioEmail: norm(row.usuario_email),
+      criadoEm: row.created_at || null,
+      origem: row.origem || '',
+    }));
+    return { ok: true, disponiveis: true, assinaturas };
+  }
+
+  // Agregados da Visão geral (p52) — função PURA sobre a
+  // projeção de adminListUsers (contas + assinatura vigente
+  // de cada uma). Nenhuma outra fonte entra: sem workspace,
+  // sem plano de pet. agoraMs entra por parâmetro para a
+  // conta ser determinística (mesmo padrão de tempoDeCasa).
+  function adminResumoPlataforma(users, agoraMs) {
+    const agora = agoraMs || Date.now();
+    const list = Array.isArray(users) ? users : [];
+    const porRole = { admin: 0, developer: 0, user: 0 };
+    const porStatusAssin = { trial: 0, ativa: 0, atrasada: 0, cancelada: 0, bloqueada: 0, gratis: 0, sem_assinatura: 0 };
+    let ativos = 0, bloqueados = 0, trialsVencendo3d = 0, novos7d = 0, novos30d = 0, comAssinatura = 0;
+    list.forEach((u) => {
+      porRole[normRole(u.role)]++;
+      if (normAccStatus(u.status) === 'bloqueado') bloqueados++; else ativos++;
+      const criado = Number(u.createdAt) || 0;
+      if (criado) {
+        const idadeMs = agora - criado;
+        if (idadeMs >= 0 && idadeMs <= 7 * 86400000) novos7d++;
+        if (idadeMs >= 0 && idadeMs <= 30 * 86400000) novos30d++;
+      }
+      const a = u.assinatura;
+      const st = a && a.status ? a.status : 'sem_assinatura';
+      porStatusAssin[st] = (porStatusAssin[st] || 0) + 1;
+      if (a && a.status && a.status !== 'sem_assinatura') comAssinatura++;
+      if (a && a.status === 'trial' && a.diasTrialRestantes !== null && a.diasTrialRestantes !== undefined && a.diasTrialRestantes <= 3) trialsVencendo3d++;
+    });
+    return { total: list.length, ativos, bloqueados, porRole, porStatusAssin, comAssinatura, semAssinatura: list.length - comAssinatura, trialsVencendo3d, novos7d, novos30d };
+  }
+
+  // Faturamento da Área Admin (p52) — função PURA sobre a
+  // mesma projeção: soma os preco_snapshot REGISTRADOS nas
+  // assinaturas vigentes (por plano e por status). "Pagantes"
+  // = status 'ativa'; "valor mensal esperado" = soma dos
+  // valores das ativas. É visão do registrado, NÃO é
+  // recebimento — a cobrança real é do gateway da Fase 1.
+  function adminFaturamento(users) {
+    const list = Array.isArray(users) ? users : [];
+    const porPlano = {};
+    const porStatus = {};
+    let trials = 0, pagantes = 0, mensalAtivas = 0;
+    list.forEach((u) => {
+      const a = u.assinatura;
+      if (!a || !a.status || a.status === 'sem_assinatura') return;
+      const valor = (a.valor === null || a.valor === undefined || isNaN(Number(a.valor))) ? null : Number(a.valor);
+      const st = a.status;
+      if (!porStatus[st]) porStatus[st] = { qtd: 0, valor: 0 };
+      porStatus[st].qtd++;
+      if (valor !== null) porStatus[st].valor += valor;
+      const plano = a.planoId || '(sem plano)';
+      if (!porPlano[plano]) porPlano[plano] = { qtd: 0, valor: 0 };
+      porPlano[plano].qtd++;
+      if (valor !== null) porPlano[plano].valor += valor;
+      if (st === 'trial') trials++;
+      if (st === 'ativa') { pagantes++; if (valor !== null) mensalAtivas += valor; }
+    });
+    return { porPlano, porStatus, trials, pagantes, mensalAtivas };
+  }
+
   const ADMIN_EDITABLE = ['name', 'clinic', 'specialty', 'role', 'status'];
 
   async function adminUpdateUser(email, patch) {
@@ -1028,6 +1125,7 @@ window.VtStore = (function () {
       bancoMs,
       bancoErro,
       incidenteAberto: ordenados.find((i) => !i.fim) || null,
+      incidentes: ordenados,
       ultimoIncidente: ordenados[0] || null,
       fonteIncidentes: servidor ? 'servidor' : 'local',
     };
@@ -1057,5 +1155,5 @@ window.VtStore = (function () {
     clearSession();
   }
 
-  return { register, validateSignup, login, loginGoogle, logout, currentUser, refreshSessionRole, signupProfile, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, validateSignup, login, loginGoogle, logout, currentUser, refreshSessionRole, signupProfile, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, adminListAssinaturas, adminResumoPlataforma, adminFaturamento, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
 })();

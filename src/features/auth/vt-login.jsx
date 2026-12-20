@@ -244,12 +244,16 @@ function AuthScreen({ onAuthed }) {
             </div>
           )}
 
-          <AF label="Email profissional" type="email" value={f.email || ''} onChange={s('email')} placeholder="seu@email.com" required />
+          {EmailFieldC ? (
+            <EmailFieldC label="Email profissional" value={f.email || ''} onChange={s('email')} required />
+          ) : (
+            <AF label="Email profissional" type="email" value={f.email || ''} onChange={s('email')} placeholder="seu@email.com" required />
+          )}
 
           <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
             <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
             <span className="vtf-inputwrap" style={{ position: 'relative', display: 'flex' }}>
-              <input className="vtf-input" type={showPw ? 'text' : 'password'} value={f.password || ''}
+              <input className="vtf-input" type={showPw ? 'text' : 'password'} value={f.password || ''} maxLength={128}
                 placeholder="••••••••" onChange={(e) => s('password')(e.target.value)} onKeyDown={onKey}
                 style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }}
               />
@@ -296,7 +300,7 @@ function AuthScreen({ onAuthed }) {
           <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
             <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Nova senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
             <span style={{ position: 'relative', display: 'flex' }}>
-              <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 6 caracteres"
+              <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} maxLength={128} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 6 caracteres"
                 style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
               <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
             </span>
@@ -339,7 +343,11 @@ function AuthScreen({ onAuthed }) {
             !linkSent ? (
               <>
                 <p className="vt-auth-sub">Informe seu email para receber o link de redefinição.</p>
+                {EmailFieldC ? (
+                <EmailFieldC label="Email da conta" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} required />
+              ) : (
                 <AF label="Email da conta" type="email" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} placeholder="seu@email.com" required />
+              )}
                 {err && <div className="vt-auth-err">{err}</div>}
                 <button className="vt-auth-submit" onClick={doSendReset}>Enviar link por e-mail</button>
               </>
@@ -355,7 +363,11 @@ function AuthScreen({ onAuthed }) {
           ) : !resetState?.sentCode ? (
             <>
               <p className="vt-auth-sub">Informe seu email para receber o código de redefinição.</p>
-              <AF label="Email da conta" type="email" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} placeholder="seu@email.com" required />
+              {EmailFieldC ? (
+                <EmailFieldC label="Email da conta" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} required />
+              ) : (
+                <AF label="Email da conta" type="email" value={resetState?.email || ''} onChange={(v) => setRS((r) => ({ ...r, email: v }))} placeholder="seu@email.com" required />
+              )}
               {err && <div className="vt-auth-err">{err}</div>}
               <button className="vt-auth-submit" onClick={doSendReset}>Enviar código</button>
             </>
@@ -364,11 +376,11 @@ function AuthScreen({ onAuthed }) {
               <div className="vt-auth-codebox" style={{ marginBottom: 16 }}>
                 Código de redefinição: <b style={{ fontSize: 20, letterSpacing: 4 }}>{resetState.sentCode}</b>
               </div>
-              <AF label="Código recebido" value={f.resetCode || ''} onChange={s('resetCode')} placeholder="000000" required />
+              <AF label="Código recebido" value={f.resetCode || ''} onChange={s('resetCode')} placeholder="000000" required maxLength={6} inputMode="numeric" />
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
                 <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Nova senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <span style={{ position: 'relative', display: 'flex' }}>
-                  <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 6 caracteres"
+                  <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} maxLength={128} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 6 caracteres"
                     style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
                   <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
                 </span>
@@ -424,7 +436,7 @@ function AuthScreen({ onAuthed }) {
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
                 <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <span style={{ position: 'relative', display: 'flex' }}>
-                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} onChange={(e) => s('password')(e.target.value)} placeholder="Mínimo 6 caracteres"
+                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} maxLength={128} onChange={(e) => s('password')(e.target.value)} placeholder="Mínimo 6 caracteres"
                     style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
                   <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
                 </span>
