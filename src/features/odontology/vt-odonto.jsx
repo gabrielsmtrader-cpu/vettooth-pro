@@ -203,6 +203,10 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
   const owners = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.owners) || []; })();
 
   const [patientId, setPatientId] = React.useState(initialPatientId || (allPatients[0] && allPatients[0].id) || '');
+  /* p39 — o patientId acompanhava só o mount: se o módulo montava
+     sem paciente (ou com outro), o exame era arquivado na chave de
+     quem estivesse no estado — inclusive '_avulso'. A prop manda. */
+  React.useEffect(() => { if (initialPatientId && initialPatientId !== patientId) setPatientId(initialPatientId); }, [initialPatientId]);
   const patient = allPatients.find((p) => p.id === patientId) || null;
 
   const speciesFromPatient = (p) => {
@@ -243,6 +247,9 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
 
   const novoExame = () => {
     if (total === 0) { window.vtToast('Nada para arquivar — registre dentes primeiro.', 'err'); return; }
+    /* p39 — NUNCA arquivar sem paciente: '_avulso' virava um exame
+       órfão que nenhuma ficha lia. Sem paciente, avisa e não grava. */
+    if (!patientId) { window.vtToast('Selecione um paciente antes de arquivar o exame.', 'err'); return; }
     const id = 'EX-' + String(Date.now()).slice(-6);
     const condCount = {};
     entries.forEach((e) => { if (e.cond && e.cond !== 'normal') condCount[e.cond] = (condCount[e.cond] || 0) + 1; });
@@ -253,7 +260,7 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
       species, speciesLabel: window.OD_SPECIES[species].label, total, anorm, tratados, summary,
       marks: JSON.parse(JSON.stringify(marks)), shapes: JSON.parse(JSON.stringify(shapes)) };
     const next = [entry, ...history];
-    setHistory(next); odStore(`vt-odonto-hist:${patientId || '_avulso'}`, next);
+    setHistory(next); odStore(`vt-odonto-hist:${patientId}`, next);
     setMarks({}); setShapes([]); setSelected(null);
     window.vtToast('Exame arquivado no histórico. Novo exame iniciado.', 'ok');
   };

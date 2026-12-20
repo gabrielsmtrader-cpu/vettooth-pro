@@ -2359,18 +2359,38 @@
     const address = ow.address ? [ow.address.street, ow.address.num, ow.address.city, ow.address.state].filter(Boolean).join(', ') : (ow.city || '');
     return {
       patientId: p.id, patientName: p.name || '', ownerName: p.owner || '', species,
-      breed: p.breed || '', age: p.age || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
-      ownerPhone: ow.phone || ow.whats || '', ownerEmail: ow.email || '', ownerAddress: address,
+      breed: p.breed || '', age: p.age || p.idade || '', sex: p.sex || '', color: p.color || '', weight: p.weight || '',
+      ownerPhone: p.volante ? (p.volanteTutorTelefone || '') : (ow.phone || ow.whats || ''), ownerEmail: ow.email || '',
+      ownerAddress: p.volante ? (p.parceiraEndereco || address) : address,
+      /* p39 — o seed (abertura pelo atendimento/ficha) NÃO restaurava a
+         identidade volante: wiz.volante nascia false, o exame salvo
+         perdia a marcação (a ponte p30 do A Receber era pulada e o
+         selo do histórico sumia) e, se o passo 1 fosse reconfirmado
+         como volante, confirmarVolante criava um paciente NOVO com
+         outro id — o exame ia para a chave do registro duplicado e a
+         ficha do registro original lia uma chave vazia. Espelha o
+         select() do passo 1, que já restaurava a marcação. */
+      volante: !!p.volante,
+      parceiraId: p.parceiraId || '', parceiraNome: p.parceiraNome || '', parceiraEndereco: p.parceiraEndereco || '',
+      laudoValores: p.volante ? false : true,
     };
   }
 
   function OdontogramaWizard({ onClose, initialData, examId, initialPatientId }) {
+    const wizSavedRef = useRef(false);
     const today = new Date().toISOString().slice(0, 10);
     const [step, setStep] = useState(initialData ? 5 : initialPatientId ? 2 : 1);
     const [date, setDate] = useState(initialData ? (initialData.date || today) : today);
     const [showImgModal, setShowImgModal] = useState(false);
     const [wiz, setWizRaw] = useState(() => {
-      if (initialData) return { ...WIZ_DEFAULTS, ...initialData, examId: examId || initialData.id || null };
+      /* p39 — reabrir um exame salvo: o entry NÃO guarda patientId
+         (ele vive só na chave), então o estado nascia com
+         patientId=null: salvar de novo era bloqueado ('Selecione um
+         paciente') e a leitura do histórico do passo 5 voltava vazia.
+         A identidade vem do initialPatientId (quem chamou sabe de
+         qual paciente é o exame) e do seed do registro — inclusive a
+         marcação volante, para a ponte p30 reconciliar no re-save. */
+      if (initialData) return { ...WIZ_DEFAULTS, ...patientSeed(initialPatientId), ...initialData, examId: examId || initialData.id || null, patientId: initialPatientId || initialData.patientId || null };
       return { ...WIZ_DEFAULTS, ...patientSeed(initialPatientId) };
     });
     const setW = (patch) => setWizRaw(p => ({ ...p, ...patch }));
@@ -2467,6 +2487,10 @@
         callbackDays: wiz.callbackDays, callbackObs: wiz.callbackObs,
         charges: wiz.charges, callout: wiz.callout, taxRate: wiz.taxRate, paid: wiz.paid, paidType: wiz.paidType, refNum: wiz.refNum,
         anomaliasObs: wiz.anomaliasObs,
+        /* p39 — o exame carrega o id real do paciente (a chave
+           continua sendo a fonte; o campo facilita a recuperação
+           de órfãos e a conferência do vínculo). */
+        patientId: wiz.patientId,
         /* p29 — identidade do volante gravada no exame: reabrir o
            laudo restaura a clínica e a escolha de valores. */
         volante: !!wiz.volante,
@@ -2485,13 +2509,35 @@
           window.vtSaveOdontoCfg({ ...odontoCfg, odonto_num_next: examNum + 1 });
         }
       }
-      localStorage.setItem(key, JSON.stringify(hist));
+      /* p39 — gravação protegida: se o localStorage recusar (cota),
+         o exame NÃO foi salvo — avisar e NÃO fechar, em vez de
+         confirmar um salvamento que não aconteceu. */
+      try { localStorage.setItem(key, JSON.stringify(hist)); }
+      catch (err) { window.vtToast && window.vtToast('Não foi possível salvar o exame neste aparelho (armazenamento cheio). O exame continua aberto — nada foi fechado.', 'err'); return; }
+      wizSavedRef.current = true;
       /* p30 — ponte volante: o valor do exame volante vira Contas a
          Receber com a clínica parceira como pagadora (idempotente
          por exame; ver vtVolanteReceberSync). */
       if (entry.volante) vtVolanteReceberAplicar(wiz.patientId, entry);
       window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: wiz.patientId } }));
       window.vtToast && window.vtToast('Exame salvo com sucesso!', 'ok');
+      onClose && onClose();
+    };
+
+    /* p39 — sair do wizard com conteúdo NÃO salvo descartava o exame
+       em silêncio (o estado vive só na memória até o saveExam do
+       passo 6). Agora a saída pede confirmação explícita; exame
+       salvo (saveExam) ou wizard vazio/sem paciente saem direto. */
+    const closeWizardGuard = async () => {
+      if (wiz.patientId && !wizSavedRef.current && vtWizTemConteudo(wiz)) {
+        if (window.vtConfirm) {
+          const ok = await window.vtConfirm('Este odontograma ainda NÃO foi salvo. Sair agora descarta o exame — ele não fica em nenhum histórico. Para salvar, vá ao passo Faturamento e conclua.', { title: 'Exame não salvo', confirmLabel: 'Sair sem salvar' });
+          if (!ok) return;
+        } else {
+          window.vtToast && window.vtToast('Exame ainda não salvo — conclua no passo Faturamento para gravar.', 'err');
+          return;
+        }
+      }
       onClose && onClose();
     };
 
@@ -2509,7 +2555,7 @@
             onUpdate={(imgs) => setW({ images: imgs })}
             onClose={() => setShowImgModal(false)} />
         )}
-        <WizHeader step={step} onClose={onClose} date={date} setDate={setDate}
+        <WizHeader step={step} onClose={closeWizardGuard} date={date} setDate={setDate}
           images={wiz.images} onOpenModal={() => setShowImgModal(true)}
           onGoStep={goStep} patientSelected={!!wiz.patientId}
           patientName={wiz.patientName} ownerName={wiz.ownerName} />
@@ -2519,12 +2565,99 @@
           {step === 3 && <Step3Odontograma wiz={wizWithDate} date={date} setW={setW} onNavigate={goStep} />}
           {step === 4 && <Step4Tratamentos wiz={wizWithDate} setW={setW} />}
           {step === 5 && <Step5Notas wiz={wizWithDate} setW={setW} />}
-          {step === 6 && <Step6Faturamento wiz={wizWithDate} setW={setW} onSave={saveExam} onClose={onClose} onPrev={goPrev} onPreview={() => goStep(5)} />}
+          {step === 6 && <Step6Faturamento wiz={wizWithDate} setW={setW} onSave={saveExam} onClose={closeWizardGuard} onPrev={goPrev} onPreview={() => goStep(5)} />}
         </div>
       </div>
     );
   }
 
+  /* ─── Rodada Odontograma Perdido (p39) ───────────────────────
+     Fonte única da chave do exame + recuperação de órfãos.
+     Os exames vivem em localStorage 'vt-odonto-hist:<patientId>'
+     (FORA do workspace JSON — não sincronizam entre aparelhos).
+     Salvar e ler é SEMPRE pelo id real do registro do paciente.
+     Exame cuja chave não casa com nenhum paciente do workspace é
+     ÓRFÃO (ex.: gravado sob '_avulso', sob id de registro duplicado
+     ou de paciente excluído): ele NUNCA é apagado automaticamente —
+     a ficha/lista mostra um aviso acionável para VINCULAR o exame
+     ao paciente certo (mover, sem duplicar). */
+  function vtOdontoHistKey(patientId) { return 'vt-odonto-hist:' + patientId; }
+
+  function vtOdontoReadHist(patientId) {
+    if (!patientId) return [];
+    try { const h = JSON.parse(localStorage.getItem(vtOdontoHistKey(patientId)) || '[]'); return Array.isArray(h) ? h : []; }
+    catch (e) { return []; }
+  }
+
+  /* O wizard tem conteúdo que se perderia ao sair sem salvar?
+     (achados/anomalias marcados, gráfico, imagem, fotos, notas) */
+  function vtWizTemConteudo(w) {
+    if (!w) return false;
+    const algum = (o) => !!o && Object.keys(o).some((k) => { const v = o[k]; return v && (v.checked || (typeof v === 'object' && Object.keys(v).length)); });
+    if (algum(w.findings) || algum(w.anomalias)) return true;
+    const eq = w.equiChart || {};
+    if (Object.keys(eq.marks || {}).length || Object.keys(eq.status || {}).length || (eq.gmarks || []).length || eq.chartSnapshot) return true;
+    if (w.chartImage || (w.images || []).length) return true;
+    if ((w.clinicalNotes || '').trim() || (w.chartNotes || '').trim() || (w.initialInformation || '').trim()) return true;
+    return false;
+  }
+
+  /* Varredura de órfãos: [{ keyId, entries }] — só chaves com exames
+     e sem paciente correspondente no workspace. */
+  function vtOdontoOrfaos(patients) {
+    const ids = {};
+    (patients || []).forEach((p) => { if (p && p.id) ids[p.id] = 1; });
+    const out = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k.indexOf('vt-odonto-hist:') !== 0) continue;
+        const keyId = k.slice('vt-odonto-hist:'.length);
+        if (ids[keyId]) continue;
+        const entries = vtOdontoReadHist(keyId);
+        if (entries.length) out.push({ keyId, entries });
+      }
+    } catch (e) { /* localStorage indisponível */ }
+    return out;
+  }
+
+  /* Sugestão de paciente para um exame órfão: nome do paciente
+     gravado no exame casa (sem acento/caixa) com um registro. */
+  function vtOdontoSugerePaciente(entry, patients) {
+    const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const alvo = norm(entry && entry.patientName);
+    if (!alvo) return null;
+    return (patients || []).find((p) => p && norm(p.name) === alvo) || null;
+  }
+
+  /* Vincular: MOVE os exames (entryIds, ou todos) da chave órfã
+     para a chave do paciente certo. Dedup por id do exame; a fonte
+     só perde o que foi movido (chave vazia é removida); exame sem
+     destino válido não se move. Devolve { moved, remaining }. */
+  function vtOdontoVincularOrfao(fromKeyId, targetPatientId, entryIds) {
+    if (!fromKeyId || !targetPatientId || fromKeyId === targetPatientId) return { moved: 0, remaining: 0 };
+    const src = vtOdontoReadHist(fromKeyId);
+    if (!src.length) return { moved: 0, remaining: 0 };
+    const sel = entryIds && entryIds.length ? src.filter((e) => e && entryIds.indexOf(e.id) >= 0) : src.slice();
+    if (!sel.length) return { moved: 0, remaining: src.length };
+    const dst = vtOdontoReadHist(targetPatientId);
+    const dstIds = {};
+    dst.forEach((e) => { if (e && e.id) dstIds[e.id] = 1; });
+    const merged = dst.slice();
+    let moved = 0;
+    sel.forEach((e) => { if (e && e.id && dstIds[e.id]) return; merged.unshift(e); moved += 1; });
+    const selIds = {};
+    sel.forEach((e) => { if (e && e.id) selIds[e.id] = 1; });
+    const rest = src.filter((e) => !(e && selIds[e.id]));
+    try {
+      localStorage.setItem(vtOdontoHistKey(targetPatientId), JSON.stringify(merged));
+      if (rest.length) localStorage.setItem(vtOdontoHistKey(fromKeyId), JSON.stringify(rest));
+      else localStorage.removeItem(vtOdontoHistKey(fromKeyId));
+    } catch (e) { return { moved: 0, remaining: src.length }; }
+    if (moved) { try { window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: targetPatientId } })); } catch (e) {} }
+    return { moved, remaining: rest.length };
+  }
+
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao });
 })();

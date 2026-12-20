@@ -685,6 +685,56 @@ window.vtAlertaPerdaPeso = function (patient, data) {
   return { anterior, atual, perdaKg, perdaPct };
 };
 
+/* ── Rodada Odontograma Perdido (p39): aviso acionável de exames
+   ÓRFÃOS — exames salvos em 'vt-odonto-hist:<id>' cuja chave não
+   casa com nenhum paciente do workspace (ex.: '_avulso', registro
+   duplicado/excluído). O exame NÃO some nem é apagado: o aviso
+   permite VINCULAR cada exame ao paciente certo com 1 toque
+   (quando o nome gravado no exame casa com um registro, ele já vem
+   sugerido; senão, escolhe-se na lista). Vincular MOVE o exame
+   para a chave do paciente — sem duplicar. */
+function OdontoOrfaosBanner({ patients, onLinked }) {
+  const [tick, setTick] = vtUseState(0);
+  const [sel, setSel] = vtUseState({});
+  void tick;
+  if (!window.vtOdontoOrfaos || !window.vtOdontoVincularOrfao) return null;
+  const orfaos = window.vtOdontoOrfaos(patients || []);
+  if (!orfaos.length) return null;
+  const vincular = (o, entry, targetId) => {
+    if (!targetId) { window.vtToast('Escolha o paciente deste exame para vincular.', 'err'); return; }
+    const r = window.vtOdontoVincularOrfao(o.keyId, targetId, entry && entry.id ? [entry.id] : null);
+    if (r && r.moved > 0) {
+      window.vtToast('Odontograma vinculado ao paciente. Confira na ficha dele, aba Odontograma.', 'ok');
+      setTick((t) => t + 1);
+      if (onLinked) onLinked(targetId);
+    } else {
+      window.vtToast('Não foi possível vincular este exame agora.', 'err');
+    }
+  };
+  return (
+    <div style={{ background: '#fffbeb', border: '1.5px solid var(--amber)', borderRadius: 12, padding: '13px 16px', marginBottom: 14 }}>
+      <b style={{ color: '#92610a', fontSize: 14 }}>⚠️ Odontograma(s) sem paciente vinculado</b>
+      <div style={{ fontSize: 13, color: '#92610a', margin: '4px 0 10px' }}>Há exame(s) salvo(s) neste aparelho que não estão na ficha de nenhum paciente. Vincule cada um ao paciente certo — o exame é movido para a ficha dele, sem duplicar e sem apagar nada.</div>
+      {orfaos.map((o) => (o.entries || []).map((entry, i) => {
+        const sug = window.vtOdontoSugerePaciente ? window.vtOdontoSugerePaciente(entry, patients || []) : null;
+        const selKey = o.keyId + ':' + (entry.id || i);
+        const target = sel[selKey] || (sug ? sug.id : '');
+        return (
+          <div key={selKey} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#fff', border: '1px solid var(--line)', borderRadius: 9, padding: '8px 10px', marginBottom: 7 }}>
+            <span style={{ fontSize: 13 }}><b>{entry.patientName || 'Paciente não identificado'}</b>{entry.date ? ' · ' + entry.date : ''}{entry.parceiraNome ? ' · ' + entry.parceiraNome : ''} <span style={{ color: 'var(--muted)' }}>(chave: {o.keyId})</span></span>
+            <span style={{ flex: 1 }} />
+            <select value={target} onChange={(e) => setSel((s) => ({ ...s, [selKey]: e.target.value }))} style={{ fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 7, padding: '5px 8px', maxWidth: 230 }}>
+              <option value="">Escolher paciente…</option>
+              {(patients || []).map((pp) => <option key={pp.id} value={pp.id}>{pp.name}</option>)}
+            </select>
+            <button className="vt-btn-primary" style={{ padding: '6px 13px', fontSize: 12.5 }} onClick={() => vincular(o, entry, target)}>Vincular a este paciente</button>
+          </div>
+        );
+      }))}
+    </div>
+  );
+}
+
 function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer, onBackToAtendimento }) {
   const p = patient;
   const dead = p.status === 'Óbito';
@@ -862,6 +912,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   return (
     <div>
       {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={onOpenOdonto} />}
+      <OdontoOrfaosBanner patients={((window.VtStore && window.VtStore.getData()) || {}).patients || []} onLinked={() => setVTick((t) => t + 1)} />
       {docHub && (() => { const dH2 = (window.VtStore && window.VtStore.getData()) || {}; const atH2 = (dH2.atendimentos || []).find((x) => x.id === docHub.atId); return atH2 ? <DocEditor tipo={docHub.tipo} patient={p} at={atH2} initialBody={docHub.body != null ? docHub.body : undefined} savedDoc={!!docHub.docId} onClose={() => setDocHub(null)} onSave={saveDocHub} /> : null; })()}
       <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}{onBackToAtendimento && <button onClick={onBackToAtendimento} style={{ marginLeft: 12 }}>↩ Voltar ao atendimento</button>}</div>
 
@@ -911,7 +962,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
 
           {/* abas */}
           <div className="pf-tabs">
-            {TABS.map(([id, l]) => <button key={id} className={`pf-tab${tab === id ? ' on' : ''}`} onClick={() => { if (id === 'odonto') setOdoHistOpen(true); else setTab(id); }}>{l}</button>)}
+            {TABS.map(([id, l]) => <button key={id} className={`pf-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{l}</button>)}
           </div>
 
           {tab === 'geral' && (
@@ -1062,7 +1113,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                     {lastVac && <div className="pf-proc-row"><span className="pf-proc-date">{lastVac.aplicacao || lastVac.data || '—'}</span><b>Vacina: {lastVac.tipo || lastVac.nome || 'Vacina'}</b>{lastVac.proxima ? <span style={{ color: 'var(--muted)' }}>próx. {lastVac.proxima}</span> : null}</div>}
                     {lastExame && <div className="pf-proc-row"><span className="pf-proc-date">{lastExame.data || '—'}</span><b>Exame: {lastExame.nome}</b>{lastExame.status ? <span style={{ color: 'var(--muted)' }}>{lastExame.status}</span> : null}{lastExame.resultado ? <span style={{ color: 'var(--muted)' }}>Resultado: {lastExame.resultado}</span> : null}</div>}
                     {lastProc && <div className="pf-proc-row"><span className="pf-proc-date">{atProc.date || '—'}</span><b>Procedimento: {lastProc.nome || 'Procedimento'}</b></div>}
-                    {lastOdo && <div className="pf-proc-row"><span className="pf-proc-date">{lastOdoData}</span><b>Odontograma: {lastOdoDesc}</b>{lastOdo.volante && lastOdo.parceiraNome ? <span style={{ color: 'var(--muted)' }}>volante · {lastOdo.parceiraNome}</span> : null}</div>}
+                    {lastOdo && <div className="pf-proc-row" style={{ cursor: 'pointer' }} title="Abrir o odontograma" onClick={() => { if (lastOdo.source === 'wizard' && window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, lastOdo.id, lastOdo); else setTab('odonto'); }}><span className="pf-proc-date">{lastOdoData}</span><b>Odontograma: {lastOdoDesc}</b>{lastOdo.volante && lastOdo.parceiraNome ? <span style={{ color: 'var(--muted)' }}>volante · {lastOdo.parceiraNome}</span> : null}<span className="pf-proc-ok">Abrir</span></div>}
                   </div>
                 </div>
               )}
@@ -1177,9 +1228,34 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             </div>
           )}
 
-          {tab !== 'geral' && tab !== 'odonto' && (
+          {tab !== 'geral' && (
             <div className="vt-card vt-sec">
-              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3><AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
+              {tab === 'odonto' && (
+                <div>
+                  <h3 className="vt-sec-title">Odontogramas <span className="vt-count-badge">{odoHist.length}</span></h3>
+                  {/* p39 — a aba Odontograma agora é uma aba de verdade:
+                      antes o clique só tentava abrir o modal, a aba
+                      nunca era selecionada (sem classe 'on') e nenhum
+                      conteúdo renderizava para tab==='odonto' — ao
+                      lado, Tratamentos selecionava e abria normal. */}
+                  <button className="vt-btn" style={{ background: 'var(--teal)', color: '#fff', marginBottom: 14 }} onClick={() => onOpenOdonto && onOpenOdonto(p.id)}>+ Novo Odontograma</button>
+                  {odoHist.length === 0 ? <p className="pf-empty">Nenhum odontograma registrado para este paciente.</p> : odoHist.map((entry, i) => (
+                    <div key={entry.id || i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>{entry.date || '—'} {entry.vet && <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 13 }}>· {entry.vet}</span>}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                          {((entry.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || entry.summary || 'Exame odontológico')}
+                          {entry.volante && entry.parceiraNome ? ' · volante · ' + entry.parceiraNome : ''}
+                        </div>
+                      </div>
+                      {entry.source === 'wizard'
+                        ? <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Ver laudo</button>
+                        : <span className="vt-muted" style={{ fontSize: 12 }}>Exame do gráfico</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3>{odoHist.length > 0 && <div style={{ marginBottom: 12 }}>{odoHist.map((entry, i) => (<div key={entry.id || i} className="vt-clin-row"><span><b>Odontograma</b>{entry.parceiraNome && entry.volante ? <span className="vt-muted"> · volante · {entry.parceiraNome}</span> : null}<span className="vt-muted"> · {((entry.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || entry.summary || 'Exame odontológico')}</span></span><span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}><span className="vt-muted">{entry.date || ''}</span>{entry.source === 'wizard' && <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Ver laudo</button>}</span></div>))}</div>}<AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
               {tab === 'exames' && (
                 <div>
                   {(() => {
@@ -1898,7 +1974,7 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
   if (view.mode === 'profile') return <><PatientProfile patient={view.patient} onBack={() => setView({ mode: 'list' })} onOpenOdonto={(pid) => openOdonto(pid, { module: 'pacientes', patientId: pid || view.patient.id })} goAgenda={goAgenda} atendimentos={atendimentos} openAtendimento={openAtendimento} onEdit={() => setView({ mode: 'edit', patient: view.patient })} onStatus={setStatus} onBackToAtendimento={retAt && openAtendimento ? () => { const r = retAt; setRetAt(null); openAtendimento(r.patientId, r.atendimentoId, { module: 'pacientes', patientId: r.patientId }); } : null} onAfterTransfer={(updated, next) => { setPatients(next); setView({ mode: 'profile', patient: updated }); }} />{postSave && <PatientSavedModal patient={postSave} onList={() => { setPostSave(null); setView({ mode: 'list' }); }} onAgendar={() => { const nome = postSave.name; setPostSave(null); if (openAgendaNew) openAgendaNew(nome); }} />}</>;
   if (view.mode === 'new') return <NewPatientForm initial={view.initial} onBack={() => setView({ mode: 'list' })} onSave={addPatient} />;
   if (view.mode === 'edit') return <NewPatientForm initial={view.patient} onBack={() => setView({ mode: 'profile', patient: view.patient })} onSave={addPatient} />;
-  return <PatientsList patients={patients} onOpen={(p) => setView({ mode: 'profile', patient: p })} onNew={() => setView({ mode: 'new' })} />;
+  return <><OdontoOrfaosBanner patients={patients} onLinked={() => setPatients(((window.VtStore && window.VtStore.getData()) || {}).patients || patients)} /><PatientsList patients={patients} onOpen={(p) => setView({ mode: 'profile', patient: p })} onNew={() => setView({ mode: 'new' })} /></>;
 }
 
 Object.assign(window, { PacientesModule, StatusPill, SpeciesTag, ageFrom, PatientSavedModal });
