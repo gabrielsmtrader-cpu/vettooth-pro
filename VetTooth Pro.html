@@ -741,6 +741,15 @@ select.vtf-input { appearance: none; cursor: pointer; }
 .vt-age-result { border: 1px solid var(--line); border-radius: 10px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px; }
 .vt-age-result-l { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--muted); white-space: nowrap; }
 .vt-age-result-v { font-size: 19px; font-weight: 800; color: var(--navy); white-space: nowrap; }
+.vt-age-result-btn { cursor: pointer; font-family: inherit; width: 100%; }
+.vt-age-result-btn:hover { border-color: var(--teal); }
+.vt-age-edit-hint { font-size: 11px; color: var(--teal-d); font-weight: 600; }
+.vt-age-tag { font-size: 11.5px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 3px 10px; }
+.vt-age-err { color: #c43a28; font-size: 12.5px; font-weight: 600; margin-top: 6px; }
+.vt-age-editbox { display: flex; flex-direction: column; gap: 8px; }
+.vt-age-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.vt-age-ok { background: var(--navy); color: #fff; border: none; border-radius: 8px; padding: 8px 18px; font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; }
+.vt-age-cancel { background: #fff; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; cursor: pointer; font-family: inherit; }
 
 /* ASA */
 .asa-suggest { border: 2px solid var(--line); border-radius: 14px; padding: 16px 18px; background: #fff; }
@@ -1782,7 +1791,7 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
 <script type="text/babel" src="src/shared/vt-icons.jsx"></script>
 <script type="text/babel" src="src/integrations/vt-gcal.jsx?v=p19-20261211"></script>
-<script type="text/babel" src="src/shared/vt-fields.jsx?v=p10-20261211"></script>
+<script type="text/babel" src="src/shared/vt-fields.jsx?v=p44-20261219"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- PDF + Assinatura Digital ICP-Brasil -->
 <script src="https://cdn.jsdelivr.net/npm/node-forge@1.3.1/dist/forge.min.js"></script>
@@ -1796,14 +1805,14 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
   <script src="src/core/vt-flow.js?v=p35-20261213"></script>
 <script type="text/babel" src="src/features/auth/vt-login.jsx?v=p40-20261219"></script>
 <script type="text/babel" src="src/features/appointments/vt-atendimentos.jsx?v=p37-20261215"></script>
-<script type="text/babel" src="src/features/patients/vt-pacientes.jsx?v=p43-20261219"></script>
-<script type="text/babel" src="src/features/patients/vt-racas.jsx?v=p25-20261212"></script>
+<script type="text/babel" src="src/features/patients/vt-pacientes.jsx?v=p44-20261219"></script>
+<script type="text/babel" src="src/features/patients/vt-racas.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/shared/vt-richtext.jsx"></script>
-<script type="text/babel" src="src/features/dashboard/vt-modules.jsx?v=p41-20261219"></script>
+<script type="text/babel" src="src/features/dashboard/vt-modules.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="vt-sign.jsx?v=1"></script>
 <script type="text/babel" src="src/features/odontology/vt-odonto.jsx?v=p43-20261219"></script>
 <script src="src/apps/equichart/exam-icons.js"></script>
-<script type="text/babel" src="src/features/odontology/vt-odonto-wizard.jsx?v=p43-20261219"></script>
+<script type="text/babel" src="src/features/odontology/vt-odonto-wizard.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/features/finance/vt-financeiro.jsx?v=p35-20261213"></script>
 <script type="text/babel" src="src/features/finance/vt-financeiro2.jsx?v=p35-20261213"></script>
 <script type="text/babel" src="src/features/finance/vt-financeiro3.jsx?v=p8-20261211"></script>
@@ -1812,21 +1821,21 @@ body.vt-dark .vt-search input { background: transparent; color: #e2eaf3; }
 <script type="text/babel" src="src/features/ai/vt-ia.jsx?v=12"></script>
 <script type="text/babel" src="src/shared/vt-scores.jsx"></script>
 <script type="text/babel" src="src/features/patients/vt-ficha.jsx"></script>
-<script type="text/babel" src="src/features/records/vt-prontuario.jsx?v=p37-20261215"></script>
+<script type="text/babel" src="src/features/records/vt-prontuario.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-exam.jsx?v=p41-20261219"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-vacina.jsx?v=p29-20261212"></script>
-<script type="text/babel" src="src/features/records/vt-prontuario-plan.jsx?v=p36-20261213"></script>
+<script type="text/babel" src="src/features/records/vt-prontuario-plan.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/features/records/vt-prontuario-extra.jsx?v=p5-20261210"></script>
-<script type="text/babel" src="src/features/records/vt-rx.jsx?v=9"></script>
+<script type="text/babel" src="src/features/records/vt-rx.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/features/odontology/vt-asa.jsx"></script>
-<script type="text/babel" src="src/features/records/vt-docs.jsx?v=p33-20261212"></script>
+<script type="text/babel" src="src/features/records/vt-docs.jsx?v=p44-20261219"></script>
 <script type="text/babel" src="src/integrations/vt-integra.jsx?v=p12-20261211"></script>
 <script type="text/babel" src="vt-anestesia.jsx?v=p28-20261212"></script>
 <script type="text/babel" src="vt-estoque3.jsx?v=p25-20261212"></script>
 <script type="text/babel" src="vt-financeiro4.jsx?v=p35-20261213"></script>
 <script type="text/babel" src="src/features/admin/vt-admin.jsx?v=p42-20261219"></script>
 <script type="text/babel" src="src/features/onboarding/vt-onboarding.jsx?v=p41-20261219"></script>
-<script type="text/babel" src="src/app/vt-app.jsx?v=p41-20261219"></script>
+<script type="text/babel" src="src/app/vt-app.jsx?v=p44-20261219"></script>
 <style id="__om-edit-overrides"></style>
 </body>
 </html>
