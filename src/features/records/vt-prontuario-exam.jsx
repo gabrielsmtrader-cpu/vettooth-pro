@@ -869,8 +869,8 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
             })}
           </div>
           <SLabel color={livreC}>Queixa Principal</SLabel>
-          <label className="pr-field"><span>Queixa principal (relato do tutor)</span>
-            <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Relato livre do tutor ou observações do atendimento..." style={{ ...taStyle, minHeight: 90 }} />
+          <label className="pr-field"><span>Queixa principal (relato do responsável)</span>
+            <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Relato livre do responsável ou observações do atendimento..." style={{ ...taStyle, minHeight: 90 }} />
           </label>
           <SLabel color={livreC}>Evolução &amp; Observações</SLabel>
           <VtRichText value={at.exameObs || ''} onChange={(html) => patch({ exameObs: html })} placeholder="Evolução do quadro, achados clínicos relevantes, observações gerais..." minHeight={120} />
@@ -896,11 +896,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           <SLabel color={livreC}>Tratamento</SLabel>
           <VtRichText value={at.tratamento || ''} onChange={(html) => patch({ tratamento: html })} placeholder="Tratamento instituído, condutas, medicações administradas na consulta..." minHeight={80} />
           <SLabel color={livreC}>Próximos Passos</SLabel>
-          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Plano de alta, retorno previsto, orientações ao tutor..." minHeight={72} />
+          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Plano de alta, retorno previsto, orientações ao responsável..." minHeight={72} />
           <div style={{ marginTop: 28, padding: '16px 20px', background: '#fefce8', border: '1.5px solid #fcd34d', borderRadius: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 15 }}>🔒</span>
-              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o tutor nem incluídas no PDF</span></p>
+              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o responsável nem incluídas no PDF</span></p>
             </div>
             <textarea value={at.obsInterna || ''} onChange={(e) => patch({ obsInterna: e.target.value })}
               placeholder="Notas clínicas privadas, suspeitas, observações de conduta interna..."
@@ -1025,7 +1025,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <label className="pr-field"><span>Queixa principal</span>
-              <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Motivo da consulta relatado pelo tutor…" style={{ ...taStyle, minHeight: 72 }} />
+              <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Motivo da consulta relatado pelo responsável…" style={{ ...taStyle, minHeight: 72 }} />
             </label>
             <label className="pr-field"><span>Histórico dental</span>
               <textarea value={F.histDental || ''} onChange={(e) => setF('histDental', e.target.value)} placeholder="Tratamentos dentários anteriores, extrações, profilaxias…" style={{ ...taStyle, minHeight: 52 }} />
@@ -1201,13 +1201,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
 
           {/* ─── 5. PRÓXIMOS PASSOS ─── */}
           <SLabel color={odC}>Próximos Passos</SLabel>
-          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Orientações de alta: cuidados em casa, alimentação pós-procedimento, retorno, observações para o tutor..." minHeight={80} />
+          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Orientações de alta: cuidados em casa, alimentação pós-procedimento, retorno, observações para o responsável..." minHeight={80} />
 
           {/* ─── 6. OBSERVAÇÕES INTERNAS ─── */}
           <div style={{ marginTop: 28, padding: '16px 20px', background: '#fefce8', border: '1.5px solid #fcd34d', borderRadius: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 15 }}>🔒</span>
-              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o tutor nem incluídas no PDF</span></p>
+              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o responsável nem incluídas no PDF</span></p>
             </div>
             <textarea value={at.obsInterna || ''} onChange={(e) => patch({ obsInterna: e.target.value })}
               placeholder="Notas clínicas privadas, suspeitas, observações de conduta interna..."
@@ -1329,8 +1329,8 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
           {/* ─── 2. QUEIXA PRINCIPAL & HISTÓRICO ─── */}
           <SLabel color={activeC}>Queixa Principal & Histórico</SLabel>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <label className="pr-field"><span>Queixa principal (relato do tutor)</span>
-              <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Relato do tutor sobre o motivo do atendimento..." style={{ ...taStyle, minHeight: 68 }} />
+            <label className="pr-field"><span>Queixa principal (relato do responsável)</span>
+              <textarea value={at.queixa || ''} onChange={(e) => patch({ queixa: e.target.value })} placeholder="Relato do responsável sobre o motivo do atendimento..." style={{ ...taStyle, minHeight: 68 }} />
             </label>
             <label className="pr-field"><span>Duração / evolução do problema</span>
               <input value={at.duracao || ''} onChange={(e) => patch({ duracao: e.target.value })} placeholder="Ex.: 3 dias, progressivo, piora à noite..." />
@@ -1535,13 +1535,13 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
 
           {/* ─── 8. PRÓXIMOS PASSOS ─── */}
           <SLabel color={activeC}>Próximos Passos</SLabel>
-          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Plano de alta, retorno previsto, exames solicitados, orientações ao tutor sobre cuidados em casa..." minHeight={80} />
+          <VtRichText value={at.proximosPassos || ''} onChange={(html) => patch({ proximosPassos: html })} placeholder="Plano de alta, retorno previsto, exames solicitados, orientações ao responsável sobre cuidados em casa..." minHeight={80} />
 
           {/* ─── 9. OBSERVAÇÕES INTERNAS ─── */}
           <div style={{ marginTop: 28, padding: '16px 20px', background: '#fefce8', border: '1.5px solid #fcd34d', borderRadius: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 15 }}>🔒</span>
-              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o tutor nem incluídas no PDF do prontuário</span></p>
+              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: '#92400e' }}>Observações Internas <span style={{ fontWeight: 400 }}>— nunca compartilhadas com o responsável nem incluídas no PDF do prontuário</span></p>
             </div>
             <textarea value={at.obsInterna || ''} onChange={(e) => patch({ obsInterna: e.target.value })}
               placeholder="Notas clínicas privadas, suspeitas não confirmadas, observações de conduta interna, notas para a equipe..."

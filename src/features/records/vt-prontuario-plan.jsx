@@ -210,7 +210,7 @@ function PrExames({ at, patch, patient }) {
     s += `Paciente: ${patient.name}   Espécie: ${patient.species}   Raça: ${patient.breed || '—'}\n`;
     s += `Sexo: ${patient.sex || '—'}   Peso: ${patient.weight || '—'}   Idade: ${idade}\n`;
     s += `Cor/pelagem: ${patient.color || '—'}   Microchip: ${patient.chip || '—'}\n`;
-    s += `Tutor(a): ${patient.owner}${patient.cpf ? '   CPF: ' + patient.cpf : ''}\n${'─'.repeat(38)}\n\n`;
+    s += `Responsável: ${patient.owner}${patient.cpf ? '   CPF: ' + patient.cpf : ''}\n${'─'.repeat(38)}\n\n`;
     const mots = motivos.filter(Boolean);
     if (mots.length) s += `Suspeita(s) clínica(s): ${mots.join(' · ')}\n\n`;
     else if (at.exameSuspeita) s += `Suspeita clínica: ${at.exameSuspeita}\n\n`;
@@ -823,12 +823,12 @@ function PrOrcamento({ at, patch, patient }) {
   const sendWa = () => {
     if (!items.length) { window.vtToast('Adicione itens ao orçamento.', 'err'); return; }
     const phone = (patient && (patient.whats || patient.phone)) || '';
-    if (!phone) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+    if (!phone) { window.vtToast('Responsável sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
     const money = window.PR.money;
     const linhas = items.map((r, i) => `${i + 1}. ${r.nome || r.tipo || 'Item'} — ${(Number(r.qtd) || 1)} x ${money(Number(r.valor) || 0)} = ${money((Number(r.valor) || 0) * (Number(r.qtd) || 1))}`);
     const msg = `Olá ${patient.owner || ''}! Segue o orçamento do atendimento de ${patient.name}:\n\n${linhas.join('\n')}\n\nTotal: ${money(total)}\n\nQualquer dúvida estou à disposição. 🐾`;
     const link = window.vtWaLink ? window.vtWaLink(phone, msg) : ('https://wa.me/?text=' + encodeURIComponent(msg));
-    if (!link) { window.vtToast('Tutor sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
+    if (!link) { window.vtToast('Responsável sem telefone cadastrado — não é possível abrir o WhatsApp.', 'err'); return; }
     window.open(link, '_blank', 'noopener');
   };
   return (
@@ -1091,7 +1091,7 @@ function PrFinal({ at, patch, patient, onCommit }) {
     ['Salvar todos os dados', 'Anamnese, exame, diagnósticos e plano'],
     ['Atualizar linha do tempo', 'Histórico clínico do paciente'],
     ['Gerar PDF completo', 'Documento do atendimento'],
-    ['Enviar resumo por WhatsApp', 'Para o tutor ' + patient.owner],
+    ['Enviar resumo por WhatsApp', 'Para o responsável ' + patient.owner],
     ['Enviar PDF por e-mail', f.email || 'E-mail não informado'],
     ['Registrar auditoria', 'Usuário, data, hora, IP e alterações'],
   ];
@@ -1122,7 +1122,7 @@ function PrFinal({ at, patch, patient, onCommit }) {
             <h3 className="vt-sec-title">Retorno & envio</h3>
             <div className="pr-fieldrow c2" style={{ marginBottom: 0 }}>
               <label className="pr-field"><span>Retorno automático</span><VtField value={f.retorno} onChange={(v) => setF('retorno', v)} mask="date" placeholder="DD/MM/AAAA" /></label>
-              <VtEmailField label="E-mail do tutor" value={f.email} onChange={(v) => setF('email', v)} />
+              <VtEmailField label="E-mail do responsável" value={f.email} onChange={(v) => setF('email', v)} />
             </div>
           </div>
         </div>
@@ -1132,7 +1132,7 @@ function PrFinal({ at, patch, patient, onCommit }) {
             <SignaturePad value={f.vetSign} onChange={(v) => setF('vetSign', v)} label={at.vet} />
           </div>
           <div className="vt-card vt-sec">
-            <h3 className="vt-sec-title">Assinatura do tutor</h3>
+            <h3 className="vt-sec-title">Assinatura do responsável</h3>
             <SignaturePad value={f.tutorSign} onChange={(v) => setF('tutorSign', v)} label={patient.owner} />
           </div>
         </div>

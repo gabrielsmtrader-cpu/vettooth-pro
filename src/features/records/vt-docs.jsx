@@ -210,7 +210,7 @@ function vtDocStripChrome(texto, tipo, clinic) {
   }
   /* — zona do cabeçalho: título, réguas, linha do profissional, nome/
      endereço da clínica e linhas de identificação — */
-  const idRe = /^(Paciente|Tutor|Tutor\(a\)|Sexo|Microchip|Espécie|Especie|Raça|Cor\/pelagem)\s*:/i;
+  const idRe = /^(Paciente|Responsável|Responsavel|Responsável\(a\)|Tutor|Tutor\(a\)|Sexo|Microchip|Espécie|Especie|Raça|Cor\/pelagem)\s*:/i;
   const titleKw = /receitu|exame|orcament|laudo|termo|atestado|orienta|solicita|documento|prescri|internac|eutanas|obito|saude|sanidade|vacin|repouso|encaminh|responsab|telemedicina|pos-operatorio/;
   let titles = 0;
   let inHeader = true;
@@ -310,7 +310,7 @@ function docBody(tipo, ctx) {
         else out += '\n\nPrescrição:\n' + meds;
       }
       const orient = at && (at.rxObs || at.prescricaoInstrucoes);
-      if (orient && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao tutor:\n' + orient;
+      if (orient && !/\{\{\s*orientacoes\s*\}\}/i.test(found.texto)) out += '\n\nOrientações ao responsável:\n' + orient;
     }
     if (/exame|solicita/i.test(tipo || '') && !/\{\{\s*exames\s*\}\}/i.test(found.texto)) {
       const exs = window.vtDocExamesText(at);
@@ -355,21 +355,21 @@ function docBody(tipo, ctx) {
   if (/receitu/i.test(tipo || '')) {
     const meds = window.vtDocMedsText(at0);
     const orient0 = at0 && (at0.rxObs || at0.prescricaoInstrucoes);
-    return vtDocStripChrome(`${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${orient0 ? '\n\nOrientações ao tutor:\n' + orient0 : ''}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
+    return vtDocStripChrome(`${(tipo || 'RECEITUÁRIO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nResponsável: ${ctx.tutor}\n\nPrescrição:\n${meds || '(nenhum medicamento prescrito)'}${orient0 ? '\n\nOrientações ao responsável:\n' + orient0 : ''}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
   if (/exame|solicita/i.test(tipo || '')) {
     const exs = window.vtDocExamesText(at0);
     const susp = at0 && (at0.exameSuspeita || (at0.diag && at0.diag.principal));
-    return vtDocStripChrome(`${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
+    return vtDocStripChrome(`${(tipo || 'PEDIDO DE EXAME').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nResponsável: ${ctx.tutor}${susp ? '\n\nHipótese diagnóstica / suspeita clínica: ' + susp : ''}\n\nExames solicitados:\n${exs || '(nenhum exame selecionado)'}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
   // Rodada P0 (item 1): orçamento sem modelo editado — o corpo nasce da
   // planilha do atendimento (at.orcamento), só com itens e valores
   // visíveis ao cliente (sem custo/lucro internos).
   if (/or[cç]ament/i.test(tipo || '')) {
     const itens = window.vtDocOrcamentoText(at0);
-    return vtDocStripChrome(`${(tipo || 'ORÇAMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nItens do orçamento:\n${itens || '(nenhum item no orçamento)'}\n\nValidade: 15 dias a contar desta data.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao tutor antes da execução.\n\nData: ${ctx.date}`, tipo, ctx.clinic);
+    return vtDocStripChrome(`${(tipo || 'ORÇAMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nResponsável: ${ctx.tutor}\n\nItens do orçamento:\n${itens || '(nenhum item no orçamento)'}\n\nValidade: 15 dias a contar desta data.\nCondições: o total pode variar se, durante o procedimento, forem necessários itens não previstos — qualquer alteração será comunicada ao responsável antes da execução.\n\nData: ${ctx.date}`, tipo, ctx.clinic);
   }
-  return vtDocStripChrome(`${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nTutor: ${ctx.tutor}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
+  return vtDocStripChrome(`${(tipo || 'DOCUMENTO').toUpperCase()}\n\nPaciente: ${ctx.patient.name}\nResponsável: ${ctx.tutor}\n\nData: ${ctx.date}`, tipo, ctx.clinic);
 }
 
 /* ---- cabeçalho da clínica (reutilizado no DocEditor e na impressão) ---- */
@@ -416,7 +416,7 @@ function DocPatientInfo({ patient, at, accent }) {
         {pairFields.map(([k, v]) => <span key={k}><b>{k}:</b> {v}</span>)}
       </div>
       <div style={{ marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '2px 18px', borderTop: '1px solid ' + accent + '25', paddingTop: 5 }}>
-        <span><b>Tutor(a):</b> {patient.owner || '—'}</span>
+        <span><b>Responsável:</b> {patient.owner || '—'}</span>
         {patient.cpf && <span><b>CPF:</b> {patient.cpf}</span>}
         {patient.phone && <span><b>Fone:</b> {patient.phone}</span>}
         {patient.chip && <span><b>Microchip:</b> {patient.chip}</span>}
@@ -439,8 +439,8 @@ function DocSignatures({ vet, tutor, signed, onToggleSigned, showTutor }) {
           <div className="doc-sign-line" style={signed ? { borderColor: 'var(--teal)' } : null} />
           <b>{tutor}</b>
           {onToggleSigned
-            ? <span style={{ cursor: 'pointer', color: 'var(--teal-d)', fontWeight: 700 }} onClick={onToggleSigned}>{signed ? '✓ Assinado digitalmente' : 'Tutor (clique p/ simular)'}</span>
-            : <span style={{ color: 'var(--muted)', fontSize: 11 }}>Tutor / Responsável</span>}
+            ? <span style={{ cursor: 'pointer', color: 'var(--teal-d)', fontWeight: 700 }} onClick={onToggleSigned}>{signed ? '✓ Assinado digitalmente' : 'Responsável (clique p/ simular)'}</span>
+            : <span style={{ color: 'var(--muted)', fontSize: 11 }}>Responsável</span>}
         </div>
       )}
     </div>
@@ -488,7 +488,7 @@ function DocRxBody({ at, patient, accent }) {
 
       {at.rxObs && (
         <div style={{ marginTop: 12, padding: '10px 14px', background: accent + '10', borderRadius: 6, fontSize: 12.5, borderLeft: '3px solid ' + accent }}>
-          <b style={{ display: 'block', marginBottom: 4 }}>Orientações ao tutor:</b>
+          <b style={{ display: 'block', marginBottom: 4 }}>Orientações ao responsável:</b>
           {at.rxObs}
         </div>
       )}
@@ -656,7 +656,7 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }
         <div className="doc-toolbar">
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{tipo}</h3>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="vt-btn-ghost" onClick={() => window.vtToast('Documento enviado ao tutor para assinatura digital via WhatsApp.', 'ok')}>💬 Enviar p/ assinatura</button>
+            <button className="vt-btn-ghost" onClick={() => window.vtToast('Documento enviado ao responsável para assinatura digital via WhatsApp.', 'ok')}>💬 Enviar p/ assinatura</button>
             <button className="vt-btn-ghost" onClick={doPrint}><VtIcon name="print" size={15} /> Imprimir / PDF</button>
             {window.vtIcpHasSession && window.vtIcpHasSession() && (
               <button className="vt-btn-primary" style={{ background: '#16395f', borderColor: '#16395f' }} onClick={() => window.vtIcpSignDoc('doc-printable', tipo)}>🔏 Assinar ICP-Brasil</button>
@@ -669,8 +669,8 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }
             <span className="vtf-label">Conteúdo (editável)</span>
             <textarea className="doc-textarea" value={body} onChange={(e) => { setBody(e.target.value); setEdited(true); }} />
             <p className="vt-muted" style={{ fontSize: 12, marginTop: 8 }}>{modelFound
-              ? `Base: modelo "${modelFound.nome}" de Configurações › Modelos de documento. Os dados do MV, paciente, tutor e clínica são inseridos automaticamente no documento ao lado.`
-              : 'Os dados do MV, paciente, tutor e clínica são inseridos automaticamente no documento ao lado.'}</p>
+              ? `Base: modelo "${modelFound.nome}" de Configurações › Modelos de documento. Os dados do MV, paciente, responsável e clínica são inseridos automaticamente no documento ao lado.`
+              : 'Os dados do MV, paciente, responsável e clínica são inseridos automaticamente no documento ao lado.'}</p>
           </div>
           <div className="doc-preview-wrap">
             <DocPage
@@ -749,7 +749,7 @@ function vtProntuarioDocHTML(patient, history) {
     <div style="background:#f4f9f9;border-left:3px solid ${teal};padding:10px 14px;font-size:12.5px;line-height:1.9">
       ${field('Nome', p.name)}${field('Espécie', p.species)}${field('Raça', p.breed)}${field('Sexo', p.sex)}<br>
       ${field('Idade', idade)}${field('Peso', p.weight)}${field('Nascimento', p.birth)}${field('Microchip', p.chip)}<br>
-      ${field('Tutor(a)', p.owner)}${field('CPF', ownerCpf)}${field('Fone', ownerPhone)}${field('Endereço', ownerAddr)}
+      ${field('Responsável', p.owner)}${field('CPF', ownerCpf)}${field('Fone', ownerPhone)}${field('Endereço', ownerAddr)}
     </div>
     ${alerts.length ? `<div style="margin-top:12px;background:#fef2f2;border-left:4px solid #dc2626;padding:8px 12px;font-size:12.5px"><b>Alertas:</b> ${vtDocEsc(alerts.join(' · '))}</div>` : ''}
     <h2 style="font-size:13px;text-transform:uppercase;color:${teal};margin:22px 0 6px;letter-spacing:0.5px">Histórico clínico</h2>

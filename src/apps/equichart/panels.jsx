@@ -88,7 +88,7 @@ function DetailsStep({ chart, updateHorse }) {
     <div className="eq-step-pane">
       <div className="eq-pane-head">
         <h2>Detalhes do paciente</h2>
-        <p>Dados do cavalo, do tutor e do atendimento. Tudo editável.</p>
+        <p>Dados do cavalo, do responsável e do atendimento. Tudo editável.</p>
       </div>
       <div className="eq-form-card">
         <div className="eq-form-section">Cavalo</div>
@@ -102,9 +102,9 @@ function DetailsStep({ chart, updateHorse }) {
           <Field label="Pelagem" value={h.color} onChange={S('color')} placeholder="Ex.: Tordilho" width="32%" />
           <Field label="Microchip / Passaporte" value={h.chip} onChange={S('chip')} placeholder="Nº" width="32%" />
         </div>
-        <div className="eq-form-section">Tutor & atendimento</div>
+        <div className="eq-form-section">Responsável & atendimento</div>
         <div className="eq-form-row">
-          <Field label="Tutor / Cliente" value={h.owner} onChange={S('owner')} placeholder="Nome do tutor" width="40%" />
+          <Field label="Responsável / Cliente" value={h.owner} onChange={S('owner')} placeholder="Nome do responsável" width="40%" />
           <Field label="Telefone" value={h.phone} onChange={S('phone')} placeholder="(00) 00000-0000" width="28%" />
           <Field label="Data do atendimento" value={h.date} onChange={S('date')} type="date" width="28%" />
         </div>

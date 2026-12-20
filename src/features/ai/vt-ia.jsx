@@ -19,7 +19,7 @@ const IA_QUICK = [
   { label: 'Pedido de exames',        icon: 'spark',       prompt: 'Gere um pedido de exames pré-anestésicos completo para o paciente.' },
   { label: 'Termo de consentimento',  icon: 'doc',         prompt: 'Gere o termo de consentimento informado para o procedimento cirúrgico.' },
   { label: 'Laudo odontológico',      icon: 'receipt',     prompt: 'Gere um laudo odontológico formal com base nos achados do exame.' },
-  { label: 'Orientação ao tutor',     icon: 'paw',         prompt: 'Redija uma orientação completa de pós-operatório para o tutor.' },
+  { label: 'Orientação ao responsável',     icon: 'paw',         prompt: 'Redija uma orientação completa de pós-operatório para o responsável.' },
 ];
 
 /* ───── API KEY ───── */
@@ -65,7 +65,7 @@ function buildSystemPrompt(role, contextPatientId) {
   const patsStr = ctx.patients.slice(0,15).map((p) => {
     const pAts = ctx.ats.filter((a) => a.patientId === p.id);
     const last = pAts.slice().sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
-    return `• ${p.name} (${p.species}, ${p.breed||'SRD'}, ${p.sex}, ${p.weight||'?'}kg, tutor: ${p.owner}${last ? ', último atend: ' + last.date : ''})`;
+    return `• ${p.name} (${p.species}, ${p.breed||'SRD'}, ${p.sex}, ${p.weight||'?'}kg, responsável: ${p.owner}${last ? ', último atend: ' + last.date : ''})`;
   }).join('\n');
 
   const stockStr = ctx.lowStock.length
@@ -74,11 +74,11 @@ function buildSystemPrompt(role, contextPatientId) {
 
   const agStr = ctx.agToday.map((a) => `• ${a.patient} — ${a.kind} às ${String(Math.floor(a.start||0)).padStart(2,'0')}:${(a.start||0)%1?'30':'00'}`).join('\n') || 'Nenhum agendamento hoje.';
 
-  const patCtxStr = pat ? `\n\n🐾 PACIENTE EM FOCO:\nNome: ${pat.name}\nEspécie: ${pat.species} | Raça: ${pat.breed||'SRD'} | Sexo: ${pat.sex} | Peso: ${pat.weight||'?'}kg\nTutor: ${pat.owner}\nAtendimentos registrados: ${ctx.ats.filter((a)=>a.patientId===pat.id).length}` : '';
+  const patCtxStr = pat ? `\n\n🐾 PACIENTE EM FOCO:\nNome: ${pat.name}\nEspécie: ${pat.species} | Raça: ${pat.breed||'SRD'} | Sexo: ${pat.sex} | Peso: ${pat.weight||'?'}kg\nResponsável: ${pat.owner}\nAtendimentos registrados: ${ctx.ats.filter((a)=>a.patientId===pat.id).length}` : '';
 
   const roleInstr = {
     clinica: `Você é médica-veterinária especialista em odontologia veterinária (pequenos animais e equinos). Preste diagnóstico assistido, elabore planos terapêuticos, calcule doses, gere laudos, receituários e pedidos de exame. Para gerar documentos, inclua o bloco [ACAO] ao final.`,
-    secretaria: `Você é secretária-chefe da clínica. Rascunhe mensagens de WhatsApp, agende consultas, envie lembretes, elabore comunicações com tutores, gere documentos administrativos. Para ações concretas, inclua o bloco [ACAO].`,
+    secretaria: `Você é secretária-chefe da clínica. Rascunhe mensagens de WhatsApp, agende consultas, envie lembretes, elabore comunicações com responsáveis, gere documentos administrativos. Para ações concretas, inclua o bloco [ACAO].`,
     admin: `Você é gestora financeira e administrativa da clínica. Analise o fluxo de caixa, alertas de estoque, produtividade, gere relatórios e oriente tomada de decisão. Para registros financeiros ou ações, inclua o bloco [ACAO].`,
   }[role] || '';
 
@@ -107,7 +107,7 @@ Você pode gerar:
 • Pedidos de exame → [ACAO:pedido_exame]{...}[/ACAO]
 • Termos de consentimento → [ACAO:termo]{...}[/ACAO]
 • Laudos odontológicos → [ACAO:laudo]{...}[/ACAO]
-• Orientação ao tutor → [ACAO:orientacao]{...}[/ACAO]
+• Orientação ao responsável → [ACAO:orientacao]{...}[/ACAO]
 • Agendar consulta → [ACAO:agendar]{...}[/ACAO]
 • Mensagem WhatsApp → [ACAO:whatsapp]{...}[/ACAO]
 • Registro financeiro → [ACAO:financeiro]{...}[/ACAO]
@@ -119,7 +119,7 @@ Formato dos blocos:
 [ACAO:laudo]{"paciente":"Nome","tutor":"Nome","especie":"felino","achados":"Doença periodontal grau II em 304, fratura de coroa em 104","conduta":"Profilaxia + exodontia 104","conclusao":"Prognóstico favorável com tratamento."}[/ACAO]
 [ACAO:orientacao]{"paciente":"Nome","tutor":"Nome","procedimento":"Extração dentária","cuidados":["Dieta pastosa 7 dias","Não dar brinquedos duros"],"medicacao":"Amoxicilina 250mg — 1cp 12/12h por 7 dias","retorno":"10 dias"}[/ACAO]
 [ACAO:agendar]{"paciente":"Nome","data":"YYYY-MM-DD","hora":"10:00","procedimento":"Profilaxia","tutor":"Nome","tel":""}[/ACAO]
-[ACAO:whatsapp]{"para":"Nome do tutor","tel":"","mensagem":"Olá! ..."}[/ACAO]
+[ACAO:whatsapp]{"para":"Nome do responsável","tel":"","mensagem":"Olá! ..."}[/ACAO]
 [ACAO:financeiro]{"tipo":"receita","desc":"Consulta - Nome","valor":350}[/ACAO]
 
 REGRAS:
@@ -199,7 +199,7 @@ function gerarDocHTML(action) {
       <table style="width:100%;font-size:13px"><tr>
         <td><b>Paciente:</b> ${action.paciente||'—'}</td>
         <td><b>Espécie:</b> ${action.especie||'—'}</td>
-        <td><b>Tutor:</b> ${action.tutor||'—'}</td>
+        <td><b>Responsável:</b> ${action.tutor||'—'}</td>
       </tr></table>${hr}
       <h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#1d5f6b;margin:16px 0 8px">Medicamentos prescritos</h3>
       <ol style="padding-left:20px">${itens}</ol>
@@ -217,7 +217,7 @@ function gerarDocHTML(action) {
       <h2 style="text-align:center;font-size:16px;margin:0 0 20px">SOLICITAÇÃO DE EXAMES LABORATORIAIS</h2>
       <table style="width:100%;font-size:13px"><tr>
         <td><b>Paciente:</b> ${action.paciente||'—'}</td>
-        <td><b>Tutor:</b> ${action.tutor||'—'}</td>
+        <td><b>Responsável:</b> ${action.tutor||'—'}</td>
       </tr></table>
       <p><b>Indicação:</b> ${action.indicacao||'avaliação pré-anestésica'}</p>
       <p><b>Procedimento previsto:</b> ${action.procedimento||'—'}</p>${hr}
@@ -236,7 +236,7 @@ function gerarDocHTML(action) {
       <table style="width:100%;font-size:13px"><tr>
         <td><b>Paciente:</b> ${action.paciente||'—'}</td>
         <td><b>Espécie:</b> ${action.especie||'—'}</td>
-        <td><b>Tutor:</b> ${action.tutor||'—'}</td>
+        <td><b>Responsável:</b> ${action.tutor||'—'}</td>
       </tr></table>${hr}
       <p><b>Procedimento:</b> ${action.procedimento||'Procedimento odontológico'}</p>
       <p style="line-height:1.7">Eu, <b>${action.tutor||'_________________________'}</b>, na qualidade de responsável pelo animal acima identificado, declaro estar ciente de que:</p>
@@ -267,7 +267,7 @@ function gerarDocHTML(action) {
       <table style="width:100%;font-size:13px;margin-bottom:12px"><tr>
         <td><b>Paciente:</b> ${action.paciente||'—'}</td>
         <td><b>Espécie:</b> ${action.especie||'—'}</td>
-        <td><b>Tutor:</b> ${action.tutor||'—'}</td>
+        <td><b>Responsável:</b> ${action.tutor||'—'}</td>
         <td><b>Data:</b> ${hoje}</td>
       </tr></table>${hr}
       <h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#1d5f6b;margin:16px 0 6px">Achados Clínicos</h3>
@@ -286,7 +286,7 @@ function gerarDocHTML(action) {
     const cuidados = (action.cuidados||[]).map((c) => `<li style="margin:6px 0">${c}</li>`).join('');
     return `<div style="${style}">${logo}${hr}
       <h2 style="text-align:center;font-size:16px;margin:0 0 20px">ORIENTAÇÕES PÓS-OPERATÓRIAS</h2>
-      <p><b>Paciente:</b> ${action.paciente||'—'} &nbsp;|&nbsp; <b>Tutor:</b> ${action.tutor||'—'}</p>
+      <p><b>Paciente:</b> ${action.paciente||'—'} &nbsp;|&nbsp; <b>Responsável:</b> ${action.tutor||'—'}</p>
       <p><b>Procedimento realizado:</b> ${action.procedimento||'—'}</p>${hr}
       <h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#1d5f6b;margin:16px 0 8px">Cuidados em casa</h3>
       <ul style="padding-left:20px">${cuidados}</ul>
@@ -305,7 +305,7 @@ function vtExecuteAction(action, showDoc) {
   if (['receituario','pedido_exame','termo','laudo','orientacao'].includes(action.type)) {
     showDoc({ html: gerarDocHTML(action), title: {
       receituario: 'Receituário', pedido_exame: 'Pedido de Exames',
-      termo: 'Termo de Consentimento', laudo: 'Laudo Odontológico', orientacao: 'Orientações ao Tutor',
+      termo: 'Termo de Consentimento', laudo: 'Laudo Odontológico', orientacao: 'Orientações ao Responsável',
     }[action.type] || 'Documento' });
     return;
   }
@@ -391,36 +391,36 @@ function smartReply(q, role, contextPatientId) {
   if (role === 'secretaria' || role === 'Secretária') {
     /* mensagem de confirmação de consulta */
     if (lower.includes('confirmar') || lower.includes('confirmação') || lower.includes('lembrete')) {
-      const nome = pat ? pat.owner : '[Tutor]'; const pet = pat ? pat.name : '[Pet]';
+      const nome = pat ? pat.owner : '[Responsável]'; const pet = pat ? pat.name : '[Pet]';
       return `[ACAO:whatsapp]{"para":"${nome}","mensagem":"Olá, ${nome}! 😊 Passando para confirmar a consulta do *${pet}* amanhã. Por favor, responda SIM para confirmar ou NOS avise caso precise reagendar. Qualquer dúvida estou à disposição! 🐾"}[/ACAO]\n\n📱 **Mensagem de confirmação pronta!** Revise e clique em Abrir WhatsApp.` + AVISO;
     }
     /* lead / orçamento / fechar consulta */
     if (lower.includes('lead') || lower.includes('orçamento') || lower.includes('fechamento') || lower.includes('converter') || lower.includes('novo cliente')) {
       const clinic = window.vtClinic ? window.vtClinic() : {};
-      return `🎯 **Script de Vendas — Converter Lead em Consulta:**\n\n**1. Primeira resposta (dentro de 5 min do contato):**\n> "Olá! 😊 Vi sua mensagem! Aqui é a ${clinic.name||'nossa clínica'}. Posso ajudar com o que precisa para o seu pet? Me conta o que está acontecendo."\n\n**2. Criar empatia e identificar necessidade:**\n> "Entendo, que situação difícil! A saúde do seu pet é muito importante. 🐾 Temos horários disponíveis ainda esta semana — qual seria melhor para você?"\n\n**3. Apresentar valor (não só preço):**\n> "Nossa equipe é especializada e usamos equipamentos modernos de radiografia digital. A consulta inclui exame completo e orientação personalizada."\n\n**4. Fechar o agendamento:**\n> "Tenho uma vaga amanhã às 10h ou sexta às 14h. Qual prefere? Posso já reservar seu horário agora! 📅"\n\n**5. Cadastro pós-confirmação:**\n> Solicite: nome do tutor, nome do pet, espécie/raça, data de nascimento, telefone e e-mail.\n\n[ACAO:agendar]{"paciente":"Novo paciente","kind":"Consulta","obs":"Lead via WhatsApp — confirmar cadastro"}[/ACAO]` + AVISO;
+      return `🎯 **Script de Vendas — Converter Lead em Consulta:**\n\n**1. Primeira resposta (dentro de 5 min do contato):**\n> "Olá! 😊 Vi sua mensagem! Aqui é a ${clinic.name||'nossa clínica'}. Posso ajudar com o que precisa para o seu pet? Me conta o que está acontecendo."\n\n**2. Criar empatia e identificar necessidade:**\n> "Entendo, que situação difícil! A saúde do seu pet é muito importante. 🐾 Temos horários disponíveis ainda esta semana — qual seria melhor para você?"\n\n**3. Apresentar valor (não só preço):**\n> "Nossa equipe é especializada e usamos equipamentos modernos de radiografia digital. A consulta inclui exame completo e orientação personalizada."\n\n**4. Fechar o agendamento:**\n> "Tenho uma vaga amanhã às 10h ou sexta às 14h. Qual prefere? Posso já reservar seu horário agora! 📅"\n\n**5. Cadastro pós-confirmação:**\n> Solicite: nome do responsável, nome do pet, espécie/raça, data de nascimento, telefone e e-mail.\n\n[ACAO:agendar]{"paciente":"Novo paciente","kind":"Consulta","obs":"Lead via WhatsApp — confirmar cadastro"}[/ACAO]` + AVISO;
     }
     /* cadastrar cliente */
     if (lower.includes('cadastrar') || lower.includes('cadastro') || lower.includes('novo paciente') || lower.includes('registrar')) {
-      return `[ACAO:cadastrar]{"tipo":"cliente_paciente","obs":"Cadastro solicitado via IA"}[/ACAO]\n\n📋 **Para cadastrar novo cliente e paciente, preciso de:**\n\n**Tutor:**\n• Nome completo\n• CPF (opcional)\n• Telefone/WhatsApp\n• E-mail\n• Endereço\n\n**Pet:**\n• Nome do animal\n• Espécie e raça\n• Data de nascimento (ou idade aproximada)\n• Sexo e status (castrado/inteiro)\n• Peso atual\n\nForneça os dados acima e farei o cadastro completo!` + AVISO;
+      return `[ACAO:cadastrar]{"tipo":"cliente_paciente","obs":"Cadastro solicitado via IA"}[/ACAO]\n\n📋 **Para cadastrar novo cliente e paciente, preciso de:**\n\n**Responsável:**\n• Nome completo\n• CPF (opcional)\n• Telefone/WhatsApp\n• E-mail\n• Endereço\n\n**Pet:**\n• Nome do animal\n• Espécie e raça\n• Data de nascimento (ou idade aproximada)\n• Sexo e status (castrado/inteiro)\n• Peso atual\n\nForneça os dados acima e farei o cadastro completo!` + AVISO;
     }
     /* reagendar / cancelar */
     if (lower.includes('reagendar') || lower.includes('cancelar') || lower.includes('remarcar')) {
-      const nome = pat ? pat.owner : '[Tutor]'; const pet = pat ? pat.name : '[Pet]';
+      const nome = pat ? pat.owner : '[Responsável]'; const pet = pat ? pat.name : '[Pet]';
       return `[ACAO:whatsapp]{"para":"${nome}","mensagem":"Olá, ${nome}! Precisamos reagendar a consulta do *${pet}*. Pedimos desculpas pelo inconveniente! Por favor, nos diga quais datas e horários são melhores para você. 📅 Faremos o possível para encaixar rapidamente. 🐾"}[/ACAO]\n\n📅 **Mensagem de reagendamento gerada!**` + AVISO;
     }
     /* retorno pós-operatório */
     if (lower.includes('retorno') || lower.includes('pós-op') || lower.includes('pos-op') || lower.includes('pós-cirúrg')) {
-      const nome = pat ? pat.owner : '[Tutor]'; const pet = pat ? pat.name : '[Pet]';
+      const nome = pat ? pat.owner : '[Responsável]'; const pet = pat ? pat.name : '[Pet]';
       return `[ACAO:whatsapp]{"para":"${nome}","mensagem":"Olá, ${nome}! 🐾 Como ${pet} está se recuperando? Qualquer sinal de desconforto, inchaço, sangramento ou mudança de comportamento, entre em contato imediatamente. Lembre-se: alimentação leve por 24h, collar elizabetano em uso e repouso. O retorno está marcado em 10 dias. Conte conosco! 💙"}[/ACAO]` + AVISO;
     }
     /* enviar documento */
     if (lower.includes('enviar documento') || lower.includes('mandar receitu') || lower.includes('enviar laudo') || lower.includes('compartilhar')) {
-      const nome = pat ? pat.owner : '[Tutor]'; const pet = pat ? pat.name : '[Pet]';
+      const nome = pat ? pat.owner : '[Responsável]'; const pet = pat ? pat.name : '[Pet]';
       return `[ACAO:whatsapp]{"para":"${nome}","mensagem":"Olá, ${nome}! Segue em anexo o documento do ${pet}. Qualquer dúvida sobre as orientações, estamos à disposição! 🐾"}[/ACAO]\n\n📎 **Dica:** Gere o documento na aba Clínica → Documentos, faça o download em PDF e anexe junto com esta mensagem no WhatsApp.` + AVISO;
     }
     /* agenda do dia */
     if (lower.includes('agenda') || lower.includes('hoje') || lower.includes('amanhã') || lower.includes('horário')) {
-      return `📅 **Agenda de hoje:** ${agToday.length} compromisso(s)\n\n${agToday.map((a,i)=>`${i+1}. **${a.time||'--:--'}** — ${a.patient||a.paciente||'?'} (${a.kind||a.tipo||'Consulta'})${a.owner ? `\n   Tutor: ${a.owner}` : ''}`).join('\n\n') || '• Agenda livre hoje!'}\n\n💡 Para agendar novo atendimento, informe: nome do pet, tutor, data, horário e tipo de procedimento.` + AVISO;
+      return `📅 **Agenda de hoje:** ${agToday.length} compromisso(s)\n\n${agToday.map((a,i)=>`${i+1}. **${a.time||'--:--'}** — ${a.patient||a.paciente||'?'} (${a.kind||a.tipo||'Consulta'})${a.owner ? `\n   Responsável: ${a.owner}` : ''}`).join('\n\n') || '• Agenda livre hoje!'}\n\n💡 Para agendar novo atendimento, informe: nome do pet, responsável, data, horário e tipo de procedimento.` + AVISO;
     }
     return `Como **Secretária IA**, posso:\n• Redigir mensagens de WhatsApp personalizadas\n• Confirmar, reagendar e cancelar consultas\n• Converter leads em agendamentos (script de vendas)\n• Cadastrar novos clientes e pacientes\n• Enviar documentos e laudos\n• Gerenciar a agenda do dia\n\nDescreva o que precisa!` + AVISO;
   }
@@ -440,10 +440,10 @@ function smartReply(q, role, contextPatientId) {
       return `🚨 **${lowStock.length} item(s) abaixo do mínimo:**\n\n${lowStock.map((i) => `• **${i.name}**: ${vtStockQty(i)} ${i.unit||''} (mín. ${i.min||0})`).join('\n')}\n\n**Ação recomendada:** emitir pedido de compra imediatamente e registrar o custo ao receber.\n\n[ACAO:financeiro]{"tipo":"custo","desc":"Pedido de reposição de estoque","obs":"${lowStock.map(i=>i.name).join(', ')}"}[/ACAO]` + AVISO;
     }
     if (lower.includes('conta') || lower.includes('receber') || lower.includes('inadimpl') || lower.includes('pendente')) {
-      return `📋 **Contas a Receber:**\n\n• Pendentes: **${pendentes.length}** lançamento(s)\n• Total a receber: **${iaBRL(pendVal)}**\n\n${pendentes.slice(0,8).map(t=>`• ${t.desc||t.name||'Serviço'} — ${iaBRL(vtTxVal(t))} (${t.date||t.paidAt||'—'})`).join('\n')}\n\n**Ação:** entre em contato com os tutores pendentes. Deseja que eu redija mensagens de cobrança amigável?` + AVISO;
+      return `📋 **Contas a Receber:**\n\n• Pendentes: **${pendentes.length}** lançamento(s)\n• Total a receber: **${iaBRL(pendVal)}**\n\n${pendentes.slice(0,8).map(t=>`• ${t.desc||t.name||'Serviço'} — ${iaBRL(vtTxVal(t))} (${t.date||t.paidAt||'—'})`).join('\n')}\n\n**Ação:** entre em contato com os responsáveis pendentes. Deseja que eu redija mensagens de cobrança amigável?` + AVISO;
     }
     if (lower.includes('cobran') || lower.includes('cobrança') || lower.includes('boleto')) {
-      const nome = pat ? pat.owner : '[Tutor]';
+      const nome = pat ? pat.owner : '[Responsável]';
       return `[ACAO:whatsapp]{"para":"${nome}","mensagem":"Olá, ${nome}! Passando para lembrá-lo sobre o pagamento referente ao atendimento do seu pet. Qualquer dúvida ou dificuldade, entre em contato — podemos negociar a melhor forma para você! 💙"}[/ACAO]\n\n💰 **Mensagem de cobrança amigável gerada!**` + AVISO;
     }
     if (lower.includes('fluxo de caixa') || lower.includes('dre') || lower.includes('resultado') || lower.includes('lucro') || lower.includes('margem')) {
@@ -655,7 +655,7 @@ function smartReply(q, role, contextPatientId) {
     return `🦜 **Medicina de Aves (Psitacídeos):**\n\n**Princípios básicos:**\n• Temperatura corporal normal: 40–42°C\n• Não palpação abdominal agressiva — risco de regurgitação e aspiração\n• Coleta de sangue: veia jugular direita (< 1% do peso corporal)\n\n**Doenças comuns:**\n• **Doença de Pacheco (herpesvírus):** morte súbita, aciclovir profilático em contatos\n• **Aspergillus:** imunossupressão + itraconazol 10 mg/kg VO 12/12h\n• **Psitacose (Chlamydophila):** tetraciclina ou doxiciclina 25–50 mg/kg VO 45d — ZOONOSE!\n• **Doença do bico e penas (PBFD):** circovírus — não há tratamento, suporte\n• **Deficiência de vitamina A:** hipovitaminose A → suplementar + dieta rica em beta-caroteno\n\n**Anestesia:** isoflurano máscara, monitorar glicemia (hipoglicemia frequente)\n**Analgesia:** butorfanol 1–2 mg/kg IM, meloxicam 0,5 mg/kg VO 12/12h` + AVISO;
   }
   if (lower.includes('réptil') || lower.includes('lagarto') || lower.includes('cobra') || lower.includes('tartaruga') || lower.includes('iguana')) {
-    return `🦎 **Medicina de Répteis:**\n\n**Princípios:**\n• Animais ectotérmicos — temperatura ambiental critica (POTZ: preferred optimal thermal zone)\n• Iguana/Dragão de Barba: 28–35°C dia · 22–25°C noite\n• Cobra: 28–32°C\n\n**Doenças comuns:**\n• **Estomatite infecciosa (boca podre):** amoxicilina+clav ou enrofloxacino IM + limpeza local\n• **Pneumonia:** enrofloxacino 5 mg/kg IM a cada 48h + nebulização\n• **Disecdise:** banhos mornos + óleo mineral — investigar umidade insuficiente\n• **Deficiência de cálcio (MBD):** suplementação Ca + vitamina D + UVB\n• **Abscesso:** drenagem cirúrgica + cultura + ATB\n\n**Anestesia:** propofol IV (veia coccígea ventral), quetamina IM para sedação\n**Dica:** Salmonella — risco de zoonose — orientar higiene do tutor` + AVISO;
+    return `🦎 **Medicina de Répteis:**\n\n**Princípios:**\n• Animais ectotérmicos — temperatura ambiental critica (POTZ: preferred optimal thermal zone)\n• Iguana/Dragão de Barba: 28–35°C dia · 22–25°C noite\n• Cobra: 28–32°C\n\n**Doenças comuns:**\n• **Estomatite infecciosa (boca podre):** amoxicilina+clav ou enrofloxacino IM + limpeza local\n• **Pneumonia:** enrofloxacino 5 mg/kg IM a cada 48h + nebulização\n• **Disecdise:** banhos mornos + óleo mineral — investigar umidade insuficiente\n• **Deficiência de cálcio (MBD):** suplementação Ca + vitamina D + UVB\n• **Abscesso:** drenagem cirúrgica + cultura + ATB\n\n**Anestesia:** propofol IV (veia coccígea ventral), quetamina IM para sedação\n**Dica:** Salmonella — risco de zoonose — orientar higiene do responsável` + AVISO;
   }
   if (lower.includes('coelho') || lower.includes('rabbit')) {
     return `🐰 **Medicina de Coelhos:**\n\n**Dieta:** feno ilimitado (80%) + folhas verdes + ração peletizada restrita (5% do peso/dia)\n\n**Doenças comuns:**\n• **GI stasis (estase):** emergência! Fluidos SC + motilidade (metoclopramida ou ranitidina) + analgesia + estimular alimentação com feno\n• **Doença hemorrágica viral (RHDV2):** vacina bianual — ALTA mortalidade\n• **Myxomatose:** vacina — prevenção\n• **Abscesso:** anaeróbios frequentes — rifampicina + azitromicina ou penicilina IM\n• **Sarna de ouvido (Psoroptes):** ivermectina 0,2 mg/kg SC 2 doses/14 dias\n\n**NUNCA usar:** amoxicilina, ampicilina, clindamicina VO — causam disbiose fatal\n\n**Castração:** recomendada em ambos os sexos (prevenção de adenocarcinoma uterino em fêmeas)` + AVISO;
@@ -679,12 +679,12 @@ function smartReply(q, role, contextPatientId) {
 
   /* ── Doença periodontal — estadiamento e protocolo ── */
   if (lower.includes('periodontite') || lower.includes('doença periodontal') || lower.includes('bolsa periodontal') || lower.includes('sondagem') || lower.includes('perda óssea') || lower.includes('curetagem subgengival') || lower.includes('estadiamento periodontal')) {
-    return `🦷 **Doença Periodontal — Estadiamento e Protocolo Completo:**\n\n**Estadiamento (AVDC):**\n| Grau | Achados clínicos e radiográficos | Conduta |\n|------|----------------------------------|----------|\n| 0 | Gengiva e dente saudáveis | Profilaxia preventiva semestral |\n| I | Gengivite, sem perda óssea | US + curetagem + orientação |\n| II | Periodontite — perda óssea ≤ 25% | US + curetagem subgengival + ATB |\n| III | Perda óssea 25–50% | Curetagem profunda + extração seletiva + ATB |\n| IV | Perda óssea > 50% | Exodontia + ATB pós-op |\n\n**Protocolo cirúrgico completo (Grau II–III):**\n1. Rx intraoral pré-op de todos os quadrantes\n2. Detartragem US supragengival (ponteira P1/H, angulação < 15°)\n3. Sondagem periodontal: 6 pontos/dente (cão) · 4 pontos/dente (gato)\n4. Curetagem subgengival: curetas Gracey #7/8 (faces vestibulares PM/M) e #11/12 (faces mesiais)\n5. Irrigação subcrevicular: clorexidina 0,12% + salina\n6. Polimento: contra-ângulo + taça de borracha + pasta profilática fina\n7. Extrações dos elementos indicados + Rx confirmatório pós-extração\n8. Sutura de alvéolos: Vicryl 4-0 se necessário\n9. Registro: fotos pós-op + odontograma\n\n**Antibioticoterapia:**\n• Amoxicilina + Clav 20 mg/kg VO 12/12h 7–10d\n• Metronidazol 15 mg/kg VO 12/12h 7d (periodontopatógenos anaeróbios)\n• Doxiciclina 5 mg/kg VO 12/12h 10–14d (ação anticolagenase + antimicrobiana)\n\n**Pós-op ao tutor:**\n• Clorexidina gel 0,12% com gaze 2x/dia por 7 dias\n• Dieta pastosa 5–7 dias · retorno em 7–14 dias\n• Profilaxia de manutenção: 6 meses (doença periodontal) / 12 meses (saudável)` + AVISO;
+    return `🦷 **Doença Periodontal — Estadiamento e Protocolo Completo:**\n\n**Estadiamento (AVDC):**\n| Grau | Achados clínicos e radiográficos | Conduta |\n|------|----------------------------------|----------|\n| 0 | Gengiva e dente saudáveis | Profilaxia preventiva semestral |\n| I | Gengivite, sem perda óssea | US + curetagem + orientação |\n| II | Periodontite — perda óssea ≤ 25% | US + curetagem subgengival + ATB |\n| III | Perda óssea 25–50% | Curetagem profunda + extração seletiva + ATB |\n| IV | Perda óssea > 50% | Exodontia + ATB pós-op |\n\n**Protocolo cirúrgico completo (Grau II–III):**\n1. Rx intraoral pré-op de todos os quadrantes\n2. Detartragem US supragengival (ponteira P1/H, angulação < 15°)\n3. Sondagem periodontal: 6 pontos/dente (cão) · 4 pontos/dente (gato)\n4. Curetagem subgengival: curetas Gracey #7/8 (faces vestibulares PM/M) e #11/12 (faces mesiais)\n5. Irrigação subcrevicular: clorexidina 0,12% + salina\n6. Polimento: contra-ângulo + taça de borracha + pasta profilática fina\n7. Extrações dos elementos indicados + Rx confirmatório pós-extração\n8. Sutura de alvéolos: Vicryl 4-0 se necessário\n9. Registro: fotos pós-op + odontograma\n\n**Antibioticoterapia:**\n• Amoxicilina + Clav 20 mg/kg VO 12/12h 7–10d\n• Metronidazol 15 mg/kg VO 12/12h 7d (periodontopatógenos anaeróbios)\n• Doxiciclina 5 mg/kg VO 12/12h 10–14d (ação anticolagenase + antimicrobiana)\n\n**Pós-op ao responsável:**\n• Clorexidina gel 0,12% com gaze 2x/dia por 7 dias\n• Dieta pastosa 5–7 dias · retorno em 7–14 dias\n• Profilaxia de manutenção: 6 meses (doença periodontal) / 12 meses (saudável)` + AVISO;
   }
 
   /* ── Profilaxia dental ── */
   if (lower.includes('profilaxia') || lower.includes('limpeza dental') || lower.includes('detartragem') || lower.includes('tártaro') || lower.includes('tartaro') || lower.includes('cálculo dental') || lower.includes('polimento dental')) {
-    return `🪥 **Protocolo Completo de Profilaxia Dental Veterinária:**\n\n**Pré-operatório:**\n• Exames pré-anestésicos (hemograma + bioquímica)\n• Jejum sólido 8–12h · hídrico 4h\n• Antibioticoterapia profilática: amoxicilina+clav 20 mg/kg IV/IM 30 min antes (se doença periodontal grau II+)\n\n**Protocolo passo-a-passo:**\n1. **Fotografias pré-op + preenchimento do odontograma**\n2. **Detartragem US supragengival** — ponteira P1 ou H · movimento de varredura · não ultrapassar junção cemento-esmalte\n3. **Sondagem periodontal completa** — 6 pontos/dente em cão · 4/dente em gato · registrar profundidade, recessão, furcação, mobilidade\n4. **Rx intraoral — OBRIGATÓRIO** — mínimo 4 Rx em cão / 10 Rx em gato · detecta 42% mais achados que o exame clínico isolado\n5. **Curetagem subgengival manual** — curetas Gracey + mini-five · irrigação com clorexidina 0,12%\n6. **Extrações indicadas** — baseadas no Rx + sondagem\n7. **Polimento** — taça de borracha em baixa rotação + pasta abrasiva fina\n8. **Aplicação de agente de proteção** — gel de flúor (cão) · NÃO usar flúor em gatos\n9. **Fotografias pós-op + laudo + odontograma final**\n\n**Ao tutor:**\n• Escovação 3–7x/semana com pasta enzimática veterinária\n• Clorexidina gel 0,12% como adjuvante\n• Dieta dental certificada VOHC\n• Retorno: 6 meses (raças pequenas/felinos) / 12 meses (raças grandes)\n\n[ACAO:laudo]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Tutor]'}","especie":"${esp}","achados":"Doença periodontal — estadiamento a definir após sondagem e radiografias","conduta":"Profilaxia completa com US + curetagem + Rx intraoral","conclusao":"Reavaliação pós-profilaxia em 7 dias."}[/ACAO]` + AVISO;
+    return `🪥 **Protocolo Completo de Profilaxia Dental Veterinária:**\n\n**Pré-operatório:**\n• Exames pré-anestésicos (hemograma + bioquímica)\n• Jejum sólido 8–12h · hídrico 4h\n• Antibioticoterapia profilática: amoxicilina+clav 20 mg/kg IV/IM 30 min antes (se doença periodontal grau II+)\n\n**Protocolo passo-a-passo:**\n1. **Fotografias pré-op + preenchimento do odontograma**\n2. **Detartragem US supragengival** — ponteira P1 ou H · movimento de varredura · não ultrapassar junção cemento-esmalte\n3. **Sondagem periodontal completa** — 6 pontos/dente em cão · 4/dente em gato · registrar profundidade, recessão, furcação, mobilidade\n4. **Rx intraoral — OBRIGATÓRIO** — mínimo 4 Rx em cão / 10 Rx em gato · detecta 42% mais achados que o exame clínico isolado\n5. **Curetagem subgengival manual** — curetas Gracey + mini-five · irrigação com clorexidina 0,12%\n6. **Extrações indicadas** — baseadas no Rx + sondagem\n7. **Polimento** — taça de borracha em baixa rotação + pasta abrasiva fina\n8. **Aplicação de agente de proteção** — gel de flúor (cão) · NÃO usar flúor em gatos\n9. **Fotografias pós-op + laudo + odontograma final**\n\n**Ao responsável:**\n• Escovação 3–7x/semana com pasta enzimática veterinária\n• Clorexidina gel 0,12% como adjuvante\n• Dieta dental certificada VOHC\n• Retorno: 6 meses (raças pequenas/felinos) / 12 meses (raças grandes)\n\n[ACAO:laudo]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Responsável]'}","especie":"${esp}","achados":"Doença periodontal — estadiamento a definir após sondagem e radiografias","conduta":"Profilaxia completa com US + curetagem + Rx intraoral","conclusao":"Reavaliação pós-profilaxia em 7 dias."}[/ACAO]` + AVISO;
   }
 
   /* ── Anestesia locoregional / bloqueios nervosos ── */
@@ -704,7 +704,7 @@ function smartReply(q, role, contextPatientId) {
 
   /* ── FORL / Lesões de reabsorção felina ── */
   if (lower.includes('forl') || lower.includes('reabsorção') && (lower.includes('dente') || lower.includes('dental') || lower.includes('felino') || lower.includes('gato')) || lower.includes('odontoclástica') || lower.includes('lesão de reabsorção') || lower.includes('anquilose dentária')) {
-    return `🐱 **FORL — Lesões de Reabsorção Odontoclástica Felina:**\n\n**Epidemiologia:** afeta 40–60% dos gatos adultos · causa mais comum de exodontia em felinos\n\n**Apresentação clínica:**\n• Salivação, dificuldade de mastigação, mastigação unilateral, relutância a croquete duro\n• Visível clinicamente: defeito rosa-avermelhado no colo do dente (tecido de granulação)\n• Reação de retirada à sondagem com sonda exploradora no colo\n\n**Classificação radiográfica (AVDC — OBRIGATÓRIA para definir conduta):**\n\n| Tipo | Achado no Rx | Conduta |\n|------|-------------|----------|\n| Tipo 1 | Raiz com estrutura normal, lesão localizada no colo | **Exodontia convencional** — extração cirúrgica de toda a raiz |\n| Tipo 2 | Raiz com reabsorção avançada/anquilose, perda do espaço periodontal | **Coronectomia** — amputação da coroa + deixar raiz (reabsorve fisiologicamente) |\n| Tipo 3 | Misto (uma raiz tipo 1, outra tipo 2) | Exodontia da raiz tipo 1 + coronectomia da raiz tipo 2 |\n\n⚠️ **NUNCA decidir a conduta apenas pelo exame clínico — Rx é MANDATÓRIO**\n\n**Por que FORL é invisível sem Rx?**\n• 50–72% das lesões estão subgengivais\n• Mesmo lesões tipo 2 avançadas podem não ser visíveis clinicamente\n• Raízes anquilosadas tipo 2 NÃO devem ser extraídas (fragmentam e causam trauma ósseo)\n\n**Pós-operatório FORL:**\n• Meloxicam 0,05 mg/kg SC + buprenorfina 0,02 mg/kg transmucosa\n• Amoxicilina+Clav 20 mg/kg 12/12h 7d\n• Dieta úmida / pastosa por 10–14d\n• Rx de controle semestral — FORL recidiva em outros dentes\n• Informar ao tutor: não há prevenção conhecida, monitorização é a conduta` + AVISO;
+    return `🐱 **FORL — Lesões de Reabsorção Odontoclástica Felina:**\n\n**Epidemiologia:** afeta 40–60% dos gatos adultos · causa mais comum de exodontia em felinos\n\n**Apresentação clínica:**\n• Salivação, dificuldade de mastigação, mastigação unilateral, relutância a croquete duro\n• Visível clinicamente: defeito rosa-avermelhado no colo do dente (tecido de granulação)\n• Reação de retirada à sondagem com sonda exploradora no colo\n\n**Classificação radiográfica (AVDC — OBRIGATÓRIA para definir conduta):**\n\n| Tipo | Achado no Rx | Conduta |\n|------|-------------|----------|\n| Tipo 1 | Raiz com estrutura normal, lesão localizada no colo | **Exodontia convencional** — extração cirúrgica de toda a raiz |\n| Tipo 2 | Raiz com reabsorção avançada/anquilose, perda do espaço periodontal | **Coronectomia** — amputação da coroa + deixar raiz (reabsorve fisiologicamente) |\n| Tipo 3 | Misto (uma raiz tipo 1, outra tipo 2) | Exodontia da raiz tipo 1 + coronectomia da raiz tipo 2 |\n\n⚠️ **NUNCA decidir a conduta apenas pelo exame clínico — Rx é MANDATÓRIO**\n\n**Por que FORL é invisível sem Rx?**\n• 50–72% das lesões estão subgengivais\n• Mesmo lesões tipo 2 avançadas podem não ser visíveis clinicamente\n• Raízes anquilosadas tipo 2 NÃO devem ser extraídas (fragmentam e causam trauma ósseo)\n\n**Pós-operatório FORL:**\n• Meloxicam 0,05 mg/kg SC + buprenorfina 0,02 mg/kg transmucosa\n• Amoxicilina+Clav 20 mg/kg 12/12h 7d\n• Dieta úmida / pastosa por 10–14d\n• Rx de controle semestral — FORL recidiva em outros dentes\n• Informar ao responsável: não há prevenção conhecida, monitorização é a conduta` + AVISO;
   }
 
   /* ── Estomatite felina (GECF) ── */
@@ -729,7 +729,7 @@ function smartReply(q, role, contextPatientId) {
 
   /* ── Fratura dentária ── */
   if ((lower.includes('fratura') || lower.includes('quebrado') || lower.includes('dente quebrado') || lower.includes('coroa fraturada')) && (lower.includes('dente') || lower.includes('dental') || lower.includes('canino') || lower.includes('incisivo') || lower.includes('molar') || lower.includes('coroa') || lower.includes('carniceiro'))) {
-    return `🦷 **Fratura Dentária — Classificação e Conduta (AVDC):**\n\n| Classe | Descrição | Conduta |\n|--------|-----------|----------|\n| I | Fratura de esmalte apenas | Desgaste de arestas + polimento + flúor |\n| II | Esmalte + dentina exposta, polpa fechada | Base de ionômero de vidro + resina composta |\n| III | Esmalte + dentina + **exposição de polpa < 48h** | Pulpotomia vital + MTA + restauração definitiva |\n| IV | Exposição de polpa crônica **(> 48h)** ou dente escurecido | Tratamento de canal padrão _ou_ exodontia |\n| V | Fratura de raiz | Exodontia cirúrgica (pode ser parcial se terço apical) |\n| VI | Dente decíduo com exposição pulpar | Exodontia do decíduo (proteção do dente permanente) |\n\n**Diagnóstico diferencial do dente escurecido:**\n• Roxo/rosa: hemorragia intrapulpar recente → sangue nos túbulos dentinários\n• Cinza/preto: necrose pulpar · Rx: lesão periapical = confirmação\n• Amarelo: calcificação pulpar progressiva — monitorar com Rx\n\n**Urgência:**\n• Exposição pulpar < 48h: URGÊNCIA — cada hora aumenta a profundidade de necrose bacteriana\n• Ligação ao tutor: "qualquer fratura com mancha rosa/sangue no centro = emergência odontológica"\n\n**Diagnóstico:**\n• Sondagem (localizar exposição pulpar)\n• Rx intraoral (avaliar raiz e região periapical)\n• Fotografias macro com boa iluminação\n\n[ACAO:laudo]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Tutor]'}","especie":"${esp}","achados":"Fratura dentária — classificação a definir com Rx intraoral","conduta":"Avaliação clínica e radiográfica + endodontia ou exodontia conforme classificação","conclusao":"Prognóstico a determinar após Rx."}[/ACAO]` + AVISO;
+    return `🦷 **Fratura Dentária — Classificação e Conduta (AVDC):**\n\n| Classe | Descrição | Conduta |\n|--------|-----------|----------|\n| I | Fratura de esmalte apenas | Desgaste de arestas + polimento + flúor |\n| II | Esmalte + dentina exposta, polpa fechada | Base de ionômero de vidro + resina composta |\n| III | Esmalte + dentina + **exposição de polpa < 48h** | Pulpotomia vital + MTA + restauração definitiva |\n| IV | Exposição de polpa crônica **(> 48h)** ou dente escurecido | Tratamento de canal padrão _ou_ exodontia |\n| V | Fratura de raiz | Exodontia cirúrgica (pode ser parcial se terço apical) |\n| VI | Dente decíduo com exposição pulpar | Exodontia do decíduo (proteção do dente permanente) |\n\n**Diagnóstico diferencial do dente escurecido:**\n• Roxo/rosa: hemorragia intrapulpar recente → sangue nos túbulos dentinários\n• Cinza/preto: necrose pulpar · Rx: lesão periapical = confirmação\n• Amarelo: calcificação pulpar progressiva — monitorar com Rx\n\n**Urgência:**\n• Exposição pulpar < 48h: URGÊNCIA — cada hora aumenta a profundidade de necrose bacteriana\n• Ligação ao responsável: "qualquer fratura com mancha rosa/sangue no centro = emergência odontológica"\n\n**Diagnóstico:**\n• Sondagem (localizar exposição pulpar)\n• Rx intraoral (avaliar raiz e região periapical)\n• Fotografias macro com boa iluminação\n\n[ACAO:laudo]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Responsável]'}","especie":"${esp}","achados":"Fratura dentária — classificação a definir com Rx intraoral","conduta":"Avaliação clínica e radiográfica + endodontia ou exodontia conforme classificação","conclusao":"Prognóstico a determinar após Rx."}[/ACAO]` + AVISO;
   }
 
   /* ── Radiografia intraoral ── */
@@ -741,12 +741,12 @@ function smartReply(q, role, contextPatientId) {
   if (lower.includes('receituário') || lower.includes('prescri') || (lower.includes('receita') && !lower.includes('receita financ') && !lower.includes('receita mensal') && !lower.includes('faturamento'))) {
     const p = patPeso || peso;
     const eF = esp === 'felino';
-    return `💊 **Receituário Odontológico Pós-operatório:**\n\n**Analgesia:**\n• Meloxicam ${eF?`0,05 mg/kg${p>0?' = '+(p*0.05).toFixed(2)+' mg':''} VO 1x/dia — 2 dias (máx 3d)`:` 0,1 mg/kg${p>0?' = '+(p*0.1).toFixed(2)+' mg':''} VO 1x/dia — 3–5 dias`}\n• Tramadol ${eF?`1 mg/kg${p>0?' = '+(p*1).toFixed(1)+' mg':''} VO 12/12h — 3 dias`:`3 mg/kg${p>0?' = '+(p*3).toFixed(0)+' mg':''} VO 8/8h — 3 dias`}\n${eF?`• Buprenorfina 0,02 mg/kg${p>0?' = '+(p*0.02).toFixed(2)+' mg':''} transmucosa SL 12/12h — 3 dias`:`• Dipirona${p>0?' 25 mg/kg = '+(p*25).toFixed(0)+' mg':' 25 mg/kg'} VO 8/8h — 3 dias (adjuvante)`}\n\n**Antibioticoterapia:**\n• Amoxicilina + Ácido Clavulânico 20 mg/kg${p>0?' = '+(p*20).toFixed(0)+' mg':''} VO 12/12h — 7 dias\n• Se anaeróbios (bolsas > 4 mm): + Metronidazol 15 mg/kg${p>0?' = '+(p*15).toFixed(0)+' mg':''} VO 12/12h — 7 dias\n\n**Higiene oral:**\n• Clorexidina gel 0,12% — aplicar com gaze 2x/dia por 7 dias\n\n**Restrições:**\n• Dieta pastosa/úmida por 5–7 dias\n• Sem brinquedos duros, ossos ou petiscos rígidos por 14 dias\n• Retorno em 7–10 dias\n\n[ACAO:receituario]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Tutor]'}","especie":"${esp}","itens":["Meloxicam ${eF?'0,05':'0,1'} mg/kg VO 1x/dia ${eF?'2':'3-5'} dias","Tramadol ${eF?'1':'3'} mg/kg VO ${eF?'12/12h':'8/8h'} 3 dias","Amoxicilina+Clav 20 mg/kg VO 12/12h 7 dias","Clorexidina gel 0,12% - aplicar com gaze 2x/dia 7 dias"],"obs":"Dieta pastosa 5-7 dias. Sem objetos duros. Retorno em 7-10 dias."}[/ACAO]` + AVISO;
+    return `💊 **Receituário Odontológico Pós-operatório:**\n\n**Analgesia:**\n• Meloxicam ${eF?`0,05 mg/kg${p>0?' = '+(p*0.05).toFixed(2)+' mg':''} VO 1x/dia — 2 dias (máx 3d)`:` 0,1 mg/kg${p>0?' = '+(p*0.1).toFixed(2)+' mg':''} VO 1x/dia — 3–5 dias`}\n• Tramadol ${eF?`1 mg/kg${p>0?' = '+(p*1).toFixed(1)+' mg':''} VO 12/12h — 3 dias`:`3 mg/kg${p>0?' = '+(p*3).toFixed(0)+' mg':''} VO 8/8h — 3 dias`}\n${eF?`• Buprenorfina 0,02 mg/kg${p>0?' = '+(p*0.02).toFixed(2)+' mg':''} transmucosa SL 12/12h — 3 dias`:`• Dipirona${p>0?' 25 mg/kg = '+(p*25).toFixed(0)+' mg':' 25 mg/kg'} VO 8/8h — 3 dias (adjuvante)`}\n\n**Antibioticoterapia:**\n• Amoxicilina + Ácido Clavulânico 20 mg/kg${p>0?' = '+(p*20).toFixed(0)+' mg':''} VO 12/12h — 7 dias\n• Se anaeróbios (bolsas > 4 mm): + Metronidazol 15 mg/kg${p>0?' = '+(p*15).toFixed(0)+' mg':''} VO 12/12h — 7 dias\n\n**Higiene oral:**\n• Clorexidina gel 0,12% — aplicar com gaze 2x/dia por 7 dias\n\n**Restrições:**\n• Dieta pastosa/úmida por 5–7 dias\n• Sem brinquedos duros, ossos ou petiscos rígidos por 14 dias\n• Retorno em 7–10 dias\n\n[ACAO:receituario]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Responsável]'}","especie":"${esp}","itens":["Meloxicam ${eF?'0,05':'0,1'} mg/kg VO 1x/dia ${eF?'2':'3-5'} dias","Tramadol ${eF?'1':'3'} mg/kg VO ${eF?'12/12h':'8/8h'} 3 dias","Amoxicilina+Clav 20 mg/kg VO 12/12h 7 dias","Clorexidina gel 0,12% - aplicar com gaze 2x/dia 7 dias"],"obs":"Dieta pastosa 5-7 dias. Sem objetos duros. Retorno em 7-10 dias."}[/ACAO]` + AVISO;
   }
 
   /* ── Exames pré-anestésicos ── */
   if (lower.includes('pré-anest') || lower.includes('pre-anest') || lower.includes('exame pré') || (lower.includes('hemograma') && (lower.includes('dental') || lower.includes('cirurgia') || lower.includes('procedimento') || lower.includes('profilaxia')))) {
-    return `🩸 **Exames Pré-Anestésicos — Odontologia Veterinária:**\n\n**Mínimo (ASA I, < 7 anos, sem comorbidades):**\n• Hemograma completo\n• ALT (TGP) + FA + Bilirrubinas\n• Ureia + Creatinina\n\n**Ampliado (ASA II ou > 7 anos):**\n• Todos acima +\n• Proteínas totais + Albumina\n• Glicemia\n• Sódio + Potássio + Cloro\n• ECG (cão > 8 anos ou raças cardiopatas: Cavalier, Boxer, Dachshund)\n\n**Geriátrico / ASA III+ (> 10 anos ou comorbidades):**\n• Todos acima +\n• Rx tórax 2 planos (VD + lateral)\n• T4 total (gatos > 8 anos — hipertireoidismo)\n• TAP + TTPA (coagulopatia suspeita)\n• Pressão arterial\n• SDMA (DRC precoce)\n\n**Equinos:**\n• Hemograma + fibrinogênio + proteínas totais\n• Hemogasometria (decúbito geral)\n• ECG se sopro ou arritmia detectada\n\n[ACAO:pedido_exame]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Tutor]'}","exames":["Hemograma completo","ALT (TGP)","Fosfatase alcalina","Ureia","Creatinina","Glicemia"],"indicacao":"Avaliação pré-anestésica","procedimento":"Procedimento odontológico"}[/ACAO]` + AVISO;
+    return `🩸 **Exames Pré-Anestésicos — Odontologia Veterinária:**\n\n**Mínimo (ASA I, < 7 anos, sem comorbidades):**\n• Hemograma completo\n• ALT (TGP) + FA + Bilirrubinas\n• Ureia + Creatinina\n\n**Ampliado (ASA II ou > 7 anos):**\n• Todos acima +\n• Proteínas totais + Albumina\n• Glicemia\n• Sódio + Potássio + Cloro\n• ECG (cão > 8 anos ou raças cardiopatas: Cavalier, Boxer, Dachshund)\n\n**Geriátrico / ASA III+ (> 10 anos ou comorbidades):**\n• Todos acima +\n• Rx tórax 2 planos (VD + lateral)\n• T4 total (gatos > 8 anos — hipertireoidismo)\n• TAP + TTPA (coagulopatia suspeita)\n• Pressão arterial\n• SDMA (DRC precoce)\n\n**Equinos:**\n• Hemograma + fibrinogênio + proteínas totais\n• Hemogasometria (decúbito geral)\n• ECG se sopro ou arritmia detectada\n\n[ACAO:pedido_exame]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Responsável]'}","exames":["Hemograma completo","ALT (TGP)","Fosfatase alcalina","Ureia","Creatinina","Glicemia"],"indicacao":"Avaliação pré-anestésica","procedimento":"Procedimento odontológico"}[/ACAO]` + AVISO;
   }
 
   /* ── Anestesia locoregional / bloqueios nervosos ── */
@@ -767,8 +767,8 @@ function smartReply(q, role, contextPatientId) {
   }
 
   /* ── Higiene oral / prevenção / orientação tutor ── */
-  if (lower.includes('higiene oral') || lower.includes('escovação') || lower.includes('prevenção dental') || lower.includes('orientação ao tutor') || lower.includes('orientação tutor') || lower.includes('dieta dental') || lower.includes('brinquedo dental') || lower.includes('vohc')) {
-    return `🪥 **Higiene Oral Domiciliar — Orientação ao Tutor:**\n\n**Escovação (método mais eficaz — reduz placa em 70%):**\n• Frequência ideal: 1x/dia · mínimo aceitável: 3x/semana\n• Escova infantil pequena _ou_ dedeira veterinária\n• Pasta enzimática veterinária (CET®, Virbac® ou similar)\n• NUNCA pasta humana com flúor — tóxico se ingerido\n• Técnica: movimentos circulares na junção dente-gengiva · focar nos PM/M superiores (mais acúmulo de placa)\n• Introdução gradual: dedo → gaze → escova (2–4 semanas de adaptação)\n\n**Clorexidina:**\n• Gel 0,12%: aplicar com gaze ou dedo 2x/dia\n• Solução 0,05%: spray oral ou enxágue 2x/dia\n• Não usar simultaneamente com pasta (inativação mútua)\n\n**Produtos auxiliares (VOHC — Veterinary Oral Health Council Accepted):**\n• ✅ Dietas dentais certificadas: Hill's t/d®, Royal Canin Dental — croquete maior, abrasão mecânica\n• ✅ Tabletes dentais: Oravet®, Greenies® VOHC\n• ✅ Enxaguatório de água: Healthymouth®\n• ✅ Gel oral com clorexidina\n• ❌ Ossos naturais, chifres, hifes, madeira: CONTRAINDICADOS — fratura de dentes carnassiais\n• ❌ Brinquedos rígidos de nylon duro: risco de fratura classe IV\n\n**Regra prática:** "se não consegue dobrar o objeto com a mão, não dê ao dente do pet"\n\n**Frequência de profilaxia profissional:**\n• Raças toy/Poodle/Yorkshire/Maltês/Shih Tzu: 6/6 meses\n• Demais cães: 12 meses\n• Felinos: 12 meses (todos são de alto risco)\n• Pós-doença periodontal tratada: 3–6 meses\n\n[ACAO:orientacao]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Tutor]'}","tipo":"higiene_oral","obs":"Higiene oral domiciliar — escovação e produtos recomendados"}[/ACAO]` + AVISO;
+  if (lower.includes('higiene oral') || lower.includes('escovação') || lower.includes('prevenção dental') || lower.includes('orientação ao tutor') || lower.includes('orientação tutor') || lower.includes('orientação ao responsável') || lower.includes('orientação responsável') || lower.includes('dieta dental') || lower.includes('brinquedo dental') || lower.includes('vohc')) {
+    return `🪥 **Higiene Oral Domiciliar — Orientação ao Responsável:**\n\n**Escovação (método mais eficaz — reduz placa em 70%):**\n• Frequência ideal: 1x/dia · mínimo aceitável: 3x/semana\n• Escova infantil pequena _ou_ dedeira veterinária\n• Pasta enzimática veterinária (CET®, Virbac® ou similar)\n• NUNCA pasta humana com flúor — tóxico se ingerido\n• Técnica: movimentos circulares na junção dente-gengiva · focar nos PM/M superiores (mais acúmulo de placa)\n• Introdução gradual: dedo → gaze → escova (2–4 semanas de adaptação)\n\n**Clorexidina:**\n• Gel 0,12%: aplicar com gaze ou dedo 2x/dia\n• Solução 0,05%: spray oral ou enxágue 2x/dia\n• Não usar simultaneamente com pasta (inativação mútua)\n\n**Produtos auxiliares (VOHC — Veterinary Oral Health Council Accepted):**\n• ✅ Dietas dentais certificadas: Hill's t/d®, Royal Canin Dental — croquete maior, abrasão mecânica\n• ✅ Tabletes dentais: Oravet®, Greenies® VOHC\n• ✅ Enxaguatório de água: Healthymouth®\n• ✅ Gel oral com clorexidina\n• ❌ Ossos naturais, chifres, hifes, madeira: CONTRAINDICADOS — fratura de dentes carnassiais\n• ❌ Brinquedos rígidos de nylon duro: risco de fratura classe IV\n\n**Regra prática:** "se não consegue dobrar o objeto com a mão, não dê ao dente do pet"\n\n**Frequência de profilaxia profissional:**\n• Raças toy/Poodle/Yorkshire/Maltês/Shih Tzu: 6/6 meses\n• Demais cães: 12 meses\n• Felinos: 12 meses (todos são de alto risco)\n• Pós-doença periodontal tratada: 3–6 meses\n\n[ACAO:orientacao]{"paciente":"${pat?pat.name:'[Paciente]'}","tutor":"${pat?pat.owner:'[Responsável]'}","tipo":"higiene_oral","obs":"Higiene oral domiciliar — escovação e produtos recomendados"}[/ACAO]` + AVISO;
   }
 
   /* ── NUTRIÇÃO ── */
@@ -778,7 +778,7 @@ function smartReply(q, role, contextPatientId) {
   /* ═══════════════════════════════════════════════════
      DEFAULT
   ═══════════════════════════════════════════════════ */
-  return `Como copiloto **VetIA Pro**, sou especialista em **todas as áreas da medicina veterinária**. Posso ajudar com:\n\n🦷 **Odontologia Vet (especialidade principal):**\n• Doença periodontal (estadiamento + curetagem subgengival)\n• FORL / Lesões de reabsorção felina (tipos 1, 2, 3 com conduta)\n• Estomatite felina GECF (protocolo cirúrgico + imunomodulação)\n• Endodontia (pulpotomia vital, tratamento de canal, MTA)\n• Exodontia (fechada e aberta/cirúrgica)\n• Neoplasias orais (melanoma, CEC, fibrossarcoma, epúlide)\n• Odontoplastia equina (nivelamento, ganchos, diastemas, EOTRH)\n• Anestesia locoregional (bloqueios infraorbital, alveolar inferior, palatino)\n• Radiografia intraoral (paralela, bissetriz, protocolo completo)\n• Higiene oral / orientação ao tutor / prevenção\n\n🩺 **Clínica geral:** diagnóstico diferencial, dosagens (cão, gato, equino, exóticos)\n❤️ **Especialidades:** cardiologia, dermatologia, neurologia, ortopedia, oftalmologia, oncologia, nefrologia, endocrinologia, emergência, reprodução\n🦜 **Exóticos:** aves, répteis, coelhos, roedores\n📱 **Secretária:** agendamentos, WhatsApp, leads, cadastros de clientes\n💰 **Financeiro/Contador:** DRE, contas a receber, cobranças, fluxo de caixa\n\n_Informe espécie, peso e sinais clínicos para resposta precisa com doses calculadas._` + AVISO;
+  return `Como copiloto **VetIA Pro**, sou especialista em **todas as áreas da medicina veterinária**. Posso ajudar com:\n\n🦷 **Odontologia Vet (especialidade principal):**\n• Doença periodontal (estadiamento + curetagem subgengival)\n• FORL / Lesões de reabsorção felina (tipos 1, 2, 3 com conduta)\n• Estomatite felina GECF (protocolo cirúrgico + imunomodulação)\n• Endodontia (pulpotomia vital, tratamento de canal, MTA)\n• Exodontia (fechada e aberta/cirúrgica)\n• Neoplasias orais (melanoma, CEC, fibrossarcoma, epúlide)\n• Odontoplastia equina (nivelamento, ganchos, diastemas, EOTRH)\n• Anestesia locoregional (bloqueios infraorbital, alveolar inferior, palatino)\n• Radiografia intraoral (paralela, bissetriz, protocolo completo)\n• Higiene oral / orientação ao responsável / prevenção\n\n🩺 **Clínica geral:** diagnóstico diferencial, dosagens (cão, gato, equino, exóticos)\n❤️ **Especialidades:** cardiologia, dermatologia, neurologia, ortopedia, oftalmologia, oncologia, nefrologia, endocrinologia, emergência, reprodução\n🦜 **Exóticos:** aves, répteis, coelhos, roedores\n📱 **Secretária:** agendamentos, WhatsApp, leads, cadastros de clientes\n💰 **Financeiro/Contador:** DRE, contas a receber, cobranças, fluxo de caixa\n\n_Informe espécie, peso e sinais clínicos para resposta precisa com doses calculadas._` + AVISO;
 }
 
 /* ───── FORMATADOR DE TEXTO ───── */
@@ -828,7 +828,7 @@ function ActionCard({ action, onExecute, done }) {
     pedido_exame: { icon: '🔬', title: 'Pedido de exames', btn: 'Abrir Pedido' },
     termo: { icon: '📋', title: 'Termo de Consentimento', btn: 'Abrir Termo' },
     laudo: { icon: '📄', title: 'Laudo Odontológico', btn: 'Abrir Laudo' },
-    orientacao: { icon: '🐾', title: 'Orientações ao Tutor', btn: 'Abrir Orientações' },
+    orientacao: { icon: '🐾', title: 'Orientações ao Responsável', btn: 'Abrir Orientações' },
     whatsapp: { icon: '📱', title: `WhatsApp${action.para ? ' → ' + action.para : ''}`, btn: 'Abrir WhatsApp' },
     agendar: { icon: '📅', title: 'Agendar consulta', btn: '📅 Ir para Agenda' },
     cadastrar: { icon: '📋', title: 'Cadastrar cliente/paciente', btn: '📋 Ir para Cadastro' },
@@ -865,7 +865,7 @@ function ActionCard({ action, onExecute, done }) {
             <div style={{ display:'flex', gap:8, alignItems:'center' }}>
               <input
                 type="tel"
-                placeholder="(11) 99999-9999 — número do tutor"
+                placeholder="(11) 99999-9999 — número do responsável"
                 value={tel}
                 onChange={(e) => setTel(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)}
                 style={{ flex:1, padding:'8px 12px', borderRadius:9, border:'1.5px solid var(--line)', fontSize:13, fontFamily:'inherit' }}

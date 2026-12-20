@@ -444,16 +444,16 @@ function OdPacienteStep({ chart, setChart, go }) {
   const switchMode = (m) => { setMode(m); setQL(''); setChart((c) => ({ ...c, filterKey: '' })); };
   return (
     <div className="od-step-pane">
-      <div className="od-p1-head"><h2>Selecionar Paciente</h2><span className="od-p1-hint">Busque por paciente, tutor ou propriedade</span></div>
+      <div className="od-p1-head"><h2>Selecionar Paciente</h2><span className="od-p1-hint">Busque por paciente, responsável ou propriedade</span></div>
       <div className="od-p1-grid">
         <div className="od-card od-p1-col">
           <div className="od-p1-tabs">
-            <button className={mode === 'tutor' ? 'on' : ''} onClick={() => switchMode('tutor')}>Tutores ({tutores.length})</button>
+            <button className={mode === 'tutor' ? 'on' : ''} onClick={() => switchMode('tutor')}>Responsáveis ({tutores.length})</button>
             <button className={mode === 'propriedade' ? 'on' : ''} onClick={() => switchMode('propriedade')}>Propriedades ({props.length})</button>
           </div>
-          <div className="od-p1-search"><span className="od-p1-mag">⌕</span><input value={qL} onChange={(e) => setQL(e.target.value)} placeholder={mode === 'tutor' ? 'Buscar tutor...' : 'Buscar propriedade...'} /></div>
+          <div className="od-p1-search"><span className="od-p1-mag">⌕</span><input value={qL} onChange={(e) => setQL(e.target.value)} placeholder={mode === 'tutor' ? 'Buscar responsável...' : 'Buscar propriedade...'} /></div>
           {leftList.map((o) => <button key={o.id} className={`od-p1-row${selKey === o.name ? ' on' : ''}`} onClick={() => pickL(o)}><span>{o.name}<i className="od-p1-sp"> · {patients.filter((p) => mode === 'tutor' ? p.owner === o.name : (p.property && p.property.name === o.name)).length} paciente(s)</i></span><span className="od-p1-chev">›</span></button>)}
-          {leftList.length === 0 && <p className="od-p1-empty">{mode === 'tutor' ? 'Nenhum tutor encontrado.' : 'Nenhuma propriedade encontrada.'}</p>}
+          {leftList.length === 0 && <p className="od-p1-empty">{mode === 'tutor' ? 'Nenhum responsável encontrado.' : 'Nenhuma propriedade encontrada.'}</p>}
         </div>
         <div className="od-card od-p1-col">
           <div className="od-p1-colhead"><b>Pacientes {selKey ? `· ${selKey}` : ''}</b>{selKey ? <button className="od-link" onClick={() => setChart((c) => ({ ...c, filterKey: '' }))}>Limpar filtro</button> : null}</div>

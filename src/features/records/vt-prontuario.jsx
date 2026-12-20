@@ -39,7 +39,7 @@ window.PR = (function () {
     { k: 'ectoparasita', q: 'Controle ectoparasitário', type: 'quick', opts: ['Em dia', 'Atrasado', 'Nenhum'] },
     { k: 'odonto', q: 'Histórico odontológico', type: 'text' },
     { k: 'reprodutivo', q: 'Histórico reprodutivo', type: 'text' },
-    { k: 'obsTutor', q: 'Observações do tutor', type: 'text' },
+    { k: 'obsTutor', q: 'Observações do responsável', type: 'text' },
   ];
 
   const examParams = [
@@ -360,12 +360,12 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
   const meta = [
     ['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex + (p.neutered ? ' · castrado' : '')],
     ['Idade', window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)], ['Nascimento', p.birth || '—'], ['Peso atual', at.weight || p.weight || '—'],
-    ['Tutor', p.owner], (p.property && p.property.name ? ['Propriedade', p.property.name] : ['Convênio', p.plan || '—']),
+    ['Responsável', p.owner], (p.property && p.property.name ? ['Propriedade', p.property.name] : ['Convênio', p.plan || '—']),
     ['Veterinário', at.vet.replace('M.V. ', '')], ['Data', at.date + ' · ' + at.time],
     ...(ownerPhone ? [['Tel. responsável', ownerPhone]] : []),
     ...(ownerPhone2 ? [['Outro telefone', ownerPhone2]] : []),
     ...(ownerCpf   ? [['CPF/CNPJ', ownerCpf]]         : []),
-    ...(ownerEmail ? [['E-mail do tutor', ownerEmail]] : []),
+    ...(ownerEmail ? [['E-mail do responsável', ownerEmail]] : []),
     ...(ownerAddr  ? [['Endereço', ownerAddr]]          : []),
   ];
   const statusCls = at.status === 'finalizado' ? 'finalizado' : at.status === 'arquivado' ? 'arquivado' : 'andamento';
@@ -460,7 +460,7 @@ function PrResumo({ at, patient, history, weights, go }) {
     ['Último procedimento', (last(['Procedimentos']) || {}).date || '—', (last(['Procedimentos']) || {}).title || 'Sem registro'],
     ['Última cirurgia', (last(['Cirurgias']) || {}).date || '—', (last(['Cirurgias']) || {}).title || 'Sem registro'],
     ['Último orçamento', (last(['Financeiro']) || {}).date || '—', (last(['Financeiro']) || {}).value || '—'],
-    ['Total gasto pelo tutor', window.PR.money(totalGasto), `${atsFinalizados.length} atendimento(s) finalizado(s)`],
+    ['Total gasto pelo responsável', window.PR.money(totalGasto), `${atsFinalizados.length} atendimento(s) finalizado(s)`],
   ];
   return (
     <div>
@@ -509,8 +509,8 @@ function PrResumo({ at, patient, history, weights, go }) {
               const num = patient.whats || patient.phone || '';
               const link = window.vtWaLink && window.vtWaLink(num, 'Olá! Sobre o atendimento de ' + patient.name + ' na clínica.');
               if (link) window.open(link, '_blank', 'noopener');
-              else window.vtToast('Tutor sem número de WhatsApp cadastrado.', 'err');
-            }}>💬 Enviar ao Tutor</button>
+              else window.vtToast('Responsável sem número de WhatsApp cadastrado.', 'err');
+            }}>💬 Enviar ao Responsável</button>
           </div>
           <div className="vt-card vt-sec pr-alertcard">
             <h3 className="vt-sec-title">Alertas</h3>
@@ -1037,7 +1037,7 @@ function WaTemplatesModal({ at, patient, vaccines, onClose }) {
   const phone = patient.whats || patient.phone || '';
   const selectTpl = (tpl) => { setSel(tpl.id); setMsg(fill(tpl.body, vars)); };
   const send = () => {
-    if (!phone) { window.vtToast('Tutor sem número cadastrado.', 'err'); return; }
+    if (!phone) { window.vtToast('Responsável sem número cadastrado.', 'err'); return; }
     const link = window.vtWaLink ? window.vtWaLink(phone, msg) : ('https://wa.me/?text=' + encodeURIComponent(msg));
     window.open(link, '_blank', 'noopener');
     onClose();
@@ -1045,9 +1045,9 @@ function WaTemplatesModal({ at, patient, vaccines, onClose }) {
   return (
     <div className="vt-modal-overlay" onClick={onClose}>
       <div className="vt-modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-        <div className="vt-modal-head"><h3>💬 Mensagem ao Tutor via WhatsApp</h3><button className="vt-modal-x" onClick={onClose}>✕</button></div>
+        <div className="vt-modal-head"><h3>💬 Mensagem ao Responsável via WhatsApp</h3><button className="vt-modal-x" onClick={onClose}>✕</button></div>
         <div style={{ padding: '0 20px 20px' }}>
-          <p style={{ marginBottom: 12, color: 'var(--muted)', fontSize: 13 }}>Tutor: <b>{patient.owner || '—'}</b> · Fone: <b>{phone || 'não cadastrado'}</b></p>
+          <p style={{ marginBottom: 12, color: 'var(--muted)', fontSize: 13 }}>Responsável: <b>{patient.owner || '—'}</b> · Fone: <b>{phone || 'não cadastrado'}</b></p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             {templates.map((t) => (
               <button key={t.id} className={sel === t.id ? 'vt-btn-primary' : 'vt-btn-ghost'} style={{ fontSize: 12.5, padding: '5px 12px' }} onClick={() => selectTpl(t)}>{t.label}</button>
@@ -1358,7 +1358,7 @@ function prRelatorioConsulta(at, patient, consultTypes) {
   const tipo = prTipoConsulta(at, consultTypes);
   L.push(tipo + (at.date ? ' — ' + at.date : '') + (at.time ? ' às ' + at.time : ''));
   if (at.vet) L.push('Veterinário(a): ' + String(at.vet).replace('M.V. ', ''));
-  if (patient && patient.name) L.push('Paciente: ' + patient.name + (patient.owner ? ' · Tutor(a): ' + patient.owner : ''));
+  if (patient && patient.name) L.push('Paciente: ' + patient.name + (patient.owner ? ' · Responsável: ' + patient.owner : ''));
   const sec = (titulo, linhas) => { const ls = (linhas || []).filter(Boolean); if (ls.length) { L.push(''); L.push(titulo); ls.forEach((x) => L.push('• ' + x)); } };
   // Anamnese
   const anam = [];

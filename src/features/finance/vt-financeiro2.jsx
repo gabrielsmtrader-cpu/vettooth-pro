@@ -194,7 +194,7 @@ function ReceitaModal({ data, onClose, onSave }) {
         <h3>{f.id ? 'Editar receita' : 'Nova receita'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date || ''} onChange={(e) => s('date')(e.target.value)} /></span></label>
-          <label className="vtf" style={{ width: '62%' }}><span className="vtf-label">Paciente / Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="fin-nomes" value={f.patient || ''} maxLength={80} onChange={(e) => s('patient')(e.target.value)} placeholder="Nome do paciente ou tutor" /></span></label>
+          <label className="vtf" style={{ width: '62%' }}><span className="vtf-label">Paciente / Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="fin-nomes" value={f.patient || ''} maxLength={80} onChange={(e) => s('patient')(e.target.value)} placeholder="Nome do paciente ou responsável" /></span></label>
           <datalist id="fin-nomes">{nomes.map((n) => <option key={n} value={n} />)}</datalist>
         </div>
         <div className="vt-form-row">
@@ -387,7 +387,7 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
       <div className="fin-modal" style={{ width: 620, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar orçamento' : 'Novo orçamento'} · {f.numero}</h3>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '44%' }}><span className="vtf-label">Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="orc-owners" value={f.cliente || ''} maxLength={80} onChange={(e) => s('cliente')(e.target.value)} placeholder="Nome do cliente / tutor" /></span></label>
+          <label className="vtf" style={{ width: '44%' }}><span className="vtf-label">Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="orc-owners" value={f.cliente || ''} maxLength={80} onChange={(e) => s('cliente')(e.target.value)} placeholder="Nome do cliente / responsável" /></span></label>
           <datalist id="orc-owners">{owners.map((o) => <option key={o.id} value={o.name} />)}</datalist>
           <label className="vtf" style={{ width: '26%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date || ''} onChange={(e) => s('date')(e.target.value)} /></span></label>
           <label className="vtf" style={{ width: '26%' }}><span className="vtf-label">Validade</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.validade || ''} onChange={(e) => s('validade')(e.target.value)} /></span></label>

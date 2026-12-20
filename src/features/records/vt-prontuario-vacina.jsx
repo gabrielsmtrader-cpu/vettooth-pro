@@ -241,7 +241,7 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
     setModal(false);
     if (saved.proxima) {
       window.vtScheduleVaccine(p, saved);
-      window.vtToast(`Vacina registrada. Próxima dose agendada (${saved.proxima}) · lembrete ao tutor em ${vReminder(saved.proxima)}.${link.pendentes.length ? ' A baixa do estoque acontece na finalização do atendimento.' : ''}`, 'ok');
+      window.vtToast(`Vacina registrada. Próxima dose agendada (${saved.proxima}) · lembrete ao responsável em ${vReminder(saved.proxima)}.${link.pendentes.length ? ' A baixa do estoque acontece na finalização do atendimento.' : ''}`, 'ok');
     } else if (link.pendentes.length) {
       window.vtToast('Vacina registrada — a baixa do estoque acontece na finalização do atendimento.', 'ok');
     } else {
@@ -281,10 +281,10 @@ function VacinaTab({ p, vaccines, onSave, vet, atId }) {
             {agendadas.map((v) => (
               <div key={v.id} className={`vac-sched-row ${v.st.cls}`}>
                 <span className="vac-dot" />
-                <div style={{ flex: 1 }}><b>{v.tipo}</b><i>{(VAC_INTERVALS.find((x) => x.id === v.protocolo) || {}).label || v.protocolo} · 📅 na agenda · lembrete ao tutor em {vReminder(v.proxima)}</i></div>
+                <div style={{ flex: 1 }}><b>{v.tipo}</b><i>{(VAC_INTERVALS.find((x) => x.id === v.protocolo) || {}).label || v.protocolo} · 📅 na agenda · lembrete ao responsável em {vReminder(v.proxima)}</i></div>
                 <span className="vac-due">{v.proxima}</span>
                 <span className={`vt-tag ${v.st.cls === 'red' ? 'red' : v.st.cls === 'amber' ? 'amber' : 'teal'}`}>{v.st.label} · {v.st.txt}</span>
-                <button className="pr-qbtn" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => window.vtToast(`Confirmação de vacinação enviada ao tutor ${p.owner} via WhatsApp.`, 'ok')}>💬 Confirmar</button>
+                <button className="pr-qbtn" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => window.vtToast(`Confirmação de vacinação enviada ao responsável ${p.owner} via WhatsApp.`, 'ok')}>💬 Confirmar</button>
               </div>
             ))}
           </div>

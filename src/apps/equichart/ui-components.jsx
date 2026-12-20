@@ -47,7 +47,7 @@ function Header({ chart, step, setStep, onUndo, canUndo, onSave, savedAt }) {
         <div className="eq-patient">
           <div className="eq-patient-name">{h.name || 'Cavalo sem nome'}</div>
           <div className="eq-patient-meta">
-            {[h.owner && `Tutor: ${h.owner}`, h.breed, h.age && `${h.age} anos`].filter(Boolean).join('  ·  ') || 'Preencha os detalhes'}
+            {[h.owner && `Responsável: ${h.owner}`, h.breed, h.age && `${h.age} anos`].filter(Boolean).join('  ·  ') || 'Preencha os detalhes'}
           </div>
         </div>
         <div className="eq-header-actions">

@@ -741,7 +741,7 @@ function OdFinalizarStep({ chart, setChart, go, onSave }) {
           {/* 4. Notificação de ligar de volta */}
           <div className="od-card p6-card">
             <div className="p6-card-label">Notificação de ligar de volta</div>
-            <div className="p6-card-sub">Quando avisar o tutor para retornar ao consultório.</div>
+            <div className="p6-card-sub">Quando avisar o responsável para retornar ao consultório.</div>
             <input className="p6-slider" type="range" min="0" max={OG_RETURN.length - 1} step="1" value={charge.returnIdx || 0} style={{ '--fill': ((charge.returnIdx || 0) / (OG_RETURN.length - 1) * 100) + '%' }} onChange={(e) => setReturn(parseInt(e.target.value, 10))} />
             <div className="p6-slider-ticks">
               {OG_RETURN.map((r, i) => <span key={r} className={(charge.returnIdx || 0) === i ? 'on' : ''}>{r}</span>)}

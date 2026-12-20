@@ -301,7 +301,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
             <VtField label="Data do recebimento" value={dataPagto} onChange={(v) => setDataPagto(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="30%" />
           </div>
         )}
-        <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> Enviar resumo por WhatsApp ao tutor {whatsNum ? <b style={{ marginLeft: 4 }}>({whatsNum})</b> : <i style={{ color: 'var(--muted)' }}>(sem número cadastrado)</i>}</label>
+        <label className="vt-check-inline" style={{ margin: '2px 0 4px' }}><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> Enviar resumo por WhatsApp ao responsável {whatsNum ? <b style={{ marginLeft: 4 }}>({whatsNum})</b> : <i style={{ color: 'var(--muted)' }}>(sem número cadastrado)</i>}</label>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="vt-btn-primary" style={{ background: 'var(--green)' }} onClick={confirm}><VtIcon name="check" size={16} /> Finalizar e Enviar para Cobrança</button>
@@ -321,7 +321,7 @@ function CancelarAtendimentoModal({ at, onClose, onConfirm }) {
         <h3>Cancelar atendimento</h3>
         <p>{at.type || 'Atendimento'} · {at.patientName}</p>
         <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Motivo do cancelamento</span>
-          <span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: tutor remarcou, ausência, etc." /></span></label>
+          <span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: responsável remarcou, ausência, etc." /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Voltar</button>
           <button className="vt-btn-primary" style={{ background: 'var(--red)' }} onClick={() => onConfirm(motivo)}>Confirmar cancelamento</button>
@@ -352,9 +352,7 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
   const priceFor = (label, pat) => { const c = consults.find((x) => x.label === label); if (!c) return null; return window.vtConsultPriceFor ? window.vtConsultPriceFor(c, pat ? pat.species : null) : c.price; };
   const onType = (label) => { setType(label); const v = priceFor(label, picked); if (v != null) setValue(v); };
   const onPick = (p) => { setPid(p.id); if (!initial) { const v = priceFor(type, p); if (v != null) setValue(v); } };
-  // p50: a lista de escolha exclui TODOS os não-ativos (óbito, arquivado
-  // e inativo) — antes só o óbito ficava de fora.
-  const list = patients.filter((p) => (!window.vtPatientBlocked || !window.vtPatientBlocked(p)) && (p.name.toLowerCase().includes(pq.toLowerCase()) || (p.owner || '').toLowerCase().includes(pq.toLowerCase())));
+  const list = patients.filter((p) => p.status !== 'Óbito' && (p.name.toLowerCase().includes(pq.toLowerCase()) || (p.owner || '').toLowerCase().includes(pq.toLowerCase())));
   const save = () => {
     if (!pid) { window.vtToast('Selecione o paciente.', 'err'); return; }
     onSave({ id: initial ? initial.id : undefined, patientId: pid, type, date, time, vet, value });
@@ -693,9 +691,6 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
   // foco do Item 1; objeto com backTo segue tolerado). Também saiu o
   // desvio que abria o odontograma ao criar atendimento odonto.
   const openNew = (p, arg) => {
-    // p50: paciente não-ativo não inicia atendimento novo — bloqueio
-    // no ponto único por onde passam ficha, lista e demais chamadores.
-    if (window.vtPatientBlockMsg) { const bm = window.vtPatientBlockMsg(p); if (bm) { window.vtToast(bm, 'err'); return; } }
     let backTo = 'list';
     if (typeof arg === 'string') backTo = arg;
     else if (arg && typeof arg === 'object' && arg.backTo) backTo = arg.backTo;
@@ -724,11 +719,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       const appt = focus.fromAgenda;
       const allPats = ((window.VtStore.getData() || {}).patients) || [];
       const p = allPats.find((pt) => pt.name === appt.patient) || (focus.patientId ? findPatient(focus.patientId) : null);
-      if (p && window.vtPatientBlockMsg && window.vtPatientBlockMsg(p)) {
-        // p50: iniciar atendimento a partir do evento para paciente
-        // não-ativo é bloqueado — nenhum prontuário novo é criado.
-        window.vtToast(window.vtPatientBlockMsg(p), 'err');
-      } else if (p) {
+      if (p) {
         const base = {};
         if (appt.kind) base.type = appt.kind;
         if (appt.vet) base.vet = appt.vet;
@@ -942,9 +933,6 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       setEditAt(null); window.vtToast('Atendimento atualizado.', 'ok');
       return;
     }
-    // p50: defesa na criação — atendimento novo para paciente
-    // não-ativo não nasce (a edição de um existente já retornou acima).
-    if (window.vtPatientBlockMsg) { const bm = window.vtPatientBlockMsg(p); if (bm) { window.vtToast(bm, 'err'); return; } }
     const at = window.prEnsure(Object.assign(window.prBlank(p), {
       id: 'A' + Date.now().toString(36),
       type: data.type, date: data.date, time: data.time,

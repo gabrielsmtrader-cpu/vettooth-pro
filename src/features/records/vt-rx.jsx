@@ -98,7 +98,7 @@ window.PR_RX_TYPES = [
     assinatura: 'qualificada',
     assinaturaLabel: 'Assinatura Eletrônica Qualificada (ICP-Brasil)',
     assinaturaNota: 'e-CPF obrigatório — Gov.br nível simples NÃO é aceito (Portaria MAPA/SDA nº 837/2025)',
-    nota: 'Psicotrópicos e entorpecentes (Portaria 344/98 / SNCR). Numeração controlada obrigatória. CPF e endereço do tutor exigidos. 2 vias.',
+    nota: 'Psicotrópicos e entorpecentes (Portaria 344/98 / SNCR). Numeração controlada obrigatória. CPF e endereço do responsável exigidos. 2 vias.',
   },
   {
     id: 'manipulado', label: 'Manipulado', vias: 1, validade: null,
@@ -217,7 +217,7 @@ window.rxToText = function (at, patient) {
   s += `Paciente: ${patient.name}   Espécie: ${patient.species}   Raça: ${patient.breed || '—'}\n`;
   s += `Sexo: ${patient.sex || '—'}   Peso: ${patient.weight || '—'}   Idade: ${idade}\n`;
   if (patient.chip) s += `Microchip: ${patient.chip}\n`;
-  s += `Tutor(a): ${patient.owner}`;
+  s += `Responsável: ${patient.owner}`;
   if (tutorCpf)   s += `   CPF: ${tutorCpf}`;
   if (tutorPhone && (controlada || antimicro)) s += `   Tel: ${tutorPhone}`;
   s += '\n';
@@ -287,7 +287,7 @@ window.rxToText = function (at, patient) {
   } else {
     s += `${tipoInfo.assinaturaNota}\n`;
   }
-  if (tipoInfo.vias > 1) s += `${tipoInfo.vias} vias — ${nVia ? nVia.toUpperCase() : 'via do tutor/proprietário'}`;
+  if (tipoInfo.vias > 1) s += `${tipoInfo.vias} vias — ${nVia ? nVia.toUpperCase() : 'via do responsável/proprietário'}`;
   return s;
 };
 
@@ -336,7 +336,7 @@ function RxPresetsTab() {
                     ))}
                   </tbody>
                 </table>
-                <label className="pr-field" style={{ marginTop: 10 }}><span>Orientações padrão</span><input value={p.obs} onChange={(e) => updP(i, 'obs', e.target.value)} placeholder="Orientações ao tutor" /></label>
+                <label className="pr-field" style={{ marginTop: 10 }}><span>Orientações padrão</span><input value={p.obs} onChange={(e) => updP(i, 'obs', e.target.value)} placeholder="Orientações ao responsável" /></label>
                 <div style={{ display: 'flex', gap: 12, marginTop: 12, alignItems: 'center' }}>
                   <button className="pr-addrow" onClick={() => addItem(i)}><VtIcon name="plus" size={14} /> Adicionar medicamento</button>
                   <button className="vt-link" style={{ marginLeft: 'auto', color: 'var(--red)' }} onClick={() => delP(i)}>Remover modelo</button>

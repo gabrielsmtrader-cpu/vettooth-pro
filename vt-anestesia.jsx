@@ -21,8 +21,8 @@ const ANE_POS_DEFAULT = [
   'Temperatura corporal monitorada',
   'Dor pós-operatória avaliada',
   'Analgesia pós-op administrada',
-  'Tutor orientado sobre cuidados em casa',
-  'Prescrição entregue ao tutor',
+  'Responsável orientado sobre cuidados em casa',
+  'Prescrição entregue ao responsável',
   'Retorno agendado',
 ];
 

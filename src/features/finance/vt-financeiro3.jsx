@@ -325,7 +325,7 @@ function fin3CalcInsights(fin) {
       { icon: variacao >= 0 ? '📈' : '📉', tone: variacao >= 0 ? 'up' : 'down', title: 'Receita vs. mês anterior', value: fmtPct(variacao), desc: `${finBRL(totCur)} este mês · ${finBRL(totPrev)} no mês anterior.` },
       { icon: '🏆', tone: 'neutral', title: 'Top procedimento por receita', value: top ? top[0] : '—', desc: top ? `Gerou ${finBRL(top[1])} no mês.` : 'Sem receitas registradas no mês.' },
       { icon: '⏰', tone: 'neutral', title: 'Horário mais produtivo', value: topHora ? `${String(topHora[0]).padStart(2, '0')}:00` : '—', desc: topHora ? `${topHora[1]} atendimento(s) concentrados neste horário.` : 'Sem agendamentos no mês.' },
-      { icon: taxaCancel > 20 ? '🚨' : '✅', tone: taxaCancel > 20 ? 'down' : 'up', title: 'Taxa de cancelamento', value: taxaCancel.toFixed(0) + '%', desc: taxaCancel > 20 ? `Acima do recomendado (20%). Reforce confirmações com os tutores.` : `Dentro do esperado (${cancelMes} de ${apMes.length} agendamentos).` },
+      { icon: taxaCancel > 20 ? '🚨' : '✅', tone: taxaCancel > 20 ? 'down' : 'up', title: 'Taxa de cancelamento', value: taxaCancel.toFixed(0) + '%', desc: taxaCancel > 20 ? `Acima do recomendado (20%). Reforce confirmações com os responsáveis.` : `Dentro do esperado (${cancelMes} de ${apMes.length} agendamentos).` },
       { icon: '💡', tone: 'neutral', title: 'Ticket médio ideal', value: finBRL(idealTicket), desc: `Atual ${finBRL(ticket)}. Para alcançar a meta de ${finBRL(meta)} com o volume atual.` },
     ];
     return cards;

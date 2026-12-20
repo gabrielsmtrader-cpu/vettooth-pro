@@ -323,7 +323,7 @@ function OdontogramaModule({ initialPatientId, slim, moduleRef }) {
           {patient && (
             <div className="odm-patient-meta">
               <span className="odm-pet-ava">{window.OD_SPECIES[speciesFromPatient(patient)].emoji}</span>
-              <div><b>{patient.name}</b><i>{patient.breed || '—'} · Tutor: {patient.owner}</i></div>
+              <div><b>{patient.name}</b><i>{patient.breed || '—'} · Responsável: {patient.owner}</i></div>
             </div>
           )}
         </div>

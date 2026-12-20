@@ -130,7 +130,7 @@ function PrAtestados({ at, patch, patient }) {
   const del = (id) => patch({ documentos: docs.filter((d) => d.id !== id) });
   return (
     <div>
-      <div className="pr-sec-head"><div><h2 className="pr-h">Atestados e Termos</h2><p className="pr-h-sub">Gere documentos a partir de modelos, edite, assine e envie ao tutor</p></div></div>
+      <div className="pr-sec-head"><div><h2 className="pr-h">Atestados e Termos</h2><p className="pr-h-sub">Gere documentos a partir de modelos, edite, assine e envie ao responsável</p></div></div>
       <div className="pr-block">
         <p className="pr-block-title"><VtIcon name="receipt" size={15} /> Modelos disponíveis</p>
         <div className="pr-models">
