@@ -490,7 +490,9 @@ window.vtTeamDefault = function () {
   const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || null;
   if (u) {
     // o usuário que se cadastrou é o administrador do sistema
-    return [{ id: 'me', name: (u.name || 'Administrador').replace(/^M\.?V\.?\s*/i, ''), role: 'Administrador', crmv: '', cpf: '', phone: '', email: u.email || '', perms: ['Administrador'], color: '#14a8a0', vet: true }];
+    // p61: o membro já nasce com o CRMV/UF do cadastro — é esse CRMV
+    // que alimenta a assinatura dos documentos (vtVetSignature).
+    return [{ id: 'me', name: (u.name || 'Administrador').replace(/^M\.?V\.?\s*/i, ''), role: 'Administrador', crmv: u.crmv || '', crmvUF: u.crmvUF || '', cpf: '', phone: '', email: u.email || '', perms: ['Administrador'], color: '#14a8a0', vet: true }];
   }
   const vets = window.VtData.vets.map((v) => ({ id: v.id, name: v.name, role: v.role, crmv: '', color: v.color, vet: true }));
   return [...vets, { id: 't-rec', name: 'Júlia Ramos', role: 'Recepção / Secretária', crmv: '', color: '#67788c', vet: false }];
@@ -508,13 +510,22 @@ window.vtSaveTeam = function (list) {
 window.vtVetSignature = function (vetName) {
   const n = (vetName || '').replace('M.V. ', '').trim();
   const team = window.vtTeam() || [];
+  // p61: dono da conta (cadastro) p/ o resgate do CRMV abaixo.
+  const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || null;
+  const uNome = u ? String(u.name || '').replace(/^M\.?V\.?\s*/i, '').trim() : '';
+  const mesmoNome = (a, b) => !!a && !!b && (a === b || a.toLowerCase().includes(b.toLowerCase()) || b.toLowerCase().includes(a.toLowerCase()));
   // 1) exact match
   let m = team.find((x) => x.vet && (x.name === n || ('M.V. ' + x.name) === vetName));
   // 2) partial match — handles renamed vets (e.g. "Gabriel" → "Gabriel Silva Martinez")
   if (!m) m = team.find((x) => x.vet && (x.name.startsWith(n + ' ') || n.startsWith(x.name + ' ') || x.name.toLowerCase().includes(n.toLowerCase())));
   // 3) only vet on team — safe fallback when there's exactly one
   if (!m && team.filter((x) => x.vet).length === 1) m = team.find((x) => x.vet);
-  if (!m) return { name: n, crmv: '', especialidade: '', sign: '', icp: null };
+  if (!m) {
+    // p61: sem membro correspondente, se quem assina é o dono da conta,
+    // o CRMV é o do cadastro (número + UF) — não fica vazio à toa.
+    if (u && u.crmv && mesmoNome(uNome, n)) return { name: uNome, crmv: u.crmv || '', crmvUF: u.crmvUF || '', especialidade: '', sign: '', icp: null };
+    return { name: n, crmv: '', crmvUF: '', especialidade: '', sign: '', icp: null };
+  }
   const icp = (m.icpTipo || m.icpTitular || m.icpCpf) ? {
     tipo: m.icpTipo || 'A1',
     titular: m.icpTitular || m.name,
@@ -523,7 +534,13 @@ window.vtVetSignature = function (vetName) {
     validade: m.icpValidade || '',
     serial: m.icpSerial || '',
   } : null;
-  return { name: m.name, crmv: m.crmv || '', especialidade: m.especialidade || '', sign: m.sign || '', icp };
+  // p61: membro que é o dono da conta (equipe padrão, id 'me', ou nome
+  // igual ao do cadastro) sem CRMV herda o do cadastro — cobre contas
+  // cuja equipe já foi salva com crmv ''. CRMV próprio nunca é trocado.
+  let crmv = m.crmv || '';
+  let crmvUF = m.crmvUF || '';
+  if (!crmv && u && u.crmv && (m.id === 'me' || mesmoNome(uNome, m.name))) { crmv = u.crmv || ''; crmvUF = u.crmvUF || ''; }
+  return { name: m.name, crmv, crmvUF, especialidade: m.especialidade || '', sign: m.sign || '', icp };
 };
 window.vtClinic = function () {
   const d = window.VtStore && window.VtStore.getData();

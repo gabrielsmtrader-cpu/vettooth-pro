@@ -338,9 +338,12 @@ function PrPrescricoes({ at, patch, patient }) {
   const tipoInfo = window.PR_RX_TYPES.find((t) => t.id === tipo) || window.PR_RX_TYPES[0];
   /* Rodada P0 (item 3): idem PrExames — salvar a emissão do receituário
      em at.documentos[] (formato dos termos), em vez de descartar o
-     texto editado ao fechar o modal. */
+     texto editado ao fechar o modal.
+     p61: o tipo gravado é só o label de PR_RX_TYPES ("Receituário
+     Simples") — o prefixo "Receituário " + label duplicava o título
+     no modal, na prévia embutida e no documento emitido. */
   const saveDocEmitido = (body) => {
-    patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: `Receituário ${tipoInfo.label}`, date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
+    patch({ documentos: [{ id: 'DC' + Date.now().toString(36), tipo: tipoInfo.label, date: window.PR.todayBR(), body }, ...(at.documentos || [])] });
     setEditor(false);
   };
   const presets = window.vtRxPresets();
@@ -429,7 +432,7 @@ function PrPrescricoes({ at, patch, patient }) {
             <span className="pr-block-title" style={{ margin: 0 }}>Prévia com design</span>
             <button className="vt-btn-primary" style={{ fontSize: 12, padding: '5px 14px' }} disabled={!rows.length} onClick={() => { window.rxGetNumero(at, patch); setEditor(true); }}><VtIcon name="print" size={14} /> Emitir PDF</button>
           </div>
-          {(() => { const c = window.vtClinic ? window.vtClinic() : {}; const vet = window.vtVetSignature ? window.vtVetSignature(at.vet) : {}; const DP = window.DocPage; return DP ? <DP tipo={`Receituário ${tipoInfo.label}`} patient={patient} at={at} body="" accent={c.docColor||'#14a8a0'} layout={c.docLayout||'classico'} c={c} vet={vet} signed={false} onToggleSigned={null} /> : null; })()}
+          {(() => { const c = window.vtClinic ? window.vtClinic() : {}; const vet = window.vtVetSignature ? window.vtVetSignature(at.vet) : {}; const DP = window.DocPage; return DP ? <DP tipo={tipoInfo.label} patient={patient} at={at} body="" accent={c.docColor||'#14a8a0'} layout={c.docLayout||'classico'} c={c} vet={vet} signed={false} onToggleSigned={null} /> : null; })()}
         </div>
       </div>
 
@@ -445,7 +448,7 @@ function PrPrescricoes({ at, patch, patient }) {
       </div>
 
       <RxMedDatalist />
-      {editor && <DocEditor tipo={`Receituário ${tipoInfo.label}`} patient={patient} at={at} initialBody={window.rxToText(at, patient)} onClose={() => setEditor(false)} onSave={saveDocEmitido} />}
+      {editor && <DocEditor tipo={tipoInfo.label} patient={patient} at={at} initialBody={window.rxToText(at, patient)} onClose={() => setEditor(false)} onSave={saveDocEmitido} />}
     </div>
   );
 }

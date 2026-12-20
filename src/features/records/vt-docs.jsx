@@ -3,7 +3,7 @@
    Renderização HTML rica por tipo de documento.
    Design aplicado via vtClinic() (cor, tema, logo, contatos).
    ============================================================ */
-const { useState: dUse } = React;
+const { useState: dUse, useEffect: dEff } = React;
 
 function docCtx(patient, at) {
   const vet = window.vtVetSignature(at.vet);
@@ -427,12 +427,16 @@ function DocPatientInfo({ patient, at, accent }) {
 
 /* ---- bloco de assinaturas ---- */
 function DocSignatures({ vet, tutor, signed, onToggleSigned, showTutor }) {
+  // p61: a linha sob a assinatura mostra "CRMV número/UF" (os mesmos
+  // dados do cabeçalho); se o CRMV já vier formatado ("CRMV-SP 12345"),
+  // é usado como está. Sem número, cai no "CRMV" de antes.
+  const crmvTxt = vet.crmv ? (/crmv/i.test(vet.crmv) ? vet.crmv : 'CRMV ' + vet.crmv + (vet.crmvUF ? '/' + vet.crmvUF : '')) : '';
   return (
     <div className="doc-signs" style={{ marginTop: 40 }}>
       <div className="doc-sign">
         {vet.sign ? <img src={vet.sign} alt="assinatura" className="doc-sign-img" /> : <div className="doc-sign-line" />}
         <b>{vet.name ? 'M.V. ' + vet.name : 'Médico(a) Veterinário(a)'}</b>
-        <span>{[vet.crmv, vet.especialidade].filter(Boolean).join(' · ') || 'CRMV'}</span>
+        <span>{[crmvTxt, vet.especialidade].filter(Boolean).join(' · ') || 'CRMV'}</span>
       </div>
       {showTutor && (
         <div className="doc-sign">
@@ -451,13 +455,16 @@ function DocSignatures({ vet, tutor, signed, onToggleSigned, showTutor }) {
 function DocRxBody({ at, patient, accent }) {
   const tipo = at.prescricaoTipo || 'comum';
   const tipoInfo = (window.PR_RX_TYPES || []).find((x) => x.id === tipo) || { label: 'Comum' };
+  // p61: os labels de PR_RX_TYPES já começam com "Receituário"
+  // ("Receituário Simples", "Receituário Manipulado"…); o título
+  // monta "RECEITUÁRIO " + label sem repetir a palavra.
   const itens = at.prescricoes || [];
   const kg = window.rxKg ? window.rxKg(patient) : 0;
   return (
     <div>
       <div style={{ textAlign: 'center', marginBottom: 20, paddingBottom: 14, borderBottom: '2px solid ' + accent + '30' }}>
         <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 2, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 4 }}>Prescrição Veterinária</div>
-        <div style={{ fontSize: 16, fontWeight: 800, color: accent }}>RECEITUÁRIO {tipoInfo.label.toUpperCase()}</div>
+        <div style={{ fontSize: 16, fontWeight: 800, color: accent }}>RECEITUÁRIO {tipoInfo.label.replace(/^receituário\s*/i, '').toUpperCase()}</div>
         {tipo === 'controlada' && <div style={{ marginTop: 6, display: 'inline-block', fontSize: 10.5, background: '#fef3c7', color: '#92400e', padding: '2px 10px', borderRadius: 4, fontWeight: 700, letterSpacing: 0.5 }}>CONTROLE ESPECIAL — PORTARIA 344/98 — 2 VIAS</div>}
       </div>
 
@@ -650,6 +657,15 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }
     setTimeout(() => { w.print(); }, 700);
   };
 
+  // p61: Esc fecha a prévia SEM salvar (o clique no fundo já fechava;
+  // faltava o teclado — o modal só saía pelo botão Salvar). Salvar
+  // continua sendo só o botão "Salvar" (onSave).
+  dEff(() => {
+    const h = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, [onClose]);
+
   return (
     <div className="fin-modal-bg" onClick={onClose}>
       <div className="fin-modal doc-modal" onClick={(e) => e.stopPropagation()}>
@@ -693,8 +709,9 @@ function DocEditor({ tipo, patient, at, initialBody, onClose, onSave, savedDoc }
    clínica (vtClinic), borda dupla e título no padrão visual dos
    documentos oficiais, identificação do paciente UMA vez, alertas e o
    histórico clínico completo (eventos do buildHistory). Nenhuma
-   captura de tela: a renderização usa o mesmo pipeline do PDF da
-   ficha do paciente (window.vtGerarPDF), com fallback p/ impressão. */
+   captura de tela: a renderização abre a janela de impressão com o
+   documento composto (p61 — mesmo caminho do receituário; o download
+   silencioso via jsPDF foi aposentado: ver vtGerarProntuarioPDF). */
 function vtDocEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -758,16 +775,21 @@ function vtProntuarioDocHTML(patient, history) {
   </div>`;
 }
 async function vtGerarProntuarioPDF(patient, history) {
+  // p61 (E2E §5): o caminho antigo entregava o PDF como DOWNLOAD
+  // silencioso via jsPDF/html2canvas (window.vtGerarPDF) — sem toast,
+  // sem aba, sem prévia: se o navegador descartava o download, o clique
+  // parecia não fazer NADA (foi o que o teste de usuário viu, 3 vezes).
+  // Agora o prontuário abre na JANELA DE IMPRESSÃO, o mesmo caminho que
+  // já funciona no receituário (DocEditor.doPrint): o usuário vê o
+  // documento e salva em PDF pela própria janela. Pop-up bloqueado avisa.
   const html = vtProntuarioDocHTML(patient, history);
-  if (typeof window.vtGerarPDF === 'function') {
-    await window.vtGerarPDF(html, 'Prontuario_' + String((patient && patient.name) || 'paciente').replace(/\s+/g, '_'), {});
-    return true;
-  }
   const w = window.open('', '_blank');
-  if (!w) { if (window.vtToast) window.vtToast('Permita pop-ups para gerar o PDF.', 'err'); return false; }
-  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prontuário</title></head><body style="margin:0">' + html + '</body></html>');
+  if (!w) { if (window.vtToast) window.vtToast('Permita pop-ups para gerar o PDF do prontuário.', 'err'); return false; }
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prontuário – ' + vtDocEsc((patient && patient.name) || 'paciente') + '</title></head><body style="margin:0">' + html + '</body></html>');
   w.document.close();
-  setTimeout(() => { w.print(); }, 600);
+  w.focus();
+  setTimeout(() => { try { w.print(); } catch (e) {} }, 600);
+  if (window.vtToast) window.vtToast('Prontuário aberto — use "Salvar como PDF" na janela de impressão.', 'ok');
   return true;
 }
 

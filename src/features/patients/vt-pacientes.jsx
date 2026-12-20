@@ -358,16 +358,17 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
       </table></div>` : ''}
     <div style="margin-top:32px;padding-top:16px;border-top:1px solid #eee;font-size:11px;color:#aaa;text-align:center">${nomeCli} · Documento gerado em ${new Date().toLocaleString('pt-BR')}${includeInternal ? ' · CÓPIA CLÍNICA' : ' · CÓPIA PARA O RESPONSÁVEL'}</div>
   </div>`;
-  // Usa window.vtGerarPDF (exposto por vt-ia.jsx), senão fallback para janela de impressão
-  if (typeof window.vtGerarPDF === 'function') {
-    await window.vtGerarPDF(html, `Ficha_${p.name.replace(/\s+/g,'_')}`, {});
-  } else {
-    const win = window.open('', '_blank');
-    if (!win) { window.vtToast('Permita pop-ups para gerar o PDF.', 'err'); return; }
-    win.document.write(`<!DOCTYPE html><html><head><title>Ficha – ${p.name}</title><meta charset="utf-8"></head><body style="margin:0">${html}</body></html>`);
-    win.document.close();
-    setTimeout(() => win.print(), 600);
-  }
+  // p61 (E2E §5): a ficha abre na JANELA DE IMPRESSÃO, o mesmo caminho
+  // que já funciona no receituário — o caminho antigo entregava um
+  // DOWNLOAD silencioso via jsPDF (window.vtGerarPDF) e, quando o
+  // navegador descartava o download, o clique parecia não fazer nada.
+  const win = window.open('', '_blank');
+  if (!win) { window.vtToast('Permita pop-ups para gerar o PDF.', 'err'); return; }
+  win.document.write(`<!DOCTYPE html><html><head><title>Ficha – ${p.name}</title><meta charset="utf-8"></head><body style="margin:0">${html}</body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { try { win.print(); } catch (e) {} }, 600);
+  window.vtToast('Ficha aberta — use "Salvar como PDF" na janela de impressão.', 'ok');
 }
 
 function OdoHistModal({ patient, onClose, onNewOdonto }) {
