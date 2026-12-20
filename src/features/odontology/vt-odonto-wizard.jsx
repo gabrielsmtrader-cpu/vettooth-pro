@@ -184,7 +184,7 @@
                       {/* Controles */}
                       <div style={{ padding: '10px 12px' }}>
                         {/* Label editável */}
-                        <input value={img.label} onChange={e => updateImg(globalIdx, { label: e.target.value })}
+                        <input value={img.label} maxLength={80} onChange={e => updateImg(globalIdx, { label: e.target.value })}
                           style={{ width: '100%', border: '1px solid var(--line)', borderRadius: 6, padding: '5px 8px', fontSize: 12, fontFamily: 'inherit', marginBottom: 8, outline: 'none', background: 'var(--bg)', color: 'var(--text)' }}
                           placeholder="Nome/título da imagem" />
 
@@ -199,7 +199,7 @@
                             {img.markers.map((m, mIdx) => (
                               <div key={mIdx} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                                 <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#e74c3c', color: '#fff', fontSize: 9, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.letter}</span>
-                                <input value={m.note} onChange={e => {
+                                <input value={m.note} maxLength={120} onChange={e => {
                                   const newMarkers = img.markers.map((mk, i) => i === mIdx ? { ...mk, note: e.target.value } : mk);
                                   updateImg(globalIdx, { markers: newMarkers });
                                 }} placeholder={`Achado ${m.letter}…`}
@@ -354,34 +354,19 @@
 
   /* Monta o registro de paciente volante na mesma forma do
      NewPatientForm, com a marcação e o vínculo com a clínica. */
-  function wizVolanteBuildPatient(f, parc, endereco, existingId, existingIds, existingPatients) {
+  function wizVolanteBuildPatient(f, parc, endereco, existingId, existingIds) {
     let id = existingId || null;
-    let code = '';
     if (!id) {
-      // p51 — paciente volante novo entra na sequência da PRÓPRIA conta
-      const basePats = (existingPatients && existingPatients.length)
-        ? existingPatients
-        : (existingIds || []).map((x) => ({ id: x }));
-      const novoPac = window.vtNextPacienteId ? window.vtNextPacienteId(basePats) : null;
-      if (novoPac) { id = novoPac.id; code = novoPac.code; }
-      else {
-        let base = Date.now();
-        id = 'P-' + String(base).slice(-6);
-        let guard = 0;
-        while ((existingIds || []).indexOf(id) >= 0 && guard < 50) { base += 1; id = 'P-' + String(base).slice(-6); guard += 1; }
-      }
+      let base = Date.now();
+      id = 'P-' + String(base).slice(-6);
+      let guard = 0;
+      while ((existingIds || []).indexOf(id) >= 0 && guard < 50) { base += 1; id = 'P-' + String(base).slice(-6); guard += 1; }
     }
-    if (!code) {
-      // reconfirmação (existingId): preserva o code do registro existente;
-      // sem registro, deriva do id no padrão PAC- + mínimo 3 dígitos
-      const existente = (existingPatients || []).find((p) => p.id === id);
-      if (existente && window.vtPacienteCode) code = window.vtPacienteCode(existente);
-      else { const digits = String(id).replace(/\D/g, ''); code = 'PAC-' + digits.padStart(3, '0'); }
-    }
+    const digits = String(id).replace(/\D/g, '');
     const tutor = (f.tutor || '').trim();
     const fone = (f.telefone || '').trim();
     return {
-      id, code,
+      id, code: 'PAC-' + (digits.slice(-4).padStart(4, '0')),
       name: (f.nome || '').trim(), species: f.especie, breed: (f.raca || '').trim(),
       sex: '', neutered: false, birth: '', idade: (f.idade || '').trim(), age: (f.idade || '').trim(),
       weight: String(f.peso || '').trim(), color: '', chip: '', size: '—', rga: '',
@@ -503,7 +488,9 @@
     const parceiras = useMemo(() => (window.vtParceiras ? window.vtParceiras() : (((window.VtStore && window.VtStore.getData()) || {}).parceiras || [])), []);
     const parcSel = parceiras.find((p) => p.id === vf.parceiraId) || null;
     const setVfField = (k) => (e) => {
-      const v = e && e.target ? e.target.value : e;
+      let v = e && e.target ? e.target.value : e;
+      /* p45: telefone do volante sai na máscara BR padrão */
+      if (k === 'telefone' && window.maskPhone) v = window.maskPhone(v);
       setVf((p) => ({ ...p, [k]: v }));
       if (vfErrs[k]) setVfErrs((p) => ({ ...p, [k]: null }));
     };
@@ -523,10 +510,10 @@
       const d = (window.VtStore && window.VtStore.getData()) || {};
       const patients = d.patients || [];
       const existingId = wiz.volante && wiz.patientId ? wiz.patientId : null;
-      const rec = wizVolanteBuildPatient(vf, parc, endereco, existingId, patients.map((p) => p.id), patients);
+      const rec = wizVolanteBuildPatient(vf, parc, endereco, existingId, patients.map((p) => p.id));
       if (window.VtStore) {
         if (existingId && patients.some((p) => p.id === existingId)) {
-          window.VtStore.setData({ patients: patients.map((p) => (p.id === existingId ? { ...p, ...rec, id: existingId } : p)) });
+          window.VtStore.setData({ patients: patients.map((p) => (p.id === existingId ? { ...p, ...rec, id: existingId, status: p.status || 'Ativo' } : p)) }); // p50: rebuild preserva o status de quem já existe
         } else {
           window.VtStore.setData({ patients: [rec, ...patients] });
         }
@@ -560,7 +547,7 @@
     const ownerMap = useMemo(() => {
       const map = {};
       allPatients.forEach(p => {
-        const owner = p.owner || 'Sem responsável';
+        const owner = p.owner || 'Sem tutor';
         if (!map[owner]) map[owner] = [];
         map[owner].push(p);
       });
@@ -610,6 +597,9 @@
     };
 
     const select = (p) => {
+      // p50: paciente não-ativo não inicia exame novo — a seleção é
+      // bloqueada com a mensagem; ver o histórico dele continua livre.
+      if (window.vtPatientBlockMsg) { const bm = window.vtPatientBlockMsg(p); if (bm) { window.vtToast(bm, 'err'); return; } }
       const sp = speciesLabel(p);
       const d2 = window.VtStore && window.VtStore.getData();
       const ow = ((d2 && d2.owners) || []).find(o => o.name === p.owner) || {};
@@ -700,7 +690,7 @@
 
             <div>
               <span style={vfLabel}>Nome do paciente *</span>
-              <input className="vt-input" placeholder="Ex.: Mel" value={vf.nome} onChange={setVfField('nome')} style={{ width: '100%', fontSize: 13 }} />
+              <input className="vt-input" placeholder="Ex.: Mel" value={vf.nome} maxLength={60} onChange={setVfField('nome')} style={{ width: '100%', fontSize: 13 }} />
               {vfErrs.nome && <span style={vfErr}>{vfErrs.nome}</span>}
             </div>
 
@@ -720,12 +710,12 @@
               </div>
               <div>
                 <span style={vfLabel}>Idade *</span>
-                <input className="vt-input" placeholder="Ex.: 6 anos" value={vf.idade} onChange={setVfField('idade')} style={{ width: '100%', fontSize: 13 }} />
+                <input className="vt-input" placeholder="Ex.: 6 anos" value={vf.idade} maxLength={20} onChange={setVfField('idade')} style={{ width: '100%', fontSize: 13 }} />
                 {vfErrs.idade && <span style={vfErr}>{vfErrs.idade}</span>}
               </div>
               <div>
                 <span style={vfLabel}>Raça *</span>
-                <input className="vt-input" placeholder="Ex.: SRD" value={vf.raca} onChange={setVfField('raca')} style={{ width: '100%', fontSize: 13 }} />
+                <input className="vt-input" placeholder="Ex.: SRD" value={vf.raca} maxLength={50} onChange={setVfField('raca')} style={{ width: '100%', fontSize: 13 }} />
                 {vfErrs.raca && <span style={vfErr}>{vfErrs.raca}</span>}
               </div>
             </div>
@@ -733,7 +723,7 @@
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <span style={vfLabel}>Nome do responsável (opcional)</span>
-                <input className="vt-input" placeholder="Responsável, se souber" value={vf.tutor} onChange={setVfField('tutor')} style={{ width: '100%', fontSize: 13 }} />
+                <input className="vt-input" placeholder="Tutor, se souber" value={vf.tutor} maxLength={80} onChange={setVfField('tutor')} style={{ width: '100%', fontSize: 13 }} />
               </div>
               <div>
                 <span style={vfLabel}>Telefone (opcional)</span>
@@ -751,11 +741,11 @@
         {/* Coluna Esquerda – Tutores */}
         <div style={{ width: '42%', minWidth: 220, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px 10px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, background: 'var(--card)' }}>
-            <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Responsáveis</span>
+            <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Tutores</span>
             <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--bg)', borderRadius: 20, padding: '2px 8px' }}>{filteredOwners.length}</span>
           </div>
           <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--line)', flexShrink: 0, background: 'var(--card)' }}>
-            <input className="vt-input" placeholder="🔍 Buscar responsável…" value={ownerQuery} onChange={e => setOwnerQuery(e.target.value)}
+            <input className="vt-input" placeholder="🔍 Buscar tutor…" value={ownerQuery} maxLength={100} onChange={e => setOwnerQuery(e.target.value)}
               style={{ width: '100%', fontSize: 13 }} />
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '12px 12px' }}>
@@ -765,11 +755,11 @@
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
                   {recentOwners.filter(o => allOwners.includes(o)).map(renderOwnerCard)}
                 </div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>Todos os Responsáveis</div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>Todos os Tutores</div>
               </>
             )}
             {filteredOwners.length === 0
-              ? <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>Nenhum responsável encontrado.</div>
+              ? <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>Nenhum tutor encontrado.</div>
               : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{filteredOwners.map(renderOwnerCard)}</div>
             }
           </div>
@@ -784,7 +774,7 @@
             {selectedOwner && <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--bg)', borderRadius: 20, padding: '2px 8px' }}>{ownerPatients.length}</span>}
           </div>
           <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--line)', flexShrink: 0, background: 'var(--card)' }}>
-            <input className="vt-input" placeholder="🔍 Buscar animal…" value={patientQuery} onChange={e => setPatientQuery(e.target.value)}
+            <input className="vt-input" placeholder="🔍 Buscar animal…" value={patientQuery} maxLength={100} onChange={e => setPatientQuery(e.target.value)}
               style={{ width: '100%', fontSize: 13 }} disabled={!selectedOwner} />
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
@@ -792,7 +782,7 @@
               ? <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 32 }}>
                   <div style={{ textAlign: 'center', color: 'var(--muted)' }}>
                     <div style={{ fontSize: 40, marginBottom: 12 }}>🐾</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Selecione um responsável</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Selecione um tutor</div>
                     <div style={{ fontSize: 13 }}>Os pacientes aparecerão aqui</div>
                   </div>
                 </div>
@@ -931,7 +921,7 @@
           <summary style={{ fontWeight:700, fontSize:19, cursor:'pointer' }}>Informações</summary>
           <label style={{ display:'block', marginTop:16 }}>
             <span>Informações adicionais da avaliação inicial</span>
-            <textarea value={wiz.initialInformation || ''} onChange={e => setW({ initialInformation:e.target.value })} rows={4} maxLength={4000} style={{ width:'100%', marginTop:8, padding:12, border:'1px solid #cbd5df', borderRadius:8, fontFamily:'inherit', resize:'vertical' }} placeholder="Queixa principal, informações do responsável e observações adicionais…" />
+            <textarea value={wiz.initialInformation || ''} onChange={e => setW({ initialInformation:e.target.value })} rows={4} maxLength={4000} style={{ width:'100%', marginTop:8, padding:12, border:'1px solid #cbd5df', borderRadius:8, fontFamily:'inherit', resize:'vertical' }} placeholder="Queixa principal, informações do tutor e observações adicionais…" />
           </label>
         </details>
 
@@ -979,7 +969,7 @@
                     <span className="vtf-label">Consultório</span>
                     <span className="vtf-inputwrap">
                       <input className="vtf-input" placeholder="Nome do consultório" list="vt-consult-list"
-                        value={wiz.sedVetConsultorio || ''} onChange={e => setW({ sedVetConsultorio: e.target.value })} />
+                        value={wiz.sedVetConsultorio || ''} maxLength={80} onChange={e => setW({ sedVetConsultorio: e.target.value })} />
                       <datalist id="vt-consult-list">{((window.vtOdontoCfg && window.vtOdontoCfg().consultorios)||[]).map((c,i)=><option key={i} value={c}/>)}</datalist>
                     </span>
                   </label>
@@ -987,7 +977,7 @@
                     <span className="vtf-label">Nome do Veterinário</span>
                     <span className="vtf-inputwrap">
                       <input className="vtf-input" placeholder="Dr(a)." list="vt-vet-list"
-                        value={wiz.sedVetNome || ''} onChange={e => setW({ sedVetNome: e.target.value, sedVet: e.target.value })} />
+                        value={wiz.sedVetNome || ''} maxLength={80} onChange={e => setW({ sedVetNome: e.target.value, sedVet: e.target.value })} />
                       <datalist id="vt-vet-list">{((window.vtOdontoCfg && window.vtOdontoCfg().veterinarios)||[]).map((v,i)=><option key={i} value={v}/>)}</datalist>
                     </span>
                   </label>
@@ -1009,7 +999,7 @@
                       <option value="">— Fármaco —</option>
                       {FARMACOS.map(f => <option key={f} value={f}>{f}</option>)}
                     </select>
-                    <input className="vtf-input" placeholder="Ex: 5 mg" value={row.quantidade} onChange={e => updateSedRow(i,'quantidade',e.target.value)} style={{ width:'100%' }} />
+                    <input className="vtf-input" placeholder="Ex: 5 mg" value={row.quantidade} maxLength={40} onChange={e => updateSedRow(i,'quantidade',e.target.value)} style={{ width:'100%' }} />
                   </div>
                 ))}
                 <button className="vt-btn-ghost" onClick={() => setW({ sedRows:[...sedRows,{tempo:'',tipo:'',quantidade:''}] })}
@@ -1915,7 +1905,7 @@
               </div>
               {/* Direita: tutor */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 10px', borderLeft: '1px solid #eee', paddingLeft: 12 }}>
-                <SecDiv label="Responsável" />
+                <SecDiv label="Tutor / Responsável" />
                 <PCell label="Nome" value={wiz.ownerName} span />
                 {wiz.ownerPhone   && <PCell label="Telefone" value={wiz.ownerPhone} />}
                 {wiz.ownerEmail   && <PCell label="E-mail" value={wiz.ownerEmail} />}
@@ -2288,7 +2278,7 @@
               onChange={e => setW({ callbackDays: Number(e.target.value) })}
               style={{ width: '100%', accentColor: 'var(--teal)', cursor: 'pointer', height: 6 }} />
             <input className="vt-input" placeholder="Ex: retornar para avaliação de cicatrização"
-              value={wiz.callbackObs} onChange={e => setW({ callbackObs: e.target.value })}
+              value={wiz.callbackObs} maxLength={120} onChange={e => setW({ callbackObs: e.target.value })}
               style={{ marginTop: 16, fontSize: 13 }} />
           </div>
         </div>
