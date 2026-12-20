@@ -1122,7 +1122,7 @@ function PrFinal({ at, patch, patient, onCommit }) {
             <h3 className="vt-sec-title">Retorno & envio</h3>
             <div className="pr-fieldrow c2" style={{ marginBottom: 0 }}>
               <label className="pr-field"><span>Retorno automático</span><VtField value={f.retorno} onChange={(v) => setF('retorno', v)} mask="date" placeholder="DD/MM/AAAA" /></label>
-              <label className="pr-field"><span>E-mail do tutor</span><input value={f.email} onChange={(e) => setF('email', e.target.value)} placeholder="tutor@email.com" /></label>
+              <VtEmailField label="E-mail do tutor" value={f.email} onChange={(v) => setF('email', v)} />
             </div>
           </div>
         </div>

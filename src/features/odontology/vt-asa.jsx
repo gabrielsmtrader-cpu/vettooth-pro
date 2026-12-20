@@ -162,7 +162,7 @@ function AsaCard({ patient, value, onChange }) {
           {SEL('Condição geral', 'cond', window.ASA_COND)}
         </div>
         <label className="asa-sel" style={{ marginTop: 10 }}><span>Exames alterados (separados por vírgula)</span>
-          <input value={(ev.examesAlt || []).join(', ')} onChange={(e) => setEv('examesAlt', e.target.value.split(',').map((x) => x.trim()).filter(Boolean))} placeholder="Ex.: Creatinina elevada, Anemia" /></label>
+          <input value={(ev.examesAlt || []).join(', ')} maxLength={200} onChange={(e) => setEv('examesAlt', e.target.value.split(',').map((x) => x.trim()).filter(Boolean))} placeholder="Ex.: Creatinina elevada, Anemia" /></label>
       </details>
 
       {/* histórico / auditoria */}

@@ -447,18 +447,18 @@
         <h2 style={S.h}>Bem-vindo ao VetTooth Pro!</h2>
         <p style={S.sub}>Antes de começar, vamos configurar a sua conta em 5 passos rápidos. Estes dados são os mesmos de <b>Configurações › Clínica</b> — você pode ajustá-los quando quiser. O CRMV, o nome e o documento já vieram do seu cadastro.</p>
         <div style={S.row2}>
-          <div style={S.fld}><label style={S.lbl}>Nome da clínica *</label><input style={S.inp} value={clinic.name || ''} onChange={sc('name')} placeholder="Ex.: Clínica Vet Vida" /></div>
-          <div style={S.fld}><label style={S.lbl}>Razão social</label><input style={S.inp} value={clinic.razao || ''} onChange={sc('razao')} /></div>
+          <div style={S.fld}><label style={S.lbl}>Nome da clínica *</label><input style={S.inp} value={clinic.name || ''} maxLength={80} onChange={sc('name')} placeholder="Ex.: Clínica Vet Vida" /></div>
+          <div style={S.fld}><label style={S.lbl}>Razão social</label><input style={S.inp} value={clinic.razao || ''} maxLength={120} onChange={sc('razao')} /></div>
         </div>
         <div style={S.row3}>
-          <div style={S.fld}><label style={S.lbl}>CRMV da clínica</label><input style={S.inp} value={clinic.crmv || ''} onChange={sc('crmv')} placeholder="12345" /></div>
+          <div style={S.fld}><label style={S.lbl}>CRMV da clínica</label><input style={S.inp} value={clinic.crmv || ''} onChange={(e) => setClinic((p) => ({ ...p, crmv: window.onlyD ? window.onlyD(e.target.value).slice(0, 6) : e.target.value }))} placeholder="12345" inputMode="numeric" /></div>
           <div style={S.fld}><label style={S.lbl}>Estado (UF)</label><select style={S.inp} value={clinic.crmvUF || 'SP'} onChange={sc('crmvUF')}>{UFS.map((uf) => <option key={uf}>{uf}</option>)}</select></div>
-          <div style={S.fld}><label style={S.lbl}>CNPJ</label><input style={S.inp} value={clinic.cnpj || ''} onChange={(e) => setClinic((p) => ({ ...p, cnpj: window.maskCNPJ ? window.maskCNPJ(e.target.value) : e.target.value }))} placeholder="00.000.000/0000-00" /></div>
+          <div style={S.fld}><label style={S.lbl}>CNPJ</label><input style={S.inp} value={clinic.cnpj || ''} onChange={(e) => setClinic((p) => ({ ...p, cnpj: window.maskDoc ? window.maskDoc(e.target.value) : e.target.value }))} placeholder="00.000.000/0000-00" inputMode="numeric" /></div>
         </div>
         <div style={S.row3}>
-          <div style={S.fld}><label style={S.lbl}>Nº registro no MAPA</label><input style={S.inp} value={clinic.mapa || ''} onChange={sc('mapa')} placeholder="00000000/0000" /></div>
-          <div style={S.fld}><label style={S.lbl}>Inscrição Municipal</label><input style={S.inp} value={clinic.inscMun || ''} onChange={sc('inscMun')} /></div>
-          <div style={S.fld}><label style={S.lbl}>Inscrição Estadual</label><input style={S.inp} value={clinic.inscEst || ''} onChange={sc('inscEst')} /></div>
+          <div style={S.fld}><label style={S.lbl}>Nº registro no MAPA</label><input style={S.inp} value={clinic.mapa || ''} maxLength={30} onChange={sc('mapa')} placeholder="00000000/0000" /></div>
+          <div style={S.fld}><label style={S.lbl}>Inscrição Municipal</label><input style={S.inp} value={clinic.inscMun || ''} maxLength={30} onChange={sc('inscMun')} /></div>
+          <div style={S.fld}><label style={S.lbl}>Inscrição Estadual</label><input style={S.inp} value={clinic.inscEst || ''} maxLength={30} onChange={sc('inscEst')} /></div>
         </div>
         <p style={{ fontSize: 12, color: 'var(--muted, #64748b)', margin: 0 }}>* Campo obrigatório. Se você não tem CRMV de clínica, deixe o seu CRMV pessoal — é o que sai nos documentos.</p>
       </div>
@@ -507,7 +507,7 @@
               <div style={{ marginBottom: 14 }}>
                 {anm.list.map((q, i) => (
                   <div key={q.k || i} style={{ display: 'flex', gap: 7, marginBottom: 6 }}>
-                    <input style={{ ...S.inp, flex: 1 }} value={q.q || ''} onChange={(e) => { const nl = anm.list.slice(); nl[i] = { ...nl[i], q: e.target.value }; updAnm(mid, nl); }} placeholder="Pergunta da anamnese" />
+                    <input style={{ ...S.inp, flex: 1 }} value={q.q || ''} maxLength={120} onChange={(e) => { const nl = anm.list.slice(); nl[i] = { ...nl[i], q: e.target.value }; updAnm(mid, nl); }} placeholder="Pergunta da anamnese" />
                     <button style={{ ...S.btnGhost, padding: '6px 11px' }} onClick={() => updAnm(mid, anm.list.filter((_, j) => j !== i))}>✕</button>
                   </div>
                 ))}
@@ -524,7 +524,7 @@
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.id}>
-                        <td style={{ padding: '3px 6px' }}><input style={S.inp} value={r.label} onChange={(e) => updRow(r.id, { label: e.target.value })} placeholder="Ex.: Consulta odontológica de felinos" /></td>
+                        <td style={{ padding: '3px 6px' }}><input style={S.inp} value={r.label} maxLength={80} onChange={(e) => updRow(r.id, { label: e.target.value })} placeholder="Ex.: Consulta odontológica de felinos" /></td>
                         <td style={{ padding: '3px 6px' }}><input style={S.inp} value={r.dur} onChange={(e) => updRow(r.id, { dur: e.target.value.replace(/[^\d]/g, '') })} inputMode="numeric" /></td>
                         <td style={{ padding: '3px 6px' }}><input style={S.inp} value={r.pBase} onChange={(e) => updRow(r.id, { pBase: e.target.value })} inputMode="decimal" /></td>
                         <td style={{ padding: '3px 6px' }}><input style={S.inp} value={r.pCao} onChange={(e) => updRow(r.id, { pCao: e.target.value })} inputMode="decimal" />{!r.links.cao ? <div style={{ fontSize: 10.5, color: 'var(--muted, #94a3b8)' }}>usa o geral</div> : null}</td>
@@ -566,7 +566,7 @@
           return (
             <div key={r.svc.id || 'new' + i} style={S.card}>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 11, marginBottom: 10 }}>
-                <div><label style={S.lbl}>Nome do procedimento</label><input style={S.inp} value={r.svc.nome || ''} onChange={(e) => updSvcSvc(i, { nome: e.target.value })} placeholder="Ex.: Vacinação V10" /></div>
+                <div><label style={S.lbl}>Nome do procedimento</label><input style={S.inp} value={r.svc.nome || ''} maxLength={80} onChange={(e) => updSvcSvc(i, { nome: e.target.value })} placeholder="Ex.: Vacinação V10" /></div>
                 <div><label style={S.lbl}>Tipo</label><select style={S.inp} value={r.svc.tipo || 'Procedimento'} onChange={(e) => updSvcSvc(i, { tipo: e.target.value })}>{['Procedimento', 'Vacina', 'Medicamento', 'Curativo'].map((t) => <option key={t}>{t}</option>)}</select></div>
                 <div><label style={S.lbl}>Duração (min)</label><input style={S.inp} value={r.tempoTxt} onChange={(e) => updSvc(i, { tempoTxt: e.target.value.replace(/[^\d]/g, '') })} inputMode="numeric" /></div>
               </div>
@@ -665,7 +665,7 @@
           </div>
           {metodo === 'cartao' ? (
             <div>
-              <div style={S.fld}><label style={S.lbl}>Nome do titular (como está no cartão)</label><input style={S.inp} value={card.nome} onChange={setCardF('nome')} placeholder="Ex.: MARIA S SILVA" autoComplete="cc-name" /></div>
+              <div style={S.fld}><label style={S.lbl}>Nome do titular (como está no cartão)</label><input style={S.inp} value={card.nome} maxLength={80} onChange={setCardF('nome')} placeholder="Ex.: MARIA S SILVA" autoComplete="cc-name" /></div>
               <div style={S.row3}>
                 <div style={S.fld}><label style={S.lbl}>Número do cartão</label><input style={S.inp} value={card.numero} onChange={setCardF('numero')} placeholder="0000 0000 0000 0000" inputMode="numeric" autoComplete="cc-number" /></div>
                 <div style={S.fld}><label style={S.lbl}>Validade (MM/AA)</label><input style={S.inp} value={card.validade} onChange={setCardF('validade')} placeholder="12/30" inputMode="numeric" autoComplete="cc-exp" /></div>
@@ -675,7 +675,7 @@
             </div>
           ) : (
             <div>
-              <div style={S.fld}><label style={S.lbl}>Sua chave Pix (para a cobrança ao fim do teste)</label><input style={S.inp} value={pixChave} onChange={(e) => setPixChave(e.target.value)} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" /></div>
+              <div style={S.fld}><label style={S.lbl}>Sua chave Pix (para a cobrança ao fim do teste)</label><input style={S.inp} value={pixChave} maxLength={140} onChange={(e) => setPixChave(e.target.value)} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" /></div>
               <p style={{ fontSize: 12, color: 'var(--muted, #64748b)', margin: 0, lineHeight: 1.55 }}>Ao fim do teste, se você não cancelar, a cobrança do primeiro mês é gerada para esta chave Pix. Durante o teste, nada é cobrado.</p>
             </div>
           )}

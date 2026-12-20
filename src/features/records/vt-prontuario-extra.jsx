@@ -222,11 +222,11 @@ function PrMedicamentos({ at, patch }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td><input value={r.nome} onChange={(e) => upd(r.id, 'nome', e.target.value)} placeholder="Nome" />{r.itemId && <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block' }}>✓ estoque</span>}{r.svcId && <span style={{ fontSize: 10.5, color: 'var(--violet)', display: 'block' }}>✓ catálogo</span>}</td>
-                  <td><input value={r.dose} onChange={(e) => upd(r.id, 'dose', e.target.value)} placeholder="mg/kg" /></td>
+                  <td><input value={r.nome} maxLength={80} onChange={(e) => upd(r.id, 'nome', e.target.value)} placeholder="Nome" />{r.itemId && <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block' }}>✓ estoque</span>}{r.svcId && <span style={{ fontSize: 10.5, color: 'var(--violet)', display: 'block' }}>✓ catálogo</span>}</td>
+                  <td><input value={r.dose} maxLength={40} onChange={(e) => upd(r.id, 'dose', e.target.value)} placeholder="mg/kg" /></td>
                   <td><select value={r.via} onChange={(e) => upd(r.id, 'via', e.target.value)}>{MED_VIAS.map((v) => <option key={v}>{v}</option>)}</select></td>
                   <td><input className="num" value={r.qtd} onChange={(e) => upd(r.id, 'qtd', e.target.value)} placeholder="1" /></td>
-                  <td><input value={r.lote} onChange={(e) => upd(r.id, 'lote', e.target.value)} placeholder="Lote" /></td>
+                  <td><input value={r.lote} maxLength={30} onChange={(e) => upd(r.id, 'lote', e.target.value)} placeholder="Lote" /></td>
                   <td><input value={r.hora} onChange={(e) => upd(r.id, 'hora', e.target.value)} placeholder="00:00" /></td>
                   <td><input className="num" value={r.valor || ''} onChange={(e) => upd(r.id, 'valor', Number(e.target.value.replace(/\D/g, '')) || 0)} placeholder="0" /></td>
                   <td><button className="pr-del-btn" onClick={() => del(r.id)}>✕</button></td>
@@ -251,7 +251,7 @@ function PrMedicamentos({ at, patch }) {
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button className="pr-addrow" onClick={() => add()}><VtIcon name="plus" size={14} /> Linha em branco</button>
-            <input value={medSearch} onChange={(e) => setMedSearch(e.target.value)} placeholder="Buscar no estoque ou catálogo…" style={{ flex: 1, minWidth: 200, padding: '5px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
+            <input value={medSearch} maxLength={100} onChange={(e) => setMedSearch(e.target.value)} placeholder="Buscar no estoque ou catálogo…" style={{ flex: 1, minWidth: 200, padding: '5px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
             {medSearch && filteredMeds.slice(0, 5).map((i) => (
               <button key={i.id} className="pr-quickpick-btn" style={prChipStyle(false)} onClick={() => add(i)}>+ {i.name} ({i.qty} {i.unit})</button>
             ))}
@@ -301,13 +301,13 @@ function PrCirurgias({ at, patch }) {
         <div className="vt-card vt-sec" style={{ marginTop: 14 }}>
           <h3 className="vt-sec-title">{f.id ? 'Editar cirurgia' : 'Nova cirurgia'}</h3>
           <div className="pr-fieldrow c2">
-            <label className="pr-field"><span>Procedimento</span><input value={f.procedimento} onChange={(e) => s('procedimento')(e.target.value)} placeholder="Ex.: Exodontia cirúrgica" /></label>
+            <label className="pr-field"><span>Procedimento</span><input value={f.procedimento} maxLength={80} onChange={(e) => s('procedimento')(e.target.value)} placeholder="Ex.: Exodontia cirúrgica" /></label>
             <label className="pr-field"><span>Data</span><VtField value={f.data} onChange={s('data')} mask="date" /></label>
           </div>
           <div className="pr-fieldrow c3">
-            <label className="pr-field"><span>Anestesia</span><input value={f.anestesia} onChange={(e) => s('anestesia')(e.target.value)} placeholder="Inalatória / TIVA" /></label>
-            <label className="pr-field"><span>Duração</span><input value={f.duracao} onChange={(e) => s('duracao')(e.target.value)} placeholder="90 min" /></label>
-            <label className="pr-field"><span>Equipe</span><input value={f.equipe} onChange={(e) => s('equipe')(e.target.value)} placeholder="Cirurgião · anestesista" /></label>
+            <label className="pr-field"><span>Anestesia</span><input value={f.anestesia} maxLength={60} onChange={(e) => s('anestesia')(e.target.value)} placeholder="Inalatória / TIVA" /></label>
+            <label className="pr-field"><span>Duração</span><input value={f.duracao} maxLength={20} onChange={(e) => s('duracao')(e.target.value)} placeholder="90 min" /></label>
+            <label className="pr-field"><span>Equipe</span><input value={f.equipe} maxLength={80} onChange={(e) => s('equipe')(e.target.value)} placeholder="Cirurgião · anestesista" /></label>
           </div>
           <div className="pr-fieldrow c2" style={{ marginBottom: 12 }}>
             <label className="pr-field"><span>Valor cobrado (R$)</span><input className="num" value={f.valor || ''} onChange={(e) => s('valor')(Number(e.target.value.replace(/\D/g, '')) || 0)} placeholder="0" /></label>
@@ -416,7 +416,7 @@ function PrVendas({ at, patch }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td><input value={r.item} onChange={(e) => upd(r.id, 'item', e.target.value)} placeholder="Produto ou serviço" /></td>
+                  <td><input value={r.item} maxLength={80} onChange={(e) => upd(r.id, 'item', e.target.value)} placeholder="Produto ou serviço" /></td>
                   <td><input className="num" value={r.qtd} onChange={(e) => upd(r.id, 'qtd', e.target.value.replace(/\D/g, ''))} /></td>
                   <td><input className="num" value={r.valor} onChange={(e) => upd(r.id, 'valor', e.target.value.replace(/\D/g, ''))} placeholder="0" /></td>
                   <td className="num" style={{ fontWeight: 700 }}>{window.PR.money((Number(r.valor) || 0) * (Number(r.qtd) || 1))}</td>

@@ -147,7 +147,7 @@ function ContaModal({ data, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar conta' : 'Nova conta a pagar'}</h3>
         <div className="vt-form-row">
-          <VtField label="Descrição" value={f.nome} onChange={s('nome')} placeholder="Ex.: Marketing / Agência" width="58%" />
+          <VtField label="Descrição" value={f.nome} onChange={s('nome')} placeholder="Ex.: Marketing / Agência" width="58%" limit={120} />
           <label className="vtf" style={{ width: '38%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.categoria} onChange={(e) => s('categoria')(e.target.value)}>{window.CP_CATS.map((c) => <option key={c}>{c}</option>)}</select></span></label>
         </div>
         <div className="vt-form-row">
@@ -158,7 +158,7 @@ function ContaModal({ data, onClose, onSave }) {
         {f.recorrencia === 'anual' && (
           <div className="vt-form-row"><label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Mês de cobrança (anual)</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.mesAnual} onChange={(e) => s('mesAnual')(Number(e.target.value))}>{MES.map((m, i) => <option key={i} value={i}>{m}</option>)}</select></span></label></div>
         )}
-        <div className="vt-form-row"><VtField label="Fornecedor / favorecido" value={f.fornecedor} onChange={s('fornecedor')} placeholder="Opcional" width="100%" /></div>
+        <div className="vt-form-row"><VtField label="Fornecedor / favorecido" value={f.fornecedor} onChange={s('fornecedor')} placeholder="Opcional" width="100%" limit={80} /></div>
         <label className="docs-check" style={{ marginTop: 4 }}><input type="checkbox" checked={f.ativo !== false} onChange={(e) => s('ativo')(e.target.checked)} /><span>Conta ativa</span></label>
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>

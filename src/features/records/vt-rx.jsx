@@ -318,7 +318,7 @@ function RxPresetsTab() {
             {open === i && (
               <div style={{ padding: '0 16px 16px' }}>
                 <div className="pr-fieldrow c2">
-                  <label className="pr-field"><span>Nome do modelo</span><input value={p.nome} onChange={(e) => updP(i, 'nome', e.target.value)} /></label>
+                  <label className="pr-field"><span>Nome do modelo</span><input value={p.nome} maxLength={80} onChange={(e) => updP(i, 'nome', e.target.value)} /></label>
                   <label className="pr-field"><span>Tipo de prescrição</span><select value={p.tipo} onChange={(e) => updP(i, 'tipo', e.target.value)}>{window.PR_RX_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
                 </div>
                 <table className="pr-dtable">
@@ -326,11 +326,11 @@ function RxPresetsTab() {
                   <tbody>
                     {p.itens.map((it, j) => (
                       <tr key={j}>
-                        <td><input value={it.nome} onChange={(e) => updItem(i, j, 'nome', e.target.value)} list="rx-medlist" placeholder="Medicamento" /></td>
-                        <td><input value={it.dose} onChange={(e) => updItem(i, j, 'dose', e.target.value)} /></td>
-                        <td><input value={it.via} onChange={(e) => updItem(i, j, 'via', e.target.value)} style={{ width: 60 }} /></td>
-                        <td><input value={it.freq} onChange={(e) => updItem(i, j, 'freq', e.target.value)} /></td>
-                        <td><input value={it.tempo} onChange={(e) => updItem(i, j, 'tempo', e.target.value)} /></td>
+                        <td><input value={it.nome} maxLength={80} onChange={(e) => updItem(i, j, 'nome', e.target.value)} list="rx-medlist" placeholder="Medicamento" /></td>
+                        <td><input value={it.dose} maxLength={40} onChange={(e) => updItem(i, j, 'dose', e.target.value)} /></td>
+                        <td><input value={it.via} maxLength={30} onChange={(e) => updItem(i, j, 'via', e.target.value)} style={{ width: 60 }} /></td>
+                        <td><input value={it.freq} maxLength={40} onChange={(e) => updItem(i, j, 'freq', e.target.value)} /></td>
+                        <td><input value={it.tempo} maxLength={20} onChange={(e) => updItem(i, j, 'tempo', e.target.value)} /></td>
                         <td><button className="pr-del-btn" onClick={() => delItem(i, j)}>✕</button></td>
                       </tr>
                     ))}
@@ -408,7 +408,7 @@ function ExamPresetsTab() {
             </div>
             {open === i && (
               <div style={{ padding: '0 16px 16px' }}>
-                <label className="pr-field" style={{ marginBottom: 12 }}><span>Nome do perfil</span><input value={p.nome} onChange={(e) => updNome(i, e.target.value)} /></label>
+                <label className="pr-field" style={{ marginBottom: 12 }}><span>Nome do perfil</span><input value={p.nome} maxLength={80} onChange={(e) => updNome(i, e.target.value)} /></label>
                 <div className="pr-examgrid">
                   {allExams.map((ex) => (
                     <button key={ex} className={`pr-exam${p.itens.includes(ex) ? ' on' : ''}`} onClick={() => toggleItem(i, ex)}>

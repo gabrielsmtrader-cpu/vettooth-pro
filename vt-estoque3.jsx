@@ -206,12 +206,12 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
               </select>
             </span>
           </label>
-          <VtField label="Nome do produto *" value={f.name} onChange={s('name')} width="48%" />
+          <VtField label="Nome do produto *" value={f.name} onChange={s('name')} width="48%" limit={80} />
         </div>
         <div className="vt-form-row">
-          <VtField label="Código de barras / SKU" value={f.barcode} onChange={s('barcode')} width="32%" placeholder="EAN-13 / interno" />
-          <VtField label="Grupo / Tipo" value={f.grupo} onChange={s('grupo')} width="32%" placeholder="Ex.: Anestésico" />
-          <VtField label="Marca" value={f.marca} onChange={s('marca')} width="32%" placeholder="Ex.: Zoetis" />
+          <VtField label="Código de barras / SKU" value={f.barcode} onChange={s('barcode')} width="32%" placeholder="EAN-13 / interno" limit={30} />
+          <VtField label="Grupo / Tipo" value={f.grupo} onChange={s('grupo')} width="32%" placeholder="Ex.: Anestésico" limit={40} />
+          <VtField label="Marca" value={f.marca} onChange={s('marca')} width="32%" placeholder="Ex.: Zoetis" limit={40} />
         </div>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '36%' }}>
@@ -231,7 +231,7 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
               </select>
             </span>
           </label>
-          <VtField label="Validade (MM/AAAA)" value={f.exp} onChange={s('exp')} placeholder="Ex.: 12/2026" width="28%" />
+          <VtField label="Validade (MM/AAAA)" value={f.exp} onChange={s('exp')} placeholder="Ex.: 12/2026" width="28%" limit={7} />
         </div>
 
         <div className="vt-form-sec" style={{ marginTop: 10 }}>Custo e preço</div>
@@ -283,7 +283,7 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
           </p>
         )}
         <div className="vt-form-row">
-          <VtField label="Lote" value={f.lot} onChange={s('lot')} width="28%" />
+          <VtField label="Lote" value={f.lot} onChange={s('lot')} width="28%" limit={30} />
           {!f.soCusto && <VtField label={cont > 1 ? `Qtd. (em ${f.embalagem || 'embalagens'})` : 'Qtd. em estoque'} value={qtyTxt} onChange={v => setQtyTxt(stqMaskQty(v))} width="22%" />}
           {!f.soCusto && <VtField label={`Estoque mínimo (${f.unit})`} value={String(f.min)} onChange={v => s('min')(stqMaskQty(v))} width="22%" />}
           {!f.soCusto && <VtField label={`Estoque máximo (${f.unit})`} value={String(f.max || '')} onChange={v => s('max')(stqMaskQty(v))} placeholder="0 = sem limite" width="24%" />}
@@ -341,7 +341,7 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
               </select>
             </span>
           </label>
-          <VtField label="N.º da NF" value={f.nf} onChange={s('nf')} width="30%" placeholder="Ex.: 10234" />
+          <VtField label="N.º da NF" value={f.nf} onChange={s('nf')} width="30%" placeholder="Ex.: 10234" limit={20} />
         </div>
 
         <div className="vt-form-sec" style={{ marginTop: 10 }}>Itens comprados</div>
@@ -513,16 +513,16 @@ function FornecedorModal({ data, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 500 }} onClick={e => e.stopPropagation()}>
         <h3>{data.id ? 'Editar fornecedor' : 'Novo fornecedor'}</h3>
         <div className="vt-form-row">
-          <VtField label="Nome / Razão social *" value={f.name} onChange={s('name')} width="62%" />
-          <VtField label="CNPJ" value={f.cnpj} onChange={s('cnpj')} width="34%" placeholder="00.000.000/0001-00" />
+          <VtField label="Nome / Razão social *" value={f.name} onChange={s('name')} width="62%" limit={120} />
+          <VtField label="CNPJ" value={f.cnpj} onChange={(v) => s('cnpj')(window.maskDoc ? window.maskDoc(v) : v)} width="34%" placeholder="00.000.000/0001-00" />
         </div>
         <div className="vt-form-row">
-          <VtField label="Contato" value={f.contato} onChange={s('contato')} width="46%" placeholder="Nome do representante" />
-          <VtField label="Telefone / WhatsApp" value={f.telefone} onChange={s('telefone')} width="50%" />
+          <VtField label="Contato" value={f.contato} onChange={s('contato')} width="46%" placeholder="Nome do representante" limit={80} />
+          <VtField label="Telefone / WhatsApp" value={f.telefone} onChange={(v) => s('telefone')(window.maskPhone ? window.maskPhone(v) : v)} width="50%" />
         </div>
         <div className="vt-form-row">
-          <VtField label="E-mail" value={f.email} onChange={s('email')} width="58%" />
-          <VtField label="Cidade / Estado" value={f.cidade} onChange={s('cidade')} width="38%" />
+          <VtEmailField label="E-mail" value={f.email} onChange={s('email')} width="58%" />
+          <VtField label="Cidade / Estado" value={f.cidade} onChange={s('cidade')} width="38%" limit={60} />
         </div>
         <label className="vtf"><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 52 }} value={f.obs} onChange={e => s('obs')(e.target.value)} /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
@@ -851,7 +851,7 @@ function EstoqueModule3() {
         <div>
           <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 340 }}>
-              <input placeholder="Buscar por nome ou código de barras..." value={busca} onChange={e => setBusca(e.target.value)}
+              <input placeholder="Buscar por nome ou código de barras..." value={busca} maxLength={100} onChange={e => setBusca(e.target.value)}
                 style={{ width: '100%', padding: '9px 12px 9px 36px', border: '1px solid var(--line)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13.5 }} />
               <VtIcon name="search" size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--faint)' }} />
             </div>

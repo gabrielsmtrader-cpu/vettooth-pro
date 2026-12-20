@@ -142,7 +142,7 @@ function GlobalSearch({ nav }) {
   return (
     <div className="vt-search" ref={boxRef}>
       <VtIcon name="search" size={18} />
-      <input ref={inputRef} placeholder="Buscar paciente, responsável, ID…   (Ctrl+K)" value={q}
+      <input ref={inputRef} placeholder="Buscar paciente, responsável, ID…   (Ctrl+K)" value={q} maxLength={100}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
       {q && <button className="vt-search-clear" onMouseDown={(e) => { e.preventDefault(); setQ(''); inputRef.current && inputRef.current.focus(); }}>×</button>}
       {open && term && (

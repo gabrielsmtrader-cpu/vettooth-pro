@@ -387,7 +387,7 @@ function ReceitaTab({ fin, save }) {
     <div>
       <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Receita recebida · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>({list.length} no período · só pagos)</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
       <div className="fin-addbar">
-        <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} placeholder="Ex.: Consulta — Luna" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
+        <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} maxLength={120} placeholder="Ex.: Consulta — Luna" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
         <label className="vtf"><span className="vtf-label">Categoria</span><select className="vtf-input" value={form.cat} onChange={(e) => setForm({ ...form, cat: e.target.value })}>{FIN_REV_CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label className="vtf"><span className="vtf-label">Forma</span><select className="vtf-input" value={form.method || 'dinheiro'} onChange={(e) => setForm({ ...form, method: e.target.value })}>{window.vtActiveFINMethods().map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
         <label className="vtf"><span className="vtf-label">Valor</span><input className="vtf-input" value={form.value || ''} placeholder="R$ 0,00" onChange={(e) => setForm({ ...form, value: window.maskMoney(e.target.value) })} /></label>
@@ -435,7 +435,7 @@ function CustosTab({ fin, save }) {
     <div>
       <div className="fin-toolbar"><h3 className="vt-sec-title" style={{ margin: 0 }}>Custos · {finBRL(total)} <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 14 }}>· pago {finBRL(totalPago)} · a pagar {finBRL(totalPend)} · média {finBRL(media)}/dia</span></h3><PeriodPicker value={period} onChange={setPeriod} /></div>
       <div className="fin-addbar">
-        <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} placeholder="Ex.: Conta de luz" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
+        <label className="vtf"><span className="vtf-label">Descrição</span><input className="vtf-input" value={form.desc || ''} maxLength={120} placeholder="Ex.: Conta de luz" onChange={(e) => setForm({ ...form, desc: e.target.value })} /></label>
         <label className="vtf"><span className="vtf-label">Categoria</span><select className="vtf-input" value={form.cat} onChange={(e) => setForm({ ...form, cat: e.target.value })}>{FIN_COST_CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label className="vtf"><span className="vtf-label">Forma</span><select className="vtf-input" value={form.method || 'boleto'} onChange={(e) => setForm({ ...form, method: e.target.value })}>{window.vtActiveFINMethods().map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
         <label className="vtf"><span className="vtf-label">Valor</span><input className="vtf-input" value={form.value || ''} placeholder="R$ 0,00" onChange={(e) => setForm({ ...form, value: window.maskMoney(e.target.value) })} /></label>
@@ -553,8 +553,8 @@ function PagamentosTab() {
           <tbody>
             {cfg.methods.map((m, i) => (
               <tr key={m.id}>
-                <td><input value={m.icon} onChange={(e) => updM(i, 'icon', e.target.value)} style={{ width: 44, textAlign: 'center' }} /></td>
-                <td><input value={m.label} onChange={(e) => updM(i, 'label', e.target.value)} /></td>
+                <td><input value={m.icon} maxLength={4} onChange={(e) => updM(i, 'icon', e.target.value)} style={{ width: 44, textAlign: 'center' }} /></td>
+                <td><input value={m.label} maxLength={60} onChange={(e) => updM(i, 'label', e.target.value)} /></td>
                 <td><input className="num" value={m.fee} onChange={(e) => updM(i, 'fee', e.target.value)} placeholder="0" /></td>
                 <td><button className="pr-del-btn" onClick={() => delM(i)}>✕</button></td>
               </tr>
@@ -600,7 +600,7 @@ function PagamentosTab() {
             <tbody>
               {cfg.splits.map((s, i) => (
                 <tr key={s.id}>
-                  <td><input value={s.nome} onChange={(e) => updS(i, 'nome', e.target.value)} placeholder="Ex.: Dr. Volante / Laboratório X" /></td>
+                  <td><input value={s.nome} maxLength={80} onChange={(e) => updS(i, 'nome', e.target.value)} placeholder="Ex.: Dr. Volante / Laboratório X" /></td>
                   <td><input className="num" value={s.pct} onChange={(e) => updS(i, 'pct', e.target.value)} placeholder="0" /></td>
                   <td><button className="pr-del-btn" onClick={() => delS(i)}>✕</button></td>
                 </tr>

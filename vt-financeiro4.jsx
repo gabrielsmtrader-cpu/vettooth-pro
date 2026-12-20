@@ -57,7 +57,7 @@ function ContaBancariaModal({ data, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 480 }} onClick={e => e.stopPropagation()}>
         <h3>{data.id ? 'Editar conta' : 'Nova conta'}</h3>
         <div className="vt-form-row">
-          <VtField label="Nome da conta *" value={f.nome} onChange={s('nome')} width="56%" placeholder="Ex.: Caixa principal" />
+          <VtField label="Nome da conta *" value={f.nome} onChange={s('nome')} width="56%" placeholder="Ex.: Caixa principal" limit={80} />
           <label className="vtf" style={{ width: '40%' }}>
             <span className="vtf-label">Tipo</span>
             <span className="vtf-inputwrap">
@@ -402,7 +402,7 @@ function ContasPagarForm({ data, cats, onClose, onSave }) {
   return (
     <>
       <div className="vt-form-row">
-        <VtField label="Descrição *" value={f.descricao || ''} onChange={s('descricao')} width="62%" />
+        <VtField label="Descrição *" value={f.descricao || ''} onChange={s('descricao')} width="62%" limit={120} />
         <VtField label="Valor" value={f.valor || ''} onChange={v => s('valor')(window.maskMoney ? window.maskMoney(v) : v)} width="34%" placeholder="R$ 0,00" />
       </div>
       <div className="vt-form-row">

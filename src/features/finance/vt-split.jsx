@@ -118,7 +118,7 @@ function SplitTab() {
                 const r = calc.rows[i] || {};
                 return (
                   <tr key={p.__id}>
-                    <td><input value={p.nome} onChange={(e) => updPart(i, 'nome', e.target.value)} placeholder="Nome" /></td>
+                    <td><input value={p.nome} maxLength={80} onChange={(e) => updPart(i, 'nome', e.target.value)} placeholder="Nome" /></td>
                     <td><select value={p.tipo} onChange={(e) => updPart(i, 'tipo', e.target.value)}>{window.SPLIT_TIPOS.map((t) => <option key={t}>{t}</option>)}</select></td>
                     <td><select value={p.modo} onChange={(e) => updPart(i, 'modo', e.target.value)}><option value="percentual">Percentual</option><option value="fixo">Valor fixo</option><option value="saldo">Saldo restante</option></select></td>
                     <td>{p.modo === 'saldo' ? <span className="vt-muted" style={{ fontSize: 12 }}>automático</span> : <input className="num" value={p.valor} onChange={(e) => updPart(i, 'valor', e.target.value.replace(/[^\d,.]/g, ''))} placeholder={p.modo === 'percentual' ? '%' : 'R$'} />}</td>
@@ -196,10 +196,10 @@ function PrestadorModal({ data, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 520, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar prestador' : 'Novo prestador'}</h3>
         <div className="vt-form-row">
-          <VtField label="Nome" value={f.nome} onChange={s('nome')} width="58%" />
+          <VtField label="Nome" value={f.nome} onChange={s('nome')} width="58%" limit={80} />
           <label className="vtf" style={{ width: '38%' }}><span className="vtf-label">Tipo</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.tipo} onChange={(e) => s('tipo')(e.target.value)}>{window.SPLIT_TIPOS.map((t) => <option key={t}>{t}</option>)}</select></span></label>
         </div>
-        <div className="vt-form-row"><VtField label="CPF / CNPJ" value={f.doc} onChange={(v) => s('doc')(window.onlyD(v).length > 11 ? window.maskCNPJ(v) : window.maskCPF(v))} width="100%" /></div>
+        <div className="vt-form-row"><VtDocField label="CPF / CNPJ" value={f.doc} onChange={s('doc')} width="100%" /></div>
         <div className="vt-form-sec" style={{ marginTop: 6 }}>Dados bancários</div>
         <div className="vt-form-row">
           <VtField label="Banco" value={f.banco} onChange={s('banco')} width="40%" />

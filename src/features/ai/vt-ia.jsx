@@ -867,7 +867,7 @@ function ActionCard({ action, onExecute, done }) {
                 type="tel"
                 placeholder="(11) 99999-9999 — número do tutor"
                 value={tel}
-                onChange={(e) => setTel(e.target.value)}
+                onChange={(e) => setTel(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)}
                 style={{ flex:1, padding:'8px 12px', borderRadius:9, border:'1.5px solid var(--line)', fontSize:13, fontFamily:'inherit' }}
                 disabled={done}
               />
@@ -1189,6 +1189,7 @@ function APIKeySetup({ onSave, onClose }) {
               type={show ? 'text' : 'password'}
               placeholder="sk-ant-..."
               value={key}
+              maxLength={200}
               onChange={(e) => setKey(e.target.value)}
               style={{ flex:1, padding:'10px 14px', border:'1.5px solid var(--line)', borderRadius:10, fontFamily:'monospace', fontSize:13 }}
               onKeyDown={(e) => e.key === 'Enter' && save()}

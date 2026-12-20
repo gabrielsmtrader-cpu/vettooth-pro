@@ -826,21 +826,21 @@ function PropModal({ f, s, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 500 }} onClick={(e) => e.stopPropagation()}>
         <h3>{f.id ? 'Editar propriedade' : 'Nova propriedade'}</h3>
         <div className="vt-form-row">
-          <VtField label="Nome da propriedade" value={f.name} onChange={s('name')} width="58%" />
-          <VtField label="Responsável" value={f.owner} onChange={s('owner')} width="38%" />
+          <VtField label="Nome da propriedade" value={f.name} onChange={s('name')} width="58%" limit={80} />
+          <VtField label="Responsável" value={f.owner} onChange={s('owner')} width="38%" limit={80} />
         </div>
         <div className="vt-form-row">
           <VtField label="Telefone" value={f.phone} onChange={(v) => s('phone')(window.maskPhone ? window.maskPhone(v) : v)} width="40%" />
           <VtField label="CEP" value={f.cep} onChange={(v) => s('cep')(window.maskCEP ? window.maskCEP(v) : v)} mask="cep" width="26%" />
         </div>
         <div className="vt-form-row">
-          <VtField label="Rua" value={f.street} onChange={s('street')} width="58%" />
-          <VtField label="Número" value={f.num} onChange={s('num')} width="16%" />
-          <VtField label="Bairro" value={f.district} onChange={s('district')} width="20%" />
+          <VtField label="Rua" value={f.street} onChange={s('street')} width="58%" limit={120} />
+          <VtField label="Número" value={f.num} onChange={s('num')} width="16%" mask="digits" limit={10} />
+          <VtField label="Bairro" value={f.district} onChange={s('district')} width="20%" limit={60} />
         </div>
         <div className="vt-form-row">
-          <VtField label="Cidade" value={f.city} onChange={s('city')} width="70%" />
-          <VtField label="UF" value={f.state} onChange={s('state')} width="24%" />
+          <VtField label="Cidade" value={f.city} onChange={s('city')} width="70%" limit={60} />
+          <VtField label="UF" value={f.state} onChange={s('state')} width="24%" mask="uf" />
         </div>
         <div className="fin-modal-actions" style={{ marginTop: 12 }}>
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
@@ -921,7 +921,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="vt-form-row" style={{ margin: 0 }}>
-              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={err} />
+              <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={err} limit={60} />
               <label className="vtf" style={{ width: '24%' }}><span className="vtf-label">Espécie</span>
                 <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' }))}>
                   {window.vtEspecies().map((e) => <option key={e}>{e}</option>)}</select></span></label>
@@ -932,7 +932,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
             {novaRaca && (
               <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
                 <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova raça ({f.species})</span>
-                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" /></span></label>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaRacaTxt} maxLength={50} onChange={(e) => setNovaRacaTxt(e.target.value)} placeholder="Ex.: Fox Paulistinha" /></span></label>
                 <button type="button" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const canon = window.vtAddRaca(f.species, novaRacaTxt); if (!canon) { window.vtToast('Informe o nome da raça.', 'err'); return; } setF((p) => ({ ...p, breed: canon, color: '' })); setNovaRaca(false); window.vtToast(`Raça "${canon}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
                 <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaRaca(false)}>Cancelar</button>
               </div>
@@ -955,14 +955,14 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           <label className="vtf" style={{ width: '16%' }}><span className="vtf-label">Porte</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span></label>
-          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v))} placeholder="15 dígitos" width="22%" />
-          <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="22%" />
+          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} />
+          <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="22%" limit={20} />
         </div>
 
         <div className="vt-form-sec">Plano de saúde veterinário</div>
         <div className="vt-form-row">
-          <VtField label="Plano de saúde" value={f.plan} onChange={s('plan')} placeholder="Ex.: PetLove, Porto Seguro" width="40%" />
-          <VtField label="Número do plano" value={f.planNum} onChange={s('planNum')} placeholder="Nº da carteirinha" width="32%" />
+          <VtField label="Plano de saúde" value={f.plan} onChange={s('plan')} placeholder="Ex.: PetLove, Porto Seguro" width="40%" limit={60} />
+          <VtField label="Número do plano" value={f.planNum} onChange={s('planNum')} placeholder="Nº da carteirinha" width="32%" limit={30} />
           <VtField label="Validade" value={f.planExp} onChange={(v) => s('planExp')(window.maskDate ? window.maskDate(v) : v)} placeholder="DD/MM/AAAA" width="24%" />
         </div>
 
@@ -999,17 +999,17 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           <>
             <div className="vt-form-sec">🐴 Propriedade (equino)</div>
             <div className="vt-form-row">
-              <VtField label="Nome da propriedade" value={f.propName || ''} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" />
-              <VtField label="Proprietário" value={f.propOwner || ''} onChange={s('propOwner')} placeholder="Responsável" width="48%" />
+              <VtField label="Nome da propriedade" value={f.propName || ''} onChange={s('propName')} placeholder="Ex.: Haras Bela Vista" width="48%" limit={80} />
+              <VtField label="Proprietário" value={f.propOwner || ''} onChange={s('propOwner')} placeholder="Responsável" width="48%" limit={80} />
             </div>
             <div className="vt-form-row">
               <VtField label="Telefone" value={f.propPhone || ''} onChange={(v) => s('propPhone')(window.maskPhone ? window.maskPhone(v) : v)} placeholder="(00) 00000-0000" width="30%" />
-              <VtField label="Cidade" value={f.propCity || ''} onChange={s('propCity')} width="44%" />
-              <VtField label="UF" value={f.propState || ''} onChange={s('propState')} width="20%" />
+              <VtField label="Cidade" value={f.propCity || ''} onChange={s('propCity')} width="44%" limit={60} />
+              <VtField label="UF" value={f.propState || ''} onChange={s('propState')} width="20%" mask="uf" />
             </div>
             <div className="vt-form-row">
-              <VtField label="Endereço" value={f.propStreet || ''} onChange={s('propStreet')} width="74%" />
-              <VtField label="Número" value={f.propNum || ''} onChange={s('propNum')} width="22%" />
+              <VtField label="Endereço" value={f.propStreet || ''} onChange={s('propStreet')} width="74%" limit={120} />
+              <VtField label="Número" value={f.propNum || ''} onChange={s('propNum')} width="22%" mask="digits" limit={10} />
             </div>
           </>
         )}
@@ -1394,7 +1394,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
         </div>
       </div>
       <div className="vt-toolbar-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por nome ou CPF/CNPJ..." value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por nome ou CPF/CNPJ..." value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} /></div>
         <label className="vtf" style={{ flex: 'none', width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={cliTipo} onChange={(e) => setCliTipo(e.target.value)}>{['Todos', 'PF', 'PJ'].map((s) => <option key={s} value={s}>{s === 'PF' ? 'Pessoa física' : s === 'PJ' ? 'Pessoa jurídica' : 'Todos os tipos'}</option>)}</select></span></label>
         <label className="vtf" style={{ flex: 'none', width: 170 }}><span className="vtf-inputwrap"><select className="vtf-input" value={cliSort} onChange={(e) => setCliSort(e.target.value)}><option value="nome">Ordenar: Nome (A-Z)</option><option value="animais">Ordenar: Mais animais</option></select></span></label>
         <div className="vt-viewtoggle">
@@ -1461,10 +1461,10 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
             <button className="fin-modal-x" onClick={() => setModal(false)}>×</button>
             <h3>{f.id ? 'Editar responsável' : 'Novo responsável'}</h3>
             <div className="vt-form-row">
-              <VtField label="Nome / Razão social" value={f.name} onChange={(v) => setF({ ...f, name: v })} width="100%" required />
+              <VtField label="Nome / Razão social" value={f.name} onChange={(v) => setF({ ...f, name: v })} width="100%" required limit={120} />
             </div>
             <div className="vt-form-row">
-              <VtField label="CPF / CNPJ" value={f.cpf} onChange={(v) => setF({ ...f, cpf: (window.onlyD(v).length > 11 ? window.maskCNPJ(v) : window.maskCPF(v)) })} width="48%" />
+              <VtDocField label="CPF / CNPJ" value={f.cpf} onChange={(v) => setF({ ...f, cpf: v })} width="48%" />
               <VtField label="WhatsApp (mensagens automáticas)" value={f.whats} onChange={(v) => setF({ ...f, whats: window.maskPhone(v) })} width="48%" />
             </div>
             <div className="vt-form-row">
@@ -1476,7 +1476,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
               <VtField label="Nascimento" value={f.birth} onChange={(v) => setF({ ...f, birth: window.maskDate ? window.maskDate(v) : v })} placeholder="DD/MM/AAAA" width="36%" />
             </div>
             <div className="vt-form-row">
-              <VtField label="Cidade" value={f.city} onChange={(v) => setF({ ...f, city: v })} width="100%" />
+              <VtField label="Cidade" value={f.city} onChange={(v) => setF({ ...f, city: v })} width="100%" limit={60} />
             </div>
             <VtAddress value={f.address} onChange={(addr) => setF((p) => ({ ...p, address: addr, city: addr.city || p.city }))} label="Endereço completo" />
             <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }} value={f.obs || ''} onChange={(e) => setF({ ...f, obs: e.target.value })} placeholder="Preferências de contato, histórico, anotações..." /></span></label>
@@ -2113,7 +2113,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         <h3>{exists ? 'Editar agendamento' : 'Novo agendamento'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Paciente</span><span className="vtf-inputwrap">
-            <input className="vtf-input" value={f.patient} onChange={(e) => { s('patient')(e.target.value); setPacOpen(true); }} onFocus={() => setPacOpen(true)} onBlur={() => setTimeout(() => setPacOpen(false), 150)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
+            <input className="vtf-input" value={f.patient} maxLength={80} onChange={(e) => { s('patient')(e.target.value); setPacOpen(true); }} onFocus={() => setPacOpen(true)} onBlur={() => setTimeout(() => setPacOpen(false), 150)} placeholder="Digite o nome do paciente ou responsável…" autoComplete="off" />
             {pacOpen && sugestoes.length > 0 && (
               <span className="vtf-suggest">
                 {sugestoes.map((p) => (
@@ -2140,7 +2140,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
         </div>
         {f.local !== 'Clínica própria' && (
           <div className="vt-form-row">
-            <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Endereço do atendimento <b style={{ color: 'var(--red)' }}>*</b> <span style={{ fontWeight: 400, color: 'var(--muted)' }}>(usado na Rota do Dia)</span></span><span className="vtf-inputwrap"><input className="vtf-input" value={f.endereco || ''} onChange={(e) => s('endereco')(e.target.value)} placeholder="Rua, nº, bairro, cidade, estado" /></span>
+            <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Endereço do atendimento <b style={{ color: 'var(--red)' }}>*</b> <span style={{ fontWeight: 400, color: 'var(--muted)' }}>(usado na Rota do Dia)</span></span><span className="vtf-inputwrap"><input className="vtf-input" value={f.endereco || ''} maxLength={160} onChange={(e) => s('endereco')(e.target.value)} placeholder="Rua, nº, bairro, cidade, estado" /></span>
               <button type="button" className="vt-btn-ghost" style={{ marginTop: 6, fontSize: 12, padding: '4px 10px' }} onClick={() => { const a = agAddrOf(f); if (a) s('endereco')(a); else window.vtToast('Sem endereço no cadastro do paciente.', 'err'); }}>Usar endereço do cadastro</button>
             </label>
           </div>
@@ -2418,12 +2418,12 @@ function InsumoModal({ data, onClose, onSave, subCost }) {
         <h3>{data.id ? 'Editar item' : 'Cadastrar item'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '42%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.categoria} onChange={(e) => s('categoria')(e.target.value)}>{(window.vtEstoqueListas ? window.vtEstoqueListas().categorias : ((window.vtEstoqueCfg ? window.vtEstoqueCfg().categorias : null) || ['Insumo', 'Medicamento', 'Vacina'])).map((c) => <option key={c}>{c}</option>)}</select></span></label>
-          <VtField label="Nome do item" value={f.name} onChange={s('name')} width="54%" />
+          <VtField label="Nome do item" value={f.name} onChange={s('name')} width="54%" limit={80} />
         </div>
         <div className="vt-form-row">
-          <VtField label="Lote" value={f.lot} onChange={s('lot')} width="32%" />
-          <VtField label="Validade" value={f.exp} onChange={s('exp')} placeholder="MM/AAAA" width="30%" />
-          {(() => { const forns = window.vtEstoqueCfg ? (window.vtEstoqueCfg().fornecedores || []) : []; return forns.length > 0 ? (<label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Fornecedor</span><span className="vtf-inputwrap"><input className="vtf-input" list="vt-forn-list" value={f.supplier} onChange={(e) => s('supplier')(e.target.value)} placeholder="Selecionar ou digitar..." /><datalist id="vt-forn-list">{forns.map((fn) => <option key={fn.nome} value={fn.nome} />)}</datalist></span></label>) : (<VtField label="Fornecedor" value={f.supplier} onChange={s('supplier')} width="34%" />); })()}
+          <VtField label="Lote" value={f.lot} onChange={s('lot')} width="32%" limit={30} />
+          <VtField label="Validade" value={f.exp} onChange={s('exp')} placeholder="MM/AAAA" width="30%" limit={7} />
+          {(() => { const forns = window.vtEstoqueCfg ? (window.vtEstoqueCfg().fornecedores || []) : []; return forns.length > 0 ? (<label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Fornecedor</span><span className="vtf-inputwrap"><input className="vtf-input" list="vt-forn-list" value={f.supplier} maxLength={80} onChange={(e) => s('supplier')(e.target.value)} placeholder="Selecionar ou digitar..." /><datalist id="vt-forn-list">{forns.map((fn) => <option key={fn.nome} value={fn.nome} />)}</datalist></span></label>) : (<VtField label="Fornecedor" value={f.supplier} onChange={s('supplier')} width="34%" limit={80} />); })()}
         </div>
         <div className="vt-form-sec" style={{ marginTop: 8 }}>Conteúdo & custo</div>
         <div className="vt-form-row">
@@ -2598,7 +2598,7 @@ function RelatoriosModule() {
             <button className="vt-btn-primary" onClick={()=>imprimir('Relatório de Atendimentos',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
-            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por paciente, tipo, veterinário…" value={busca} onChange={e=>setBusca(e.target.value)}/>
+            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por paciente, tipo, veterinário…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             {rows.length===0 ? <p className="vt-muted" style={{padding:16}}>Nenhum atendimento no período.</p> : (
@@ -2661,7 +2661,7 @@ function RelatoriosModule() {
             ))}
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
-            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por descrição ou categoria…" value={busca} onChange={e=>setBusca(e.target.value)}/>
+            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por descrição ou categoria…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             {rows.length===0 ? <p className="vt-muted" style={{padding:16}}>Nenhum lançamento no período.</p> : (
@@ -2711,7 +2711,7 @@ function RelatoriosModule() {
             <button className="vt-btn-primary" onClick={()=>imprimir('Relatório de Pacientes',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
-            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por nome, espécie, tutor…" value={busca} onChange={e=>setBusca(e.target.value)}/>
+            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por nome, espécie, tutor…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             <table className="pr-dtable" style={{width:'100%'}}>
@@ -2754,7 +2754,7 @@ function RelatoriosModule() {
             <button className="vt-btn-primary" onClick={()=>imprimir('Relatório de Estoque',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
-            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por item ou categoria…" value={busca} onChange={e=>setBusca(e.target.value)}/>
+            <input className="vtf-input" style={{width:'100%'}} placeholder="Filtrar por item ou categoria…" value={busca} maxLength={100} onChange={e=>setBusca(e.target.value)}/>
           </div>
           <div className="vt-card vt-sec" style={{overflowX:'auto'}}>
             <table className="pr-dtable" style={{width:'100%'}}>
@@ -3150,10 +3150,10 @@ function SedacaoTab() {
         <tbody>
           {list.map((p, i) => (
             <tr key={p.id}>
-              <td><input className="vtf-input" value={p.nome} placeholder="Ex.: Detomidina" onChange={(e) => setK(i, 'nome', e.target.value)} /></td>
-              <td><input className="vtf-input" value={p.especie} onChange={(e) => setK(i, 'especie', e.target.value)} /></td>
-              <td><input className="vtf-input" value={p.dose} placeholder="mg/kg" onChange={(e) => setK(i, 'dose', e.target.value)} /></td>
-              <td><input className="vtf-input" value={p.via} onChange={(e) => setK(i, 'via', e.target.value)} /></td>
+              <td><input className="vtf-input" value={p.nome} maxLength={80} placeholder="Ex.: Detomidina" onChange={(e) => setK(i, 'nome', e.target.value)} /></td>
+              <td><input className="vtf-input" value={p.especie} maxLength={40} onChange={(e) => setK(i, 'especie', e.target.value)} /></td>
+              <td><input className="vtf-input" value={p.dose} maxLength={40} placeholder="mg/kg" onChange={(e) => setK(i, 'dose', e.target.value)} /></td>
+              <td><input className="vtf-input" value={p.via} maxLength={30} onChange={(e) => setK(i, 'via', e.target.value)} /></td>
               <td><input className="vtf-input" value={p.obs} onChange={(e) => setK(i, 'obs', e.target.value)} /></td>
               <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
             </tr>
@@ -3322,7 +3322,7 @@ function ProtocolosTab() {
         <div className="vt-card vt-sec" style={{ marginBottom: 18 }}>
           <h3 className="vt-sec-title">{form.id ? 'Editar protocolo' : 'Novo protocolo'}</h3>
           <div className="pr-fieldrow c2">
-            <label className="pr-field"><span>Nome do protocolo *</span><input value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} placeholder="Ex.: Exodontia simples" /></label>
+            <label className="pr-field"><span>Nome do protocolo *</span><input value={form.name} maxLength={80} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} placeholder="Ex.: Exodontia simples" /></label>
             <label className="pr-field"><span>Categoria</span>
               <select value={form.categoria} onChange={(e) => setForm((p) => ({ ...p, categoria: e.target.value }))}>
                 {PROTO_CATS.map((c) => <option key={c}>{c}</option>)}
@@ -3331,7 +3331,7 @@ function ProtocolosTab() {
           </div>
           <div className="pr-fieldrow c2">
             <label className="pr-field"><span>Preço de venda (R$)</span><input value={form.preco} onChange={(e) => setForm((p) => ({ ...p, preco: e.target.value.replace(/\D/g, '') }))} placeholder="0" /></label>
-            <label className="pr-field"><span>Tempo estimado</span><input value={form.tempo} onChange={(e) => setForm((p) => ({ ...p, tempo: e.target.value }))} placeholder="Ex.: 60 min" /></label>
+            <label className="pr-field"><span>Tempo estimado</span><input value={form.tempo} maxLength={20} onChange={(e) => setForm((p) => ({ ...p, tempo: e.target.value }))} placeholder="Ex.: 60 min" /></label>
           </div>
           <label className="pr-field" style={{ marginBottom: 14 }}><span>Descrição / observações</span><input value={form.descricao || ''} onChange={(e) => setForm((p) => ({ ...p, descricao: e.target.value }))} placeholder="Instruções, cuidados, observações…" /></label>
 
@@ -3344,7 +3344,7 @@ function ProtocolosTab() {
                   <tr key={ins.itemId}>
                     <td><b>{ins.itemName}</b></td>
                     <td><input className="num" value={ins.qty} onChange={(e) => updInsumo(ins.itemId, 'qty', window.vtMaskQty ? window.vtMaskQty(e.target.value) : e.target.value)} style={{ width: 80 }} /></td>
-                    <td><input value={ins.unit} onChange={(e) => updInsumo(ins.itemId, 'unit', e.target.value)} style={{ width: 60 }} /></td>
+                    <td><input value={ins.unit} maxLength={10} onChange={(e) => updInsumo(ins.itemId, 'unit', e.target.value)} style={{ width: 60 }} /></td>
                     <td><button className="pr-del-btn" onClick={() => delInsumo(ins.itemId)}>✕</button></td>
                   </tr>
                 ))}
@@ -3352,7 +3352,7 @@ function ProtocolosTab() {
             </table>
           )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
-            <input value={insumoSearch} onChange={(e) => setInsumoSearch(e.target.value)} placeholder="Buscar item do estoque…" style={{ flex: 1, minWidth: 200, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
+            <input value={insumoSearch} maxLength={100} onChange={(e) => setInsumoSearch(e.target.value)} placeholder="Buscar item do estoque…" style={{ flex: 1, minWidth: 200, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
             {insumoSearch && filteredInv.slice(0, 6).map((i) => (
               <button key={i.id} className="pr-quickpick-btn" style={prChipStyle(false)} onClick={() => addInsumo(i)}>+ {i.name} ({i.soCusto ? 'custo por uso' : `${i.qty} ${i.unit}`})</button>
             ))}
@@ -3408,7 +3408,7 @@ function InsumoRow({ ins, idx, inv, onUpd, onDel, onPick, money }) {
   return (
     <div style={{ display: 'flex', gap: 7, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', position: 'relative' }}>
       <div style={{ flex: 2, minWidth: 190, position: 'relative' }}>
-        <input value={ins.nome || q} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+        <input value={ins.nome || q} maxLength={80} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
         {filtered.length > 0 && (
           <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
             {filtered.map((x) => <button key={x.id} onClick={() => { onPick(idx, x); setQ(''); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} ({x.soCusto ? 'custo por uso' : `${x.qty} ${x.unit}`})</button>)}
@@ -3493,14 +3493,14 @@ function ServiceCatalogTab() {
         <div className="vt-card vt-sec">
           <h3 className="vt-sec-title">{form._new ? 'Novo ' + tipo : 'Editar · ' + form.nome}</h3>
           <div className="pr-fieldrow c2">
-            <label className="pr-field"><span>Nome *</span><input value={form.nome} onChange={(e) => updF('nome', e.target.value)} placeholder={tipo === 'Procedimento' ? 'Ex.: Limpeza dentária' : tipo === 'Vacina' ? 'Ex.: V10 Canina' : tipo === 'Medicamento' ? 'Ex.: Amoxicilina 50mg/ml' : 'Ex.: Curativo simples'} /></label>
+            <label className="pr-field"><span>Nome *</span><input value={form.nome} maxLength={80} onChange={(e) => updF('nome', e.target.value)} placeholder={tipo === 'Procedimento' ? 'Ex.: Limpeza dentária' : tipo === 'Vacina' ? 'Ex.: V10 Canina' : tipo === 'Medicamento' ? 'Ex.: Amoxicilina 50mg/ml' : 'Ex.: Curativo simples'} /></label>
             <label className="pr-field"><span>Unidade de cobrança</span>
               <select value={form.unidade} onChange={(e) => updF('unidade', e.target.value)}>
                 {SVC_UNIDADES.map((u) => <option key={u}>{u}</option>)}
               </select>
             </label>
           </div>
-          <label className="pr-field" style={{ marginBottom: 14 }}><span>Descrição (opcional)</span><input value={form.descricao} onChange={(e) => updF('descricao', e.target.value)} placeholder="Breve descrição do serviço" /></label>
+          <label className="pr-field" style={{ marginBottom: 14 }}><span>Descrição (opcional)</span><input value={form.descricao} maxLength={120} onChange={(e) => updF('descricao', e.target.value)} placeholder="Breve descrição do serviço" /></label>
           <div style={{ padding: '10px 16px', background: 'var(--bg)', borderRadius: 10, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <span>Preço final cobrado: <b style={{ color: 'var(--green)', fontSize: 15 }}>{money(form.preco || 0)}</b></span>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>{form._new ? 'Serviço novo nasce sem preço — defina o preço, o custo e o kit em Configurações › Precificação.' : 'Preço, custo e kit de insumos são editados em Configurações › Precificação — aqui muda só o cadastro.'}</span>
@@ -4003,14 +4003,14 @@ function ClinicaTab() {
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'dados' ? '' : 'dados')}>Dados cadastrais <VtIcon name="chevron" size={16} /></button>
         {acc === 'dados' && (
           <div className="docs-acc-body">
-            <label className="docs-field"><span>Nome da clínica</span><input value={f.name || ''} onChange={(e) => s('name')(e.target.value)} /><i className="req">Campo Obrigatório</i><small>Esse é o nome que vai aparecer no cabeçalho dos documentos gerados (prescrições, exames, termos e atestados).</small></label>
-            <label className="docs-field"><span>CRMV da clínica</span><input value={f.crmv || ''} onChange={(e) => s('crmv')(e.target.value)} placeholder="12345" /><i className="req">Campo Obrigatório</i><small>Caso não tenha CRMV para a clínica, utilize o seu CRMV pessoal.</small></label>
+            <label className="docs-field"><span>Nome da clínica</span><input value={f.name || ''} maxLength={80} onChange={(e) => s('name')(e.target.value)} /><i className="req">Campo Obrigatório</i><small>Esse é o nome que vai aparecer no cabeçalho dos documentos gerados (prescrições, exames, termos e atestados).</small></label>
+            <label className="docs-field"><span>CRMV da clínica</span><input value={f.crmv || ''} onChange={(e) => s('crmv')(window.onlyD ? window.onlyD(e.target.value).slice(0, 6) : e.target.value)} placeholder="12345" inputMode="numeric" /><i className="req">Campo Obrigatório</i><small>Caso não tenha CRMV para a clínica, utilize o seu CRMV pessoal.</small></label>
             <label className="docs-field"><span>Estado</span><select value={f.crmvUF || 'SP'} onChange={(e) => s('crmvUF')(e.target.value)}>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf}>{uf}</option>)}</select><i className="req">Campo Obrigatório</i></label>
-            <label className="docs-field"><span>Razão social</span><input value={f.razao || ''} onChange={(e) => s('razao')(e.target.value)} /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>CNPJ</span><input value={f.cnpj || ''} onChange={(e) => s('cnpj')(window.maskCNPJ ? window.maskCNPJ(e.target.value) : e.target.value)} placeholder="00.000.000/0000-00" /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>Nº registro no MAPA da Clínica</span><input value={f.mapa || ''} onChange={(e) => s('mapa')(e.target.value)} placeholder="00000000/0000" /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>Inscrição Municipal</span><input value={f.inscMun || ''} onChange={(e) => s('inscMun')(e.target.value)} /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>Inscrição Estadual</span><input value={f.inscEst || ''} onChange={(e) => s('inscEst')(e.target.value)} /><i>Campo Opcional</i></label>
+            <label className="docs-field"><span>Razão social</span><input value={f.razao || ''} maxLength={120} onChange={(e) => s('razao')(e.target.value)} /><i>Campo Opcional</i></label>
+            <label className="docs-field"><span>CNPJ</span><input value={f.cnpj || ''} onChange={(e) => s('cnpj')(window.maskDoc ? window.maskDoc(e.target.value) : e.target.value)} placeholder="00.000.000/0000-00" inputMode="numeric" /><i>Campo Opcional</i></label>
+            <label className="docs-field"><span>Nº registro no MAPA da Clínica</span><input value={f.mapa || ''} maxLength={30} onChange={(e) => s('mapa')(e.target.value)} placeholder="00000000/0000" /><i>Campo Opcional</i></label>
+            <label className="docs-field"><span>Inscrição Municipal</span><input value={f.inscMun || ''} maxLength={30} onChange={(e) => s('inscMun')(e.target.value)} /><i>Campo Opcional</i></label>
+            <label className="docs-field"><span>Inscrição Estadual</span><input value={f.inscEst || ''} maxLength={30} onChange={(e) => s('inscEst')(e.target.value)} /><i>Campo Opcional</i></label>
           </div>
         )}
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'config' ? '' : 'config')}>Configurações de Documentos <VtIcon name="chevron" size={16} /></button>
@@ -4062,17 +4062,17 @@ function ClinicaTab() {
           <div className="docs-acc-body">
             <label className="docs-field"><span>Telefone</span><input value={f.phone || ''} onChange={(e) => s('phone')(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} /></label>
             <label className="docs-field"><span>WhatsApp</span><input value={f.whats || ''} onChange={(e) => s('whats')(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} /></label>
-            <label className="docs-field"><span>E-mail</span><input value={f.email || ''} onChange={(e) => s('email')(e.target.value)} /></label>
+            <VtEmailField label="E-mail" value={f.email || ''} onChange={s('email')} />
             <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={f.docShowContact !== false} onChange={(e) => s('docShowContact')(e.target.checked)} /><span>Exibir contato nos documentos</span></label>
           </div>
         )}
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'divulg' ? '' : 'divulg')}>Informações de divulgação <VtIcon name="chevron" size={16} /></button>
         {acc === 'divulg' && (
           <div className="docs-acc-body">
-            <label className="docs-field"><span>Site</span><input value={f.site || ''} onChange={(e) => s('site')(e.target.value)} placeholder="www.suaclinica.com.br" /></label>
-            <label className="docs-field"><span>Instagram</span><input value={f.instagram || ''} onChange={(e) => s('instagram')(e.target.value)} placeholder="@suaclinica" /></label>
-            <label className="docs-field"><span>Facebook</span><input value={f.facebook || ''} onChange={(e) => s('facebook')(e.target.value)} placeholder="/suaclinica" /></label>
-            <label className="docs-field"><span>Frase de divulgação</span><input value={f.slogan || ''} onChange={(e) => s('slogan')(e.target.value)} placeholder="Ex.: Cuidando do sorriso do seu pet" /></label>
+            <label className="docs-field"><span>Site</span><input value={f.site || ''} maxLength={120} onChange={(e) => s('site')(e.target.value)} placeholder="www.suaclinica.com.br" /></label>
+            <label className="docs-field"><span>Instagram</span><input value={f.instagram || ''} maxLength={60} onChange={(e) => s('instagram')(e.target.value)} placeholder="@suaclinica" /></label>
+            <label className="docs-field"><span>Facebook</span><input value={f.facebook || ''} maxLength={120} onChange={(e) => s('facebook')(e.target.value)} placeholder="/suaclinica" /></label>
+            <label className="docs-field"><span>Frase de divulgação</span><input value={f.slogan || ''} maxLength={120} onChange={(e) => s('slogan')(e.target.value)} placeholder="Ex.: Cuidando do sorriso do seu pet" /></label>
             <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={f.docShowSocial !== false} onChange={(e) => s('docShowSocial')(e.target.checked)} /><span>Exibir redes sociais nos documentos</span></label>
           </div>
         )}
@@ -4093,8 +4093,8 @@ function ClinicaTab() {
         {acc === 'compra' && (
           <div className="docs-acc-body">
             <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={!!f.buyEnabled} onChange={(e) => s('buyEnabled')(e.target.checked)} /><span>Permitir compra dos itens prescritos</span></label>
-            <label className="docs-field"><span>Texto do botão de compra</span><input value={f.buyLabel || ''} onChange={(e) => s('buyLabel')(e.target.value)} placeholder="Comprar medicamentos" /></label>
-            <label className="docs-field"><span>Link da loja / farmácia</span><input value={f.buyLink || ''} onChange={(e) => s('buyLink')(e.target.value)} placeholder="https://sualoja.com.br" /></label>
+            <label className="docs-field"><span>Texto do botão de compra</span><input value={f.buyLabel || ''} maxLength={60} onChange={(e) => s('buyLabel')(e.target.value)} placeholder="Comprar medicamentos" /></label>
+            <label className="docs-field"><span>Link da loja / farmácia</span><input value={f.buyLink || ''} maxLength={200} onChange={(e) => s('buyLink')(e.target.value)} placeholder="https://sualoja.com.br" /></label>
           </div>
         )}
         <div style={{ padding: '14px 16px' }}><button className="vt-btn-primary" onClick={save}>Salvar configurações</button></div>
@@ -4220,13 +4220,13 @@ function ParceiraModal({ data, onClose, onSave }) {
     <div className="fin-modal-bg" onClick={onClose}>
       <div className="fin-modal" style={{ width: 480, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar clínica parceira' : 'Nova clínica parceira'}</h3>
-        <div className="vt-form-row"><VtField label="Nome da clínica" value={f.nome} onChange={s('nome')} width="100%" /></div>
+        <div className="vt-form-row"><VtField label="Nome da clínica" value={f.nome} onChange={s('nome')} width="100%" limit={80} /></div>
         <VtAddress value={f.addr} onChange={(addr) => s('addr')(addr)} label="Endereço" />
         <div className="vt-form-row">
           <VtField label="Telefone" value={f.telefone} onChange={s('telefone')} mask="phone" width="48%" />
           <VtEmailField label="Email" value={f.email} onChange={s('email')} width="48%" />
         </div>
-        <div className="vt-form-row"><VtField label="Responsável" value={f.responsavel} onChange={s('responsavel')} placeholder="Nome do responsável" width="100%" /></div>
+        <div className="vt-form-row"><VtField label="Responsável" value={f.responsavel} onChange={s('responsavel')} placeholder="Nome do responsável" width="100%" limit={80} /></div>
         <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 10px', paddingTop: 12 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 10 }}>Aluguel — consultório e centro cirúrgico</div>
           <div className="vt-form-row">
@@ -4247,15 +4247,15 @@ function ParceiraModal({ data, onClose, onSave }) {
         </div>
         <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 10px', paddingTop: 12 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 10 }}>Dados para pagamento / transferência</div>
-          <div className="vt-form-row"><VtField label="Chave PIX" value={f.pixChave || ''} onChange={s('pixChave')} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" width="100%" /></div>
+          <div className="vt-form-row"><VtField label="Chave PIX" value={f.pixChave || ''} onChange={s('pixChave')} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" width="100%" limit={140} /></div>
           <div className="vt-form-row">
-            <VtField label="Banco" value={f.banco || ''} onChange={s('banco')} placeholder="Ex.: Nubank, Itaú" width="44%" />
-            <VtField label="Agência" value={f.agencia || ''} onChange={s('agencia')} placeholder="0000" width="24%" />
-            <VtField label="Conta" value={f.conta || ''} onChange={s('conta')} placeholder="00000-0" width="28%" />
+            <VtField label="Banco" value={f.banco || ''} onChange={s('banco')} placeholder="Ex.: Nubank, Itaú" width="44%" limit={60} />
+            <VtField label="Agência" value={f.agencia || ''} onChange={s('agencia')} placeholder="0000" width="24%" limit={10} />
+            <VtField label="Conta" value={f.conta || ''} onChange={s('conta')} placeholder="00000-0" width="28%" limit={15} />
           </div>
           <div className="vt-form-row">
-            <VtField label="Titular da conta" value={f.titularConta || ''} onChange={s('titularConta')} placeholder="Nome completo" width="60%" />
-            <VtField label="CPF / CNPJ" value={f.cpfCnpjConta || ''} onChange={s('cpfCnpjConta')} placeholder="Documento" width="36%" />
+            <VtField label="Titular da conta" value={f.titularConta || ''} onChange={s('titularConta')} placeholder="Nome completo" width="60%" limit={80} />
+            <VtField label="CPF / CNPJ" value={f.cpfCnpjConta || ''} onChange={(v) => s('cpfCnpjConta')(window.maskDoc ? window.maskDoc(v) : v)} placeholder="Documento" width="36%" />
           </div>
         </div>
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
@@ -4319,19 +4319,19 @@ function EquipeTab() {
                 {f.photo ? <img className="vt-photo-img" src={f.photo} alt="" /> : <span style={{ fontSize: 11, color: 'var(--muted)' }}>Foto</span>}
                 <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => s('photo')(r.result); r.readAsDataURL(file); }} />
               </label>
-              <div style={{ flex: 1 }}><VtField label="Nome completo" value={f.name} onChange={s('name')} width="100%" /></div>
+              <div style={{ flex: 1 }}><VtField label="Nome completo" value={f.name} onChange={s('name')} width="100%" limit={80} /></div>
             </div>
             <div className="vt-form-row">
               <VtField label="CPF" value={f.cpf} onChange={s('cpf')} mask="cpf" placeholder="000.000.000-00" width="36%" />
               <label className="vtf" style={{ width: '18%' }}><span className="vtf-label">CRMV — UF</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.crmvUF || 'SP'} onChange={(e) => s('crmvUF')(e.target.value)}>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf}>{uf}</option>)}</select></span></label>
-              <VtField label="Nº do CRMV" value={f.crmv} onChange={s('crmv')} placeholder="12345" width="42%" />
+              <VtField label="Nº do CRMV" value={f.crmv} onChange={(v) => s('crmv')(window.onlyD ? window.onlyD(v).slice(0, 6) : v)} placeholder="12345" width="42%" />
             </div>
             <div className="vt-form-row">
               <VtField label="Telefone" value={f.phone} onChange={s('phone')} mask="phone" width="48%" />
               <VtEmailField label="Email" value={f.email} onChange={s('email')} width="48%" />
             </div>
             <VtAddress value={f.addr} onChange={(addr) => s('addr')(addr)} label="Endereço" />
-            <div className="vt-form-row"><VtField label="Função / cargo" value={f.role} onChange={s('role')} placeholder="Ex.: Veterinário · Recepção" width="100%" /></div>
+            <div className="vt-form-row"><VtField label="Função / cargo" value={f.role} onChange={s('role')} placeholder="Ex.: Veterinário · Recepção" width="100%" limit={60} /></div>
             <span className="vtf-label" style={{ display: 'block', marginBottom: 6 }}>Permissões do sistema</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
               {['Administrador', 'Atendimento', 'Financeiro', 'Agenda', 'Estoque', 'Relatórios'].map((perm) => {
@@ -4339,7 +4339,7 @@ function EquipeTab() {
                 return <button key={perm} className={`pr-check${on ? ' on' : ''}`} onClick={() => s('perms')(on ? (f.perms || []).filter((x) => x !== perm) : [...(f.perms || []), perm])}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{perm}</button>;
               })}
             </div>
-            <div className="vt-form-row"><label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Alterar senha de acesso</span><span className="vtf-inputwrap"><input className="vtf-input" type="password" value={f.senha || ''} onChange={(e) => s('senha')(e.target.value)} placeholder="Nova senha (deixe em branco para manter)" /></span></label></div>
+            <div className="vt-form-row"><label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Alterar senha de acesso</span><span className="vtf-inputwrap"><input className="vtf-input" type="password" value={f.senha || ''} maxLength={128} onChange={(e) => s('senha')(e.target.value)} placeholder="Nova senha (deixe em branco para manter)" /></span></label></div>
             <div className="vt-form-row" style={{ alignItems: 'center', gap: 18 }}>
               <label className="vtf" style={{ flex: 'none' }}>
                 <span className="vtf-label">Cor de identificação</span>
@@ -4430,7 +4430,7 @@ function ConsultasTab() {
             const resolvido = ESP.map(([k, l]) => l + ' ' + money(window.vtConsultPriceFor(r, l === 'Cão' ? 'Cão' : l === 'Gato' ? 'Gato' : 'Cavalo'))).join(' · ');
             return (
               <tr key={r.id || i}>
-                <td><input value={r.label} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
+                <td><input value={r.label} maxLength={80} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
                 <td><select value={r.model || 'geral'} onChange={(e) => upd(i, 'model', e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13, width: '100%' }}>{MODEL_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></td>
                 <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
                 <td>
@@ -4491,11 +4491,11 @@ function CamposGlobaisEditor({ globalExame, setGlobalExame, globalSistemas, setG
       <CamposGlobaisAcc open={open === 'exame'} onToggle={() => setOpen(open === 'exame' ? '' : 'exame')} title={`Parâmetros do Exame Físico (${globalExame.length})`}>
         {globalExame.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            <input value={it.l} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, l: e.target.value } : x))}
+            <input value={it.l} maxLength={80} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, l: e.target.value } : x))}
               placeholder="Parâmetro" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-            <input value={it.u} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, u: e.target.value } : x))}
+            <input value={it.u} maxLength={10} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, u: e.target.value } : x))}
               placeholder="Unidade" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-            <input value={it.ph || ''} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
+            <input value={it.ph || ''} maxLength={60} onChange={(e) => setGlobalExame(globalExame.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
               placeholder="Valor padrão" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
             <button className="pr-del-btn" onClick={() => setGlobalExame(globalExame.filter((_, j) => j !== i))}>✕</button>
           </div>
@@ -4505,7 +4505,7 @@ function CamposGlobaisEditor({ globalExame, setGlobalExame, globalSistemas, setG
       <CamposGlobaisAcc open={open === 'sistemas'} onToggle={() => setOpen(open === 'sistemas' ? '' : 'sistemas')} title={`Sistemas da Avaliação Clínica (${globalSistemas.length})`}>
         {globalSistemas.map((s, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            <input value={s} onChange={(e) => setGlobalSistemas(globalSistemas.map((x, j) => j === i ? e.target.value : x))}
+            <input value={s} maxLength={60} onChange={(e) => setGlobalSistemas(globalSistemas.map((x, j) => j === i ? e.target.value : x))}
               placeholder="Ex: Cardiovascular" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
             <button className="pr-del-btn" onClick={() => setGlobalSistemas(globalSistemas.filter((_, j) => j !== i))}>✕</button>
           </div>
@@ -4515,9 +4515,9 @@ function CamposGlobaisEditor({ globalExame, setGlobalExame, globalSistemas, setG
       <CamposGlobaisAcc open={open === 'diag'} onToggle={() => setOpen(open === 'diag' ? '' : 'diag')} title={`Campos de Diagnóstico (${globalDiag.length})`}>
         {globalDiag.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            <input value={it.label} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
+            <input value={it.label} maxLength={80} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
               placeholder="Campo" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
-            <input value={it.ph || ''} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
+            <input value={it.ph || ''} maxLength={60} onChange={(e) => setGlobalDiag(globalDiag.map((x, j) => j === i ? { ...x, ph: e.target.value } : x))}
               placeholder="Texto de ajuda" style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
             <button className="pr-del-btn" onClick={() => setGlobalDiag(globalDiag.filter((_, j) => j !== i))}>✕</button>
           </div>
@@ -4575,7 +4575,7 @@ function ModelosConsultaTab() {
         {list.map((it, i) => (
           <div key={i} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 10, padding: 14, marginBottom: 10 }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: it.type === 'quick' ? 10 : 0, flexWrap: 'wrap' }}>
-              <input value={it.q} onChange={(e) => upd(i, 'q', e.target.value)} placeholder="Pergunta…"
+              <input value={it.q} maxLength={120} onChange={(e) => upd(i, 'q', e.target.value)} placeholder="Pergunta…"
                 style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 160 }} />
               <select value={it.type} onChange={(e) => upd(i, 'type', e.target.value)}
                 style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13 }}>
@@ -4587,7 +4587,7 @@ function ModelosConsultaTab() {
             {it.type === 'quick' && (
               <div>
                 <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>Opções dos botões (separadas por vírgula):</div>
-                <input value={(it.opts || []).join(', ')} onChange={(e) => upd(i, 'opts', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
+                <input value={(it.opts || []).join(', ')} maxLength={200} onChange={(e) => upd(i, 'opts', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
                   placeholder="Ex: Sim, Não, Às vezes"
                   style={{ width: '100%', fontFamily: 'inherit', fontSize: 13, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
                 {(it.opts || []).length > 0 && (
@@ -4625,7 +4625,7 @@ function ModelosConsultaTab() {
         {items.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
             <span style={{ color: 'var(--muted)', fontSize: 13, minWidth: 20 }}>{i + 1}.</span>
-            <input value={it} onChange={(e) => upd(i, e.target.value)} placeholder="Ex: Avaliação periodontal"
+            <input value={it} maxLength={120} onChange={(e) => upd(i, e.target.value)} placeholder="Ex: Avaliação periodontal"
               style={{ flex: 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '9px 11px' }} />
             <button className="pr-del-btn" onClick={() => del(i)}>✕</button>
           </div>
@@ -4834,7 +4834,7 @@ function _RoteirosTabOld() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {cur.items.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input value={it} onChange={(e) => upd(i, e.target.value)} placeholder="Item de avaliação" style={{ flex: 1, fontFamily: 'inherit', fontSize: 14, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px' }} />
+            <input value={it} maxLength={120} onChange={(e) => upd(i, e.target.value)} placeholder="Item de avaliação" style={{ flex: 1, fontFamily: 'inherit', fontSize: 14, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px' }} />
             <button className="pr-del-btn" onClick={() => del(i)}>✕</button>
           </div>
         ))}
@@ -4872,9 +4872,9 @@ function AnamnesePorModelo({ modelId, modelLabel }) {
         <div>
           {list.map((it, i) => (
             <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input value={it.q} onChange={(e) => upd(i, 'q', e.target.value)} placeholder="Pergunta" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />
+              <input value={it.q} maxLength={120} onChange={(e) => upd(i, 'q', e.target.value)} placeholder="Pergunta" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />
               <select value={it.type} onChange={(e) => upd(i, 'type', e.target.value)} style={{ padding: '8px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="text">Texto</option><option value="quick">Botões rápidos</option></select>
-              {it.type === 'quick' && <input value={(it.opts || []).join(', ')} onChange={(e) => upd(i, 'opts', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} placeholder="Opções, vírgula" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />}
+              {it.type === 'quick' && <input value={(it.opts || []).join(', ')} maxLength={200} onChange={(e) => upd(i, 'opts', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} placeholder="Opções, vírgula" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />}
               <button className="pr-del-btn" onClick={() => persist(list.filter((_, j) => j !== i))}>✕</button>
             </div>
           ))}
@@ -4905,7 +4905,7 @@ function ConsultaCamposEditor() {
       {open === id && <div style={{ padding: '0 16px 16px' }}>{children}</div>}
     </div>
   );
-  const rowInput = (val, on, ph, w) => <input value={val} onChange={(e) => on(e.target.value)} placeholder={ph} style={{ flex: w || 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />;
+  const rowInput = (val, on, ph, w, ml) => <input value={val} maxLength={ml || undefined} onChange={(e) => on(e.target.value)} placeholder={ph} style={{ flex: w || 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />;
   return (
     <div>
       <div className="vt-head-row" style={{ marginBottom: 12 }}>
@@ -4915,9 +4915,9 @@ function ConsultaCamposEditor() {
       <Sec id="anm" title={`Anamnese — perguntas (${anm.length})`}>
         {anm.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {rowInput(it.q, (v) => setAnm(anm.map((x, j) => j === i ? { ...x, q: v } : x)), 'Pergunta', 2)}
+            {rowInput(it.q, (v) => setAnm(anm.map((x, j) => j === i ? { ...x, q: v } : x)), 'Pergunta', 2, 120)}
             <select value={it.type} onChange={(e) => setAnm(anm.map((x, j) => j === i ? { ...x, type: e.target.value } : x))} style={{ padding: '8px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="text">Texto</option><option value="quick">Botões rápidos</option></select>
-            {it.type === 'quick' && rowInput((it.opts || []).join(', '), (v) => setAnm(anm.map((x, j) => j === i ? { ...x, opts: v.split(',').map((s) => s.trim()).filter(Boolean) } : x)), 'Opções, separadas por vírgula', 2)}
+            {it.type === 'quick' && rowInput((it.opts || []).join(', '), (v) => setAnm(anm.map((x, j) => j === i ? { ...x, opts: v.split(',').map((s) => s.trim()).filter(Boolean) } : x)), 'Opções, separadas por vírgula', 2, 200)}
             <button className="pr-del-btn" onClick={() => setAnm(anm.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
@@ -4926,8 +4926,8 @@ function ConsultaCamposEditor() {
       <Sec id="exp" title={`Exame físico — parâmetros (${exp.length})`}>
         {exp.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it.l, (v) => setExp(exp.map((x, j) => j === i ? { ...x, l: v } : x)), 'Parâmetro', 2)}
-            {rowInput(it.u, (v) => setExp(exp.map((x, j) => j === i ? { ...x, u: v } : x)), 'Unidade', 1)}
+            {rowInput(it.l, (v) => setExp(exp.map((x, j) => j === i ? { ...x, l: v } : x)), 'Parâmetro', 2, 80)}
+            {rowInput(it.u, (v) => setExp(exp.map((x, j) => j === i ? { ...x, u: v } : x)), 'Unidade', 1, 10)}
             <button className="pr-del-btn" onClick={() => setExp(exp.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
@@ -4936,7 +4936,7 @@ function ConsultaCamposEditor() {
       <Sec id="sys" title={`Avaliação por sistemas (${sys.length})`}>
         {sys.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it, (v) => setSys(sys.map((x, j) => j === i ? v : x)), 'Sistema')}
+            {rowInput(it, (v) => setSys(sys.map((x, j) => j === i ? v : x)), 'Sistema', 1, 60)}
             <button className="pr-del-btn" onClick={() => setSys(sys.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
@@ -4945,7 +4945,7 @@ function ConsultaCamposEditor() {
       <Sec id="dia" title={`Diagnóstico — campos (${dia.length})`}>
         {dia.map((it, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it.label, (v) => setDia(dia.map((x, j) => j === i ? { ...x, label: v } : x)), 'Campo')}
+            {rowInput(it.label, (v) => setDia(dia.map((x, j) => j === i ? { ...x, label: v } : x)), 'Campo', 1, 80)}
             <button className="pr-del-btn" onClick={() => setDia(dia.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
@@ -5006,7 +5006,7 @@ function ModelosTab() {
       <h3 className="vt-sec-title">Modelos de documentos</h3>
       <p className="vt-muted" style={{ marginTop: -6, marginBottom: 14, fontSize: 13 }}>Documentos padrão do sistema. Editor e PDF juntos — use {'{{paciente}}'}, {'{{tutor}}'}, {'{{veterinario}}'} como variáveis. O modelo editado aqui passa a valer nos documentos gerados (substitui o texto fixo do sistema). No modelo de Orçamento, {'{{itens_orcamento}}'} lista os itens com valores (sem custos internos) e {'{{total_orcamento}}'} traz o total. Escreva só o corpo do documento: título, identificação do paciente e assinatura são inseridos automaticamente, uma única vez.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        <input className="vtf-input" style={{ flex: 1 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome do novo modelo (ex.: Atestado de viagem)" />
+        <input className="vtf-input" style={{ flex: 1 }} value={newName} maxLength={80} onChange={(e) => setNewName(e.target.value)} placeholder="Nome do novo modelo (ex.: Atestado de viagem)" />
         <button className="vt-btn-primary" onClick={create}><VtIcon name="plus" size={15} /> Novo modelo</button>
       </div>
       <div className="vt-model-list">{Object.keys(docs).map((i) => <div key={i} className="vt-model-row"><VtIcon name="receipt" size={17} /> {i} <button className="vt-link" onClick={() => open(i)}>Editar</button><button className="vt-link" style={{ color: 'var(--red)' }} onClick={() => remove(i)}>Excluir</button></div>)}</div>
@@ -5082,7 +5082,7 @@ function IntegracoesTab() {
       <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
         <h3 className="vt-sec-title"><VtIcon name="phone" size={16} /> WhatsApp</h3>
         <div className="vt-form-row" style={{ alignItems: 'flex-end' }}>
-          <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Número do WhatsApp da clínica</span><span className="vtf-inputwrap"><input className="vtf-input" value={cfg.whatsappClinica} onChange={(e) => setCfgK('whatsappClinica', e.target.value)} placeholder="Ex.: 11999998888 (com DDD)" /></span></label>
+          <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Número do WhatsApp da clínica</span><span className="vtf-inputwrap"><input className="vtf-input" value={cfg.whatsappClinica} onChange={(e) => setCfgK('whatsappClinica', window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} placeholder="Ex.: 11999998888 (com DDD)" /></span></label>
           <button className="vt-btn-ghost" style={{ flex: 'none' }} onClick={testWhats}>Testar WhatsApp</button>
         </div>
         <label className="vt-check-inline" style={{ marginTop: 4 }}><input type="checkbox" checked={!!cfg.whatsappLembrete} onChange={(e) => setCfgK('whatsappLembrete', e.target.checked)} /> Enviar lembrete automático 24h antes da consulta</label>
@@ -5097,7 +5097,7 @@ function IntegracoesTab() {
         <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Para conectar a Agenda ao Google Calendar com login real: crie um projeto em <b>console.cloud.google.com</b>, ative a <b>Google Calendar API</b>, crie credenciais <b>OAuth 2.0 (tipo: Aplicativo Web)</b> e adicione a origem atual como <b>JavaScript autorizado</b>. Depois cole o <b>Client ID</b> abaixo.</p>
         <p className="vt-muted" style={{ fontSize: 12, marginTop: 0, marginBottom: 10 }}>Origem atual (JavaScript autorizado): <code style={{ background: 'var(--teal-t,#eaf6f5)', padding: '2px 6px', borderRadius: 5 }}>{origin}</code></p>
         <div className="vt-form-row" style={{ alignItems: 'flex-end' }}>
-          <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Google Client ID</span><span className="vtf-inputwrap"><input className="vtf-input" value={gid} onChange={(e) => setGid(e.target.value)} placeholder="xxxxxxxx.apps.googleusercontent.com" /></span></label>
+          <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Google Client ID</span><span className="vtf-inputwrap"><input className="vtf-input" value={gid} maxLength={120} onChange={(e) => setGid(e.target.value)} placeholder="xxxxxxxx.apps.googleusercontent.com" /></span></label>
           <button className="vt-btn-primary" style={{ flex: 'none' }} onClick={saveGid}>Salvar</button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
@@ -5125,7 +5125,7 @@ function IntegracoesTab() {
               <li>Em <b>Integrar agenda</b>, copie o <b>“Endereço público no formato iCal”</b> (termina em <code>.ics</code>).</li>
               <li>Cole a URL abaixo e salve.</li>
             </ol>
-            <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">URL do calendário (iCal)</span><span className="vtf-inputwrap"><input className="vtf-input" value={icalDraft} onChange={(e) => setIcalDraft(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/.../public/basic.ics" /></span></label>
+            <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">URL do calendário (iCal)</span><span className="vtf-inputwrap"><input className="vtf-input" value={icalDraft} maxLength={500} onChange={(e) => setIcalDraft(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/.../public/basic.ics" /></span></label>
             <div className="fin-modal-actions" style={{ marginTop: 14 }}>
               <button className="vt-btn-ghost" onClick={() => setIcalModal(false)}>Cancelar</button>
               <button className="vt-btn-primary" onClick={() => { setCfgK('googleCalendarUrl', icalDraft.trim()); setIcalModal(false); window.vtToast(icalDraft.trim() ? 'Google Agenda conectado!' : 'Conexão limpa.', 'ok'); }}>Salvar conexão</button>
@@ -5237,8 +5237,8 @@ function EspecialidadesTab() {
         <div className="vt-card vt-sec" style={{ marginTop: 4 }}>
           <h3 className="vt-sec-title" style={{ marginTop: 0 }}>{newMode ? 'Nova especialidade' : `Editar — ${models.find((m) => m.id === sel) ? models.find((m) => m.id === sel).label : ''}`}</h3>
           <div className="vt-form-row">
-            <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.label} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
-            <label className="vtf" style={{ flex: 3 }}><span className="vtf-label">Descrição</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.desc} onChange={(e) => sf('desc')(e.target.value)} placeholder="Breve descrição da especialidade" /></span></label>
+            <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.label} maxLength={80} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
+            <label className="vtf" style={{ flex: 3 }}><span className="vtf-label">Descrição</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.desc} maxLength={120} onChange={(e) => sf('desc')(e.target.value)} placeholder="Breve descrição da especialidade" /></span></label>
           </div>
 
           <div style={{ marginBottom: 14 }}>
@@ -5336,7 +5336,7 @@ function OdontogramaTab() {
         {editIdx !== null && editRow && (
           <div style={{ background: 'var(--card)', border: '1px solid var(--teal)', borderRadius: 10, padding: 16, marginTop: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Nome *</div><input className="vt-input" value={editRow.label} onChange={(e) => setEditRow({ ...editRow, label: e.target.value })} placeholder="Ex: Hipoplasia de esmalte" /></div>
+              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Nome *</div><input className="vt-input" value={editRow.label} maxLength={80} onChange={(e) => setEditRow({ ...editRow, label: e.target.value })} placeholder="Ex: Hipoplasia de esmalte" /></div>
               <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Código curto (máx 3)</div><input className="vt-input" value={editRow.short} maxLength={3} onChange={(e) => setEditRow({ ...editRow, short: e.target.value.toUpperCase() })} placeholder="Ex: HE" /></div>
             </div>
             <div style={{ marginBottom: 14 }}>
@@ -5401,8 +5401,8 @@ function OdontogramaTab() {
             <div key={st.stage} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px', borderBottom: i < 3 ? '1px solid var(--border)' : 'none' }}>
               <div style={{ fontWeight: 800, fontSize: 15, color: ['#14a8a0','#eab308','#f97316','#ef4444'][i], width: 28, flexShrink: 0 }}>{st.stage}</div>
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <input className="vt-input" value={st.label} onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, label: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
-                <input className="vt-input" value={st.desc} placeholder="Descrição clínica" onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, desc: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
+                <input className="vt-input" value={st.label} maxLength={40} onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, label: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
+                <input className="vt-input" value={st.desc} maxLength={120} placeholder="Descrição clínica" onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, desc: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
               </div>
               {i < 3 ? (
                 <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -5494,7 +5494,7 @@ function OdontogramaTab() {
                 <div style={{ display:'grid',gridTemplateColumns:'1fr 160px',gap:10,marginBottom:12 }}>
                   <div>
                     <div style={{ fontSize:11,color:'var(--muted)',marginBottom:4 }}>Nome do achado / tratamento *</div>
-                    <input className="vt-input" value={editItem.name} onChange={e=>setEditItem({...editItem,name:e.target.value})} placeholder="Ex: Extração (incisivo)" />
+                    <input className="vt-input" value={editItem.name} maxLength={80} onChange={e=>setEditItem({...editItem,name:e.target.value})} placeholder="Ex: Extração (incisivo)" />
                   </div>
                   <div>
                     <div style={{ fontSize:11,color:'var(--muted)',marginBottom:4 }}>Valor padrão (R$)</div>
@@ -5551,7 +5551,7 @@ function OdontogramaTab() {
           <div style={sec}>
             <div style={labelStyle}>Fármacos de sedação (Passo 2)</div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              <input className="vt-input" value={newFarm} placeholder="Ex: Propofol" onChange={e => setNewFarm(e.target.value)} onKeyDown={e => e.key === 'Enter' && addFarm()} />
+              <input className="vt-input" value={newFarm} maxLength={60} placeholder="Ex: Propofol" onChange={e => setNewFarm(e.target.value)} onKeyDown={e => e.key === 'Enter' && addFarm()} />
               <button className="vt-btn-primary" style={{ flexShrink: 0 }} onClick={addFarm}>+ Adicionar</button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -5583,7 +5583,7 @@ function OdontogramaTab() {
           <div style={sec}>
             <div style={labelStyle}>Consultórios (aparece no Passo 2 — campo de Consultório)</div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              <input className="vt-input" value={newC} placeholder="Nome do consultório" onChange={e => setNewC(e.target.value)} onKeyDown={e => e.key === 'Enter' && addC()} />
+              <input className="vt-input" value={newC} maxLength={80} placeholder="Nome do consultório" onChange={e => setNewC(e.target.value)} onKeyDown={e => e.key === 'Enter' && addC()} />
               <button className="vt-btn-primary" style={{ flexShrink: 0 }} onClick={addC}>+ Adicionar</button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -5616,7 +5616,7 @@ function OdontogramaTab() {
           <div style={sec}>
             <div style={labelStyle}>Veterinários (aparece no Passo 2 — campo de Nome do Veterinário)</div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              <input className="vt-input" value={newV} placeholder="Dr(a). Nome" onChange={e => setNewV(e.target.value)} onKeyDown={e => e.key === 'Enter' && addV()} />
+              <input className="vt-input" value={newV} maxLength={80} placeholder="Dr(a). Nome" onChange={e => setNewV(e.target.value)} onKeyDown={e => e.key === 'Enter' && addV()} />
               <button className="vt-btn-primary" style={{ flexShrink: 0 }} onClick={addV}>+ Adicionar</button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -5718,7 +5718,7 @@ function AgendaConfigTab() {
         <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 0, marginBottom: 10 }}>Dias bloqueados aparecem na agenda com aviso e impedem o agendamento. O motivo é exibido ao tentar marcar.</p>
         <div style={{ display: 'flex', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
           <input type="date" className="vt-input" value={newHoliday} onChange={(e) => setNewHoliday(e.target.value)} style={{ width: 170 }} />
-          <input className="vt-input" value={newHolidayMotivo} onChange={(e) => setNewHolidayMotivo(e.target.value)} placeholder="Motivo obrigatório (ex: Natal, Emenda)" style={{ flex: 1, minWidth: 180 }} />
+          <input className="vt-input" value={newHolidayMotivo} maxLength={60} onChange={(e) => setNewHolidayMotivo(e.target.value)} placeholder="Motivo obrigatório (ex: Natal, Emenda)" style={{ flex: 1, minWidth: 180 }} />
           <button className="vt-btn-primary" onClick={addHoliday} disabled={!newHoliday || !newHolidayMotivo.trim()}>+ Adicionar</button>
         </div>
         {!(cfg.holidays || []).length && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Nenhum feriado cadastrado.</div>}
@@ -5779,7 +5779,7 @@ function EstoqueConfigTab() {
       <div style={sec}>
         <div style={labelStyle}>Categorias de produtos</div>
         <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
-          <input className="vt-input" value={newCat} placeholder="Nova categoria..." onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCat()} style={{ flex: 1, maxWidth: 280 }} />
+          <input className="vt-input" value={newCat} maxLength={40} placeholder="Nova categoria..." onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCat()} style={{ flex: 1, maxWidth: 280 }} />
           <button className="vt-btn-primary" onClick={addCat} disabled={!newCat.trim()}>+ Adicionar</button>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -5790,7 +5790,7 @@ function EstoqueConfigTab() {
       <div style={sec}>
         <div style={labelStyle}>Unidades de medida</div>
         <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
-          <input className="vt-input" value={newUnit} placeholder="Nova unidade (ex: ml)..." onChange={(e) => setNewUnit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addUnit()} style={{ flex: 1, maxWidth: 200 }} />
+          <input className="vt-input" value={newUnit} maxLength={40} placeholder="Nova unidade (ex: ml)..." onChange={(e) => setNewUnit(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addUnit()} style={{ flex: 1, maxWidth: 200 }} />
           <button className="vt-btn-primary" onClick={addUnit} disabled={!newUnit.trim()}>+ Adicionar</button>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -5826,10 +5826,10 @@ function EstoqueConfigTab() {
         {fornForm && (
           <div style={{ background: 'var(--card)', border: '1px solid var(--teal)', borderRadius: 10, padding: 16, marginTop: 12 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Nome *</div><input className="vt-input" value={fornForm.nome} placeholder="Razão social ou nome fantasia" onChange={(e) => setFornForm({ ...fornForm, nome: e.target.value })} /></div>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>CNPJ</div><input className="vt-input" value={fornForm.cnpj} placeholder="00.000.000/0000-00" onChange={(e) => setFornForm({ ...fornForm, cnpj: e.target.value })} /></div>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Telefone / WhatsApp</div><input className="vt-input" value={fornForm.tel} placeholder="(11) 99999-9999" onChange={(e) => setFornForm({ ...fornForm, tel: e.target.value })} /></div>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>E-mail</div><input className="vt-input" value={fornForm.email} placeholder="contato@fornecedor.com" onChange={(e) => setFornForm({ ...fornForm, email: e.target.value })} /></div>
+              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Nome *</div><input className="vt-input" value={fornForm.nome} maxLength={120} placeholder="Razão social ou nome fantasia" onChange={(e) => setFornForm({ ...fornForm, nome: e.target.value })} /></div>
+              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>CNPJ</div><input className="vt-input" value={fornForm.cnpj} placeholder="00.000.000/0000-00" inputMode="numeric" onChange={(e) => setFornForm({ ...fornForm, cnpj: window.maskDoc ? window.maskDoc(e.target.value) : e.target.value })} /></div>
+              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Telefone / WhatsApp</div><input className="vt-input" value={fornForm.tel} placeholder="(11) 99999-9999" onChange={(e) => setFornForm({ ...fornForm, tel: window.maskPhone ? window.maskPhone(e.target.value) : e.target.value })} /></div>
+              <div><VtEmailField label="E-mail" value={fornForm.email} onChange={(v) => setFornForm({ ...fornForm, email: v })} /></div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="vt-btn-primary" onClick={saveForn}>Salvar</button>
@@ -5928,7 +5928,7 @@ function FinanceiroConfigTab() {
                   <select className="vt-input" value={cfg.pixTipo} style={{ width: 160 }} onChange={(e) => save({ pixTipo: e.target.value })}>
                     {PIX_TIPOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
-                  <input className="vt-input" value={cfg.pixChave} placeholder="Chave PIX" style={{ flex: 1, maxWidth: 280 }} onChange={(e) => setCfg({ ...cfg, pixChave: e.target.value })} onBlur={() => save({ pixChave: cfg.pixChave })} />
+                  <input className="vt-input" value={cfg.pixChave} maxLength={140} placeholder="Chave PIX" style={{ flex: 1, maxWidth: 280 }} onChange={(e) => setCfg({ ...cfg, pixChave: e.target.value })} onBlur={() => save({ pixChave: cfg.pixChave })} />
                 </div>
               )}
             </div>
@@ -5948,7 +5948,7 @@ function FinanceiroConfigTab() {
           </div>
           <div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Prefixo NF (opcional)</div>
-            <input className="vt-input" value={cfg.prefixoNF} placeholder="Ex: NF-" style={{ width: 120 }} onChange={(e) => setCfg({ ...cfg, prefixoNF: e.target.value })} onBlur={() => save({ prefixoNF: cfg.prefixoNF })} />
+            <input className="vt-input" value={cfg.prefixoNF} maxLength={10} placeholder="Ex: NF-" style={{ width: 120 }} onChange={(e) => setCfg({ ...cfg, prefixoNF: e.target.value })} onBlur={() => save({ prefixoNF: cfg.prefixoNF })} />
           </div>
           <div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Numeração inicial</div>

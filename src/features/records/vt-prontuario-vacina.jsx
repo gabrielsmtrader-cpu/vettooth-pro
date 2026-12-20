@@ -455,12 +455,12 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
             </select>
           </label>
         </div>
-        {f.tipo === 'Outra' && <label className="pr-field" style={{ marginBottom: 14 }}><span>Nome da vacina</span><input value={f.tipoCustom || ''} onChange={(e) => setF((p2) => ({ ...p2, tipoCustom: e.target.value, tipo: e.target.value || 'Outra' }))} placeholder="Nome da vacina" /></label>}
+        {f.tipo === 'Outra' && <label className="pr-field" style={{ marginBottom: 14 }}><span>Nome da vacina</span><input value={f.tipoCustom || ''} maxLength={80} onChange={(e) => setF((p2) => ({ ...p2, tipoCustom: e.target.value, tipo: e.target.value || 'Outra' }))} placeholder="Nome da vacina" /></label>}
         {cat && cat.obs && <p className="vt-ai-note" style={{ marginBottom: 14 }}><VtIcon name="spark" size={15} /> {cat.doses}. {cat.obs}</p>}
 
         <div className="pr-fieldrow c2">
-          <label className="pr-field"><span>Marca / fabricante</span><input value={f.marca} onChange={(e) => s('marca')(e.target.value)} placeholder="Ex.: Zoetis, MSD, Ceva" /></label>
-          <label className="pr-field"><span>Lote</span><input value={f.lote} onChange={(e) => s('lote')(e.target.value)} placeholder="Ex.: ABC1234" /></label>
+          <label className="pr-field"><span>Marca / fabricante</span><input value={f.marca} maxLength={40} onChange={(e) => s('marca')(e.target.value)} placeholder="Ex.: Zoetis, MSD, Ceva" /></label>
+          <label className="pr-field"><span>Lote</span><input value={f.lote} maxLength={30} onChange={(e) => s('lote')(e.target.value)} placeholder="Ex.: ABC1234" /></label>
         </div>
         <div className="pr-fieldrow c3">
           <label className="pr-field"><span>Fabricação</span><VtField value={f.fabricacao} onChange={s('fabricacao')} mask="date" placeholder="DD/MM/AAAA" /></label>
@@ -468,7 +468,7 @@ function VacinaModal({ p, vet, entry, onClose, onSave }) {
           <label className="pr-field"><span>Data de aplicação</span><VtField value={f.aplicacao} onChange={setAplic} mask="date" placeholder="DD/MM/AAAA" /></label>
         </div>
         <div className="pr-fieldrow c2">
-          <label className="pr-field"><span>Veterinário</span><input value={f.vet} onChange={(e) => s('vet')(e.target.value)} placeholder="Responsável pela aplicação" /></label>
+          <label className="pr-field"><span>Veterinário</span><input value={f.vet} maxLength={80} onChange={(e) => s('vet')(e.target.value)} placeholder="Responsável pela aplicação" /></label>
           <label className="pr-field"><span>Próxima dose <i style={{ color: 'var(--teal-d)', fontStyle: 'normal' }}>(auto)</i></span><VtField value={f.proxima} onChange={s('proxima')} mask="date" placeholder="—" /></label>
         </div>
 

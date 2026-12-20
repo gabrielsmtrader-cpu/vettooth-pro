@@ -248,7 +248,7 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
         </div>
         {procs.map((p, i) => (
           <div key={'p' + i} className="vt-fz-line">
-            <input className="vt-fz-name" list="vt-proc-sugest" value={p.nome} onChange={(e) => setProcAt(i, 'nome', e.target.value)} placeholder="Procedimento" />
+            <input className="vt-fz-name" list="vt-proc-sugest" value={p.nome} maxLength={80} onChange={(e) => setProcAt(i, 'nome', e.target.value)} placeholder="Procedimento" />
             <input className="vt-fz-val" value={p.valor} onChange={(e) => setProcAt(i, 'valor', e.target.value)} placeholder="R$ 0,00" />
             <button className="vt-fz-del" onClick={() => delProc(i)} title="Remover">×</button>
           </div>
@@ -258,9 +258,9 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
 
         {meds.map((m, i) => (
           <div key={'m' + i} className="vt-fz-medline">
-            <input className="vt-fz-name" list="vt-med-sugest" value={m.nome} onChange={(e) => setMedAt(i, 'nome', e.target.value)} placeholder="Medicamento" />
+            <input className="vt-fz-name" list="vt-med-sugest" value={m.nome} maxLength={80} onChange={(e) => setMedAt(i, 'nome', e.target.value)} placeholder="Medicamento" />
             <input className="vt-fz-qtd" type="number" min="1" value={m.qtd} onChange={(e) => setMedAt(i, 'qtd', e.target.value)} placeholder="Qtd" />
-            <input className="vt-fz-val" value={m.unit} onChange={(e) => setMedAt(i, 'unit', e.target.value)} placeholder="Unit." />
+            <input className="vt-fz-val" value={m.unit} maxLength={12} onChange={(e) => setMedAt(i, 'unit', e.target.value)} placeholder="Unit." />
             <span className="vt-fz-medtot">{money((Number(m.qtd) || 0) * parseMoney(m.unit))}</span>
             <button className="vt-fz-del" onClick={() => delMed(i)} title="Remover">×</button>
           </div>
@@ -371,7 +371,7 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
           </div>
         ) : (
           <>
-            <div className="vt-search inline" style={{ margin: '4px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar paciente..." value={pq} onChange={(e) => setPq(e.target.value)} /></div>
+            <div className="vt-search inline" style={{ margin: '4px 0 8px' }}><VtIcon name="search" size={16} /><input autoFocus placeholder="Buscar paciente..." value={pq} maxLength={100} onChange={(e) => setPq(e.target.value)} /></div>
             <div className="pr-pick" style={{ maxHeight: 180 }}>
               {list.slice(0, 30).map((p) => (
                 <button key={p.id} className="pr-pick-row" onClick={() => onPick(p)}>
@@ -1234,7 +1234,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       <div className="vt-at-central">
         <div className="vt-at-central-search">
           <VtIcon name="search" size={22} />
-          <input placeholder="Busque um paciente para iniciar o atendimento…" value={heroQ} onChange={(e) => setHeroQ(e.target.value)} />
+          <input placeholder="Busque um paciente para iniciar o atendimento…" value={heroQ} maxLength={100} onChange={(e) => setHeroQ(e.target.value)} />
           {heroQ && <button className="vt-at-central-x" onClick={() => setHeroQ('')}>×</button>}
         </div>
         <div className="vt-at-central-meta">
@@ -1265,7 +1265,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
 
       {tab !== 'historico' && (
         <div className="vt-toolbar-row">
-          <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por paciente ou procedimento..." value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por paciente ou procedimento..." value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} /></div>
           <label className="vtf" style={{ flex: 'none', width: 190 }}>
             <span className="vtf-inputwrap"><select className="vtf-input" value={filterType} onChange={(e) => setFilterType(e.target.value)}>{types.map((t) => <option key={t}>{t}</option>)}</select></span>
           </label>
@@ -1332,7 +1332,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       {tab === 'historico' && (
         <div>
           <div className="vt-toolbar-row">
-            <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por data (dia/mês/ano)…" value={histSearch} onChange={(e) => setHistSearch(e.target.value)} /></div>
+            <div className="vt-search inline"><VtIcon name="search" size={17} /><input placeholder="Buscar por data (dia/mês/ano)…" value={histSearch} maxLength={100} onChange={(e) => setHistSearch(e.target.value)} /></div>
           </div>
           {mesesList.length === 0
             ? <div className="vt-card"><div className="vt-empty-row">Nenhum atendimento em meses anteriores ainda. Atendimentos realizados de meses anteriores aparecem aqui automaticamente.</div></div>

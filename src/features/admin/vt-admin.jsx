@@ -175,10 +175,10 @@ function AdminPanel({ actor, onClose, onPreview, onSelfUpdated }) {
           <div style={{ marginTop: 12, borderTop: '1px solid var(--line-2)', paddingTop: 12 }}>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <label style={{ flex: '1 1 200px', fontSize: 12.5, fontWeight: 600 }}>Nome
-                <input value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setConfirmando(false); }} style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
+                <input value={form.name} maxLength={80} onChange={(e) => { setForm({ ...form, name: e.target.value }); setConfirmando(false); }} style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
               </label>
               <label style={{ flex: '1 1 200px', fontSize: 12.5, fontWeight: 600 }}>Clínica
-                <input value={form.clinic} onChange={(e) => { setForm({ ...form, clinic: e.target.value }); setConfirmando(false); }} style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
+                <input value={form.clinic} maxLength={80} onChange={(e) => { setForm({ ...form, clinic: e.target.value }); setConfirmando(false); }} style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
               </label>
               <label style={{ flex: '1 1 200px', fontSize: 12.5, fontWeight: 600 }}>Especialidade
                 <select value={form.specialty} onChange={(e) => { setForm({ ...form, specialty: e.target.value }); setConfirmando(false); }} style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }}>
@@ -264,7 +264,7 @@ function AdminPanel({ actor, onClose, onPreview, onSelfUpdated }) {
 
         {/* ── Busca e filtro ────────────────────────────────── */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, e-mail ou clínica…" style={{ flex: '1 1 240px', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
+          <input value={busca} maxLength={100} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, e-mail ou clínica…" style={{ flex: '1 1 240px', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14, boxSizing: 'border-box' }} />
           <select value={filtroRole} onChange={(e) => setFiltroRole(e.target.value)} style={{ padding: '9px 10px', borderRadius: 8, border: '1px solid var(--line-2)', fontSize: 14 }}>
             <option value="">Todas as roles</option>
             <option value="admin">Admin</option>

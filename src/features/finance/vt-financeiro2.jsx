@@ -194,11 +194,11 @@ function ReceitaModal({ data, onClose, onSave }) {
         <h3>{f.id ? 'Editar receita' : 'Nova receita'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date || ''} onChange={(e) => s('date')(e.target.value)} /></span></label>
-          <label className="vtf" style={{ width: '62%' }}><span className="vtf-label">Paciente / Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="fin-nomes" value={f.patient || ''} onChange={(e) => s('patient')(e.target.value)} placeholder="Nome do paciente ou tutor" /></span></label>
+          <label className="vtf" style={{ width: '62%' }}><span className="vtf-label">Paciente / Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="fin-nomes" value={f.patient || ''} maxLength={80} onChange={(e) => s('patient')(e.target.value)} placeholder="Nome do paciente ou tutor" /></span></label>
           <datalist id="fin-nomes">{nomes.map((n) => <option key={n} value={n} />)}</datalist>
         </div>
         <div className="vt-form-row">
-          <VtField label="Serviço / Produto" value={f.desc} onChange={s('desc')} placeholder="Ex.: Profilaxia dentária" width="62%" />
+          <VtField label="Serviço / Produto" value={f.desc} onChange={s('desc')} placeholder="Ex.: Profilaxia dentária" width="62%" limit={80} />
           <label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.cat} onChange={(e) => s('cat')(e.target.value)}>{FIN_REV_CATS.map((c) => <option key={c}>{c}</option>)}</select></span></label>
         </div>
         <div className="vt-form-row">
@@ -276,7 +276,7 @@ function DespesaModal({ data, onClose, onSave }) {
         <h3>{f.id ? 'Editar despesa' : 'Nova despesa'}</h3>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '34%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date || ''} onChange={(e) => s('date')(e.target.value)} /></span></label>
-          <VtField label="Descrição" value={f.desc} onChange={s('desc')} placeholder="Ex.: Aluguel da clínica" width="62%" />
+          <VtField label="Descrição" value={f.desc} onChange={s('desc')} placeholder="Ex.: Aluguel da clínica" width="62%" limit={120} />
         </div>
         <div className="vt-form-row">
           <label className="vtf" style={{ width: '38%' }}><span className="vtf-label">Categoria</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.cat} onChange={(e) => s('cat')(e.target.value)}>{DESP_CATS.map((c) => <option key={c}>{c}</option>)}</select></span></label>
@@ -387,7 +387,7 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
       <div className="fin-modal" style={{ width: 620, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h3>{data.id ? 'Editar orçamento' : 'Novo orçamento'} · {f.numero}</h3>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '44%' }}><span className="vtf-label">Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="orc-owners" value={f.cliente || ''} onChange={(e) => s('cliente')(e.target.value)} placeholder="Nome do cliente / tutor" /></span></label>
+          <label className="vtf" style={{ width: '44%' }}><span className="vtf-label">Cliente</span><span className="vtf-inputwrap"><input className="vtf-input" list="orc-owners" value={f.cliente || ''} maxLength={80} onChange={(e) => s('cliente')(e.target.value)} placeholder="Nome do cliente / tutor" /></span></label>
           <datalist id="orc-owners">{owners.map((o) => <option key={o.id} value={o.name} />)}</datalist>
           <label className="vtf" style={{ width: '26%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date || ''} onChange={(e) => s('date')(e.target.value)} /></span></label>
           <label className="vtf" style={{ width: '26%' }}><span className="vtf-label">Validade</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.validade || ''} onChange={(e) => s('validade')(e.target.value)} /></span></label>
@@ -398,7 +398,7 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
           <tbody>
             {f.items.map((it, i) => (
               <tr key={i}>
-                <td><input value={it.desc} onChange={(e) => setItem(i, 'desc', e.target.value)} placeholder="Item" /></td>
+                <td><input value={it.desc} maxLength={80} onChange={(e) => setItem(i, 'desc', e.target.value)} placeholder="Item" /></td>
                 <td><input className="num" value={it.qty} onChange={(e) => setItem(i, 'qty', e.target.value.replace(/[^\d]/g, ''))} /></td>
                 <td><input className="num" value={it.price} onChange={(e) => setItem(i, 'price', e.target.value)} placeholder="0,00" /></td>
                 <td style={{ textAlign: 'right', fontWeight: 700, fontSize: 13 }}>{finBRL(f2num(it.qty) * f2num(it.price))}</td>
@@ -493,7 +493,7 @@ function PricInsumoRow({ ins, idx, inv, onUpd, onDel, onPick }) {
   return (
     <div style={{ display: 'flex', gap: 7, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', position: 'relative' }}>
       <div style={{ flex: 2, minWidth: 190, position: 'relative' }}>
-        <input value={ins.nome || q} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
+        <input value={ins.nome || q} maxLength={80} onChange={(e) => { setQ(e.target.value); onUpd(idx, 'nome', e.target.value); }} placeholder="Buscar insumo do estoque…" style={{ width: '100%', padding: '5px 9px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 13 }} />
         {filtered.length > 0 && (
           <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, zIndex: 20, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
             {filtered.map((x) => <button key={x.id} onClick={() => { onPick(idx, x); setQ(''); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 13px', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--line)' }}>{x.name} ({x.qty} {x.unit})</button>)}

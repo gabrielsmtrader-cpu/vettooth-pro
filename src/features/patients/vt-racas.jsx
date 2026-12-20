@@ -369,14 +369,14 @@ function VtAddress({ value, onChange, label }) {
       <div className="vt-form-sec">{label || 'Endereço'} {msg ? <span className="vt-cep-msg">{msg}</span> : null}</div>
       <div className="vt-form-row">
         <VtField label="CEP" value={a.cep} onChange={onCep} mask="cep" placeholder="00000-000" width="22%" />
-        <VtField label="Rua" value={a.street} onChange={set('street')} width="50%" />
-        <VtField label="Número" value={a.num} onChange={set('num')} width="12%" />
-        <VtField label="Complemento" value={a.complement} onChange={set('complement')} placeholder="Apto, bloco" width="12%" />
+        <VtField label="Rua" value={a.street} onChange={set('street')} width="50%" limit={120} />
+        <VtField label="Número" value={a.num} onChange={set('num')} width="12%" mask="digits" limit={10} />
+        <VtField label="Complemento" value={a.complement} onChange={set('complement')} placeholder="Apto, bloco" width="12%" limit={60} />
       </div>
       <div className="vt-form-row">
-        <VtField label="Bairro" value={a.district} onChange={set('district')} width="34%" />
-        <VtField label="Cidade" value={a.city} onChange={set('city')} width="46%" />
-        <VtField label="Estado" value={a.state} onChange={set('state')} width="14%" />
+        <VtField label="Bairro" value={a.district} onChange={set('district')} width="34%" limit={60} />
+        <VtField label="Cidade" value={a.city} onChange={set('city')} width="46%" limit={60} />
+        <VtField label="Estado" value={a.state} onChange={set('state')} width="14%" mask="uf" />
       </div>
     </div>
   );

@@ -891,7 +891,7 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
                     {item.tipo}
                   </span>
                 </td>
-                <td><input value={item.nome} onChange={(e) => updNome(item.id, e.target.value)} placeholder="Descrição" style={{ width: '100%' }} /></td>
+                <td><input value={item.nome} maxLength={80} onChange={(e) => updNome(item.id, e.target.value)} placeholder="Descrição" style={{ width: '100%' }} /></td>
                 <td>
                   <input className="num" value={item.valor === null || item.valor === undefined ? '' : item.valor} onChange={(e) => updItem(item.id, e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} />
                 </td>

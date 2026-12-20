@@ -123,6 +123,31 @@ function VtWeightField({ label, value, onChange, species, width, required, error
     </label>
   );
 }
+/* Rodada Limites & Padrões (p45): máscara ÚNICA de documento —
+   CPF ou CNPJ conforme a quantidade de dígitos. É o mesmo
+   comportamento do maskDocBR do cadastro de usuário (p40,
+   vt-login.jsx), agora na fonte única (vt-fields) para todos os
+   formulários usarem o mesmo componente. */
+function maskDoc(v) {
+  const d = onlyD(v).slice(0, 14);
+  if (d.length <= 11) return maskCPF(d);
+  return maskCNPJ(d);
+}
+/* UF: só letras, maiúsculas, no máximo 2 (p45). */
+function maskUF(v) {
+  return String(v || '').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 2);
+}
+/* Tetos de referência por tipo de campo (p45) — a tabela completa
+   vive na AUDITORIA da rodada; estes são os valores nomeados que os
+   formulários podem referenciar em vez de repetir o número. */
+const VtLimites = {
+  pessoa: 80, paciente: 60, raca: 50, pelagem: 40,
+  rua: 120, numero: 10, complemento: 60, bairro: 60, cidade: 60,
+  email: 254, clinica: 80, razaoSocial: 120, itemServico: 80,
+  descricaoCurta: 120, rotulo: 60, busca: 100, pix: 140, url: 120,
+  inscricao: 30, registro: 20, planoSaude: 60, planoNumero: 30,
+};
+
 function maskCRMV(v) {
   // CRMV-SP 12345
   let s = (v || '').toUpperCase();
@@ -210,11 +235,14 @@ function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || ''); }
 const EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'uol.com.br', 'bol.com.br'];
 
 /* ---------------- componente de campo ---------------- */
-function VtField({ label, value, onChange, mask, validate, type = 'text', placeholder, width, hint, required, suffix, error }) {
+function VtField({ label, value, onChange, mask, validate, type = 'text', placeholder, width, hint, required, suffix, error, limit }) {
   const apply = (raw) => {
     let v = raw;
     if (mask === 'cpf') v = maskCPF(raw);
     else if (mask === 'cnpj') v = maskCNPJ(raw);
+    else if (mask === 'doc') v = maskDoc(raw);
+    else if (mask === 'digits') v = onlyD(raw).slice(0, limit || 10);
+    else if (mask === 'uf') v = maskUF(raw);
     else if (mask === 'phone') v = maskPhone(raw);
     else if (mask === 'cep') v = maskCEP(raw);
     else if (mask === 'date') v = maskDate(raw);
@@ -236,6 +264,7 @@ function VtField({ label, value, onChange, mask, validate, type = 'text', placeh
         <input
           className={`vtf-input${state === false ? ' invalid' : ''}${state === true ? ' valid' : ''}`}
           type={type} value={value || ''} placeholder={placeholder}
+          maxLength={limit || undefined}
           onChange={(e) => apply(e.target.value)}
         />
         {suffix && <span className="vtf-suffix">{suffix}</span>}
@@ -270,7 +299,7 @@ function VtEmailField({ label, value, onChange, width, required }) {
       <span className="vtf-inputwrap">
         <input
           className={`vtf-input${state === false ? ' invalid' : ''}${state === true ? ' valid' : ''}`}
-          type="text" value={value || ''} placeholder="nome@email.com"
+          type="text" value={value || ''} placeholder="nome@email.com" maxLength={254}
           onChange={(e) => { onChange(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -285,6 +314,36 @@ function VtEmailField({ label, value, onChange, width, required }) {
           </span>
         )}
       </span>
+    </label>
+  );
+}
+
+/* Campo CPF/CNPJ único (p45): máscara pela quantidade de dígitos
+   (maskDoc — a mesma do cadastro de usuário da p40). A validação de
+   dígito verificador só é EXIBIDA quando validate é passado — onde o
+   formulário já validava DV (ex.: cadastro de usuário), o bloqueio
+   continua na função de gravação dele; este campo não inventa
+   rejeição nova em formulário que não tinha. */
+function VtDocField({ label, value, onChange, width, required, validate }) {
+  const d = onlyD(value);
+  let state = null;
+  if (validate && value) {
+    if (d.length === 11) state = validCPF(value);
+    else if (d.length === 14) state = validCNPJ(value);
+  }
+  return (
+    <label className="vtf" style={width ? { width } : undefined}>
+      <span className="vtf-label">{label}{required && <i className="vtf-req">*</i>}</span>
+      <span className="vtf-inputwrap">
+        <input
+          className={`vtf-input${state === false ? ' invalid' : ''}${state === true ? ' valid' : ''}`}
+          type="text" value={value || ''} placeholder="CPF ou CNPJ" inputMode="numeric"
+          onChange={(e) => onChange(maskDoc(e.target.value))}
+        />
+        {state === true && <span className="vtf-check ok">✓</span>}
+        {state === false && <span className="vtf-check bad">✕</span>}
+      </span>
+      {state === false && <span className="vtf-err">CPF/CNPJ inválido</span>}
     </label>
   );
 }
@@ -310,7 +369,8 @@ function VtWhatsField({ label, value, onChange, width }) {
 
 Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
-  validCPF, validCNPJ, validEmail, onlyD, VtField, VtEmailField, VtWhatsField,
+  maskDoc, maskUF, VtLimites,
+  validCPF, validCNPJ, validEmail, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
   vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });

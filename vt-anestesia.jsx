@@ -213,7 +213,7 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: .7, marginBottom: 3 }}>Duração estimada</div>
-            <input value={data.duracao} onChange={e => s('duracao')(e.target.value)} readOnly={readOnly} placeholder="Ex.: 1h30min"
+            <input value={data.duracao} maxLength={20} onChange={e => s('duracao')(e.target.value)} readOnly={readOnly} placeholder="Ex.: 1h30min"
               style={{ ...inputStyle, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.25)' }} />
           </div>
         </div>
@@ -276,7 +276,7 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
               {data.farmacos.map((f, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid var(--line-2)' }}>
                   <td style={{ padding: '6px 6px' }}>
-                    <input value={f.nome} onChange={e => setFarmaco(i, 'nome', e.target.value)} readOnly={readOnly} placeholder="Ex.: Propofol" style={{ ...inputStyle, width: 140 }} />
+                    <input value={f.nome} maxLength={60} onChange={e => setFarmaco(i, 'nome', e.target.value)} readOnly={readOnly} placeholder="Ex.: Propofol" style={{ ...inputStyle, width: 140 }} />
                     {!readOnly && medEstoque.length > 0 && (
                       <span style={{ display: 'flex', gap: 4, marginTop: 4, alignItems: 'center' }}>
                         <select value={f.itemId || ''} onChange={e => pickFarmacoEstoque(i, e.target.value)} title="Vincular ao estoque — a baixa e o custo entram no fechamento" style={{ ...inputStyle, width: 140, fontSize: 11.5 }}>
@@ -288,7 +288,7 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
                     )}
                     {f.itemId && <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block', marginTop: 2 }}>✓ estoque{(f.doseMl !== '' && f.doseMl != null && String(f.doseMl).trim()) ? ' · ' + f.doseMl + ' mL baixam no fechamento' : ' · informe a dose em mL'}</span>}
                   </td>
-                  <td style={{ padding: '6px 6px' }}><input value={f.dose} onChange={e => setFarmaco(i, 'dose', e.target.value)} readOnly={readOnly} placeholder="Ex.: 4 mg/kg" style={{ ...inputStyle, width: 100 }} /></td>
+                  <td style={{ padding: '6px 6px' }}><input value={f.dose} maxLength={40} onChange={e => setFarmaco(i, 'dose', e.target.value)} readOnly={readOnly} placeholder="Ex.: 4 mg/kg" style={{ ...inputStyle, width: 100 }} /></td>
                   <td style={{ padding: '6px 6px' }}>
                     <select value={f.via} onChange={e => setFarmaco(i, 'via', e.target.value)} disabled={readOnly} style={{ ...inputStyle, width: 90 }}>
                       <option value="">—</option>

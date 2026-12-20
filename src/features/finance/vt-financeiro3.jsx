@@ -127,10 +127,10 @@ function AssinaturaModal({ data, onClose, onSave }) {
       <div className="fin-modal" style={{ width: 500 }} onClick={(e) => e.stopPropagation()}>
         <h3>{f.id ? 'Editar assinatura' : 'Nova assinatura'}</h3>
         <div className="vt-form-row">
-          <VtField label="Nome do plano" value={f.plano} onChange={s('plano')} placeholder="Ex.: Plano Dental Premium" width="100%" />
+          <VtField label="Nome do plano" value={f.plano} onChange={s('plano')} placeholder="Ex.: Plano Dental Premium" width="100%" limit={80} />
         </div>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Paciente / Animal</span><span className="vtf-inputwrap"><input className="vtf-input" list="ass-pacientes" value={f.patient || ''} onChange={(e) => s('patient')(e.target.value)} placeholder="Buscar paciente..." /></span></label>
+          <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Paciente / Animal</span><span className="vtf-inputwrap"><input className="vtf-input" list="ass-pacientes" value={f.patient || ''} maxLength={80} onChange={(e) => s('patient')(e.target.value)} placeholder="Buscar paciente..." /></span></label>
           <datalist id="ass-pacientes">{patients.map((p) => <option key={p.id} value={p.name}>{[p.species, p.owner].filter(Boolean).join(' · ')}</option>)}</datalist>
         </div>
         <div className="vt-form-row">
