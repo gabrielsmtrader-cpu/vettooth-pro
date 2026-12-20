@@ -1724,11 +1724,34 @@ function agColorFor(a) {
   const pat = p.find((x) => (a.patientId && x.id === a.patientId) || x.name === a.patient); // p70: ID primeiro
   return AG_SPECIES_COLOR[agSpeciesGroup(pat ? pat.species : a.species)] || 'teal';
 }
-const AG_STATUS = { Confirmado: 'green', Pendente: 'amber', 'Em andamento': 'blue', Cancelado: 'red', Realizado: 'navy' };
+const AG_STATUS = { Confirmado: 'green', Pendente: 'amber', 'Em andamento': 'blue', Cancelado: 'red', Realizado: 'navy', Faltou: 'gray' };
 const AG_DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const AG_DOW_FULL = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const AG_MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-function agISO(d) { return d.toISOString().slice(0, 10); }
+/* p69 (Bloco 5 — Tempo): agISO no fuso LOCAL do aparelho.
+   d.toISOString() é UTC: às 21h–23h59 em São Paulo a Agenda inteira
+   (mini-calendário, grade, Rota do Dia, trava de data passada)
+   passava a mostrar o dia seguinte como "hoje". */
+function agISO(d) { const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+/* p69 (Bloco 5) — conflito de agenda: salvar por cima de outro
+   agendamento no mesmo horário era silencioso (a agenda real já
+   teve dois eventos às 09:00 no mesmo dia, sem nenhum aviso).
+   Conflito = mesmo dia + horários sobrepostos + (mesmo veterinário
+   OU mesmo local, quando os dois eventos têm local). Evento
+   encerrado (Cancelado/Faltou) não ocupa horário. O aviso NÃO
+   bloqueia: encaixe existe — quem salva confirma explicitamente. */
+function agSobrepoe(a, b) {
+  const s1 = Number(a.start), e1 = s1 + Number(a.dur || 1);
+  const s2 = Number(b.start), e2 = s2 + Number(b.dur || 1);
+  return s1 < e2 && s2 < e1;
+}
+window.vtAgConflitos = function (lista, ev) {
+  if (!ev || !ev.date) return [];
+  return (lista || []).filter((x) => x && x.id !== ev.id && x.date === ev.date
+    && !/cancelado|faltou/i.test(x.status || '')
+    && agSobrepoe(x, ev)
+    && ((x.vet || '') === (ev.vet || '') || (!!x.local && !!ev.local && x.local === ev.local)));
+};
 /* p46 — trava de data do agendamento: criar só de hoje em diante.
    Editar um registro antigo MANTENDO a data original dele é livre
    (senão nenhum histórico poderia ser corrigido); mover para uma
@@ -1779,7 +1802,7 @@ function agRouteAddr(a) {
    (sem os espelhos de agendamento local: mesma dedup por gcalId da grade).
    Sem os filtros laterais da agenda: filtro de tela não encolhe a rota. */
 function agRouteDayList(appts, gcalEvents, gcalOn, iso) {
-  const local = (appts || []).filter((a) => a.date === iso && a.status !== 'Cancelado');
+  const local = (appts || []).filter((a) => a.date === iso && a.status !== 'Cancelado' && a.status !== 'Faltou');
   const gcIds = new Set((appts || []).map((a) => a.gcalId).filter(Boolean));
   const gc = gcalOn ? (gcalEvents || []).filter((g) => g.date === iso && !gcIds.has(g.gcalId)) : [];
   return [...local, ...gc].sort((a, b) => a.start - b.start);
@@ -1802,7 +1825,7 @@ window.vtAgendaPacSugestoes = function (pacientes, termo) {
 function agRotaDoDia(dayAppts) {
   const stops = [];
   dayAppts
-    .filter((a) => a.status !== 'Cancelado')
+    .filter((a) => a.status !== 'Cancelado' && a.status !== 'Faltou')
     .sort((a, b) => a.start - b.start)
     .forEach((a) => { const ad = agRouteAddr(a); if (ad && !stops.includes(ad)) stops.push(ad); });
   if (!stops.length) return null;
@@ -1842,7 +1865,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const [gcalEmail, setGcalEmail] = vtUseState('');
   const [gcalEvents, setGcalEvents] = vtUseState([]);
   const persist = (list) => { setAppts(list); if (window.VtStore) window.VtStore.setData({ agendaAppts: list }); };
-  const save = (ev) => {
+  const save = async (ev) => {
     const isEdit = ev.id && appts.some((a) => a.id === ev.id);
     // p50: defesa na gravação — CRIAR agendamento para paciente
     // não-ativo (ou trocar o paciente de um existente para um
@@ -1855,6 +1878,15 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
         const bm = window.vtPatientBlockMsg(pacRec);
         if (bm) { window.vtToast(bm, 'err'); return; }
       }
+    }
+    // p69 (Bloco 5): conflito de horário — avisa nomeando quem já
+    // está no horário e pede confirmação explícita. Nunca salva
+    // por cima em silêncio; também não trava (encaixe é legítimo).
+    const conflitos = window.vtAgConflitos ? window.vtAgConflitos(appts, ev) : [];
+    if (conflitos.length && window.vtConfirm) {
+      const listaTxt = conflitos.slice(0, 3).map((c) => c.patient + ' — ' + (c.kind || 'Consulta') + ' (' + fmtH(c.start) + '–' + fmtH(Number(c.start) + Number(c.dur || 1)) + (c.local ? ', ' + c.local : '') + ')').join('; ');
+      const okConf = await window.vtConfirm('Já existe agendamento neste horário: ' + listaTxt + '. Salvar mesmo assim?', { title: 'Conflito de horário', confirmLabel: 'Salvar mesmo assim' });
+      if (!okConf) return;
     }
     let rec = isEdit ? ev : { ...ev, id: 'AP' + Date.now().toString(36) };
     /* p70 (Bloco 6): evento sem patientId cujo nome é de UM único
@@ -1887,6 +1919,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
         fetchGcal();
       }).catch(() => window.vtToast('Salvo localmente, mas falhou ao sincronizar com o Google Calendar.', 'err'));
     }
+    return true;
   };
   const del = (id) => {
     const appt = appts.find((a) => a.id === id);
@@ -2008,7 +2041,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
       : (() => { const s = agStartOfWeek(cursor); const e = agAddDays(s, 6); return `${s.getDate()} - ${e.getDate()} ${AG_MONTHS[e.getMonth()]}, ${e.getFullYear()}`; })();
 
   const ESP = ['Equino', 'Canino', 'Felino', 'Outros'];
-  const STA = ['Confirmado', 'Pendente', 'Em andamento', 'Cancelado', 'Realizado'];
+  const STA = ['Confirmado', 'Pendente', 'Em andamento', 'Cancelado', 'Realizado', 'Faltou'];
   const FCheck = ({ on, set, label, dot }) => (
     <label className="ag-fcheck"><input type="checkbox" checked={!!on} onChange={(e) => set(e.target.checked)} />{dot ? <span className="ag-fdot" style={{ background: dot }} /> : null}<span>{label}</span></label>
   );
@@ -2188,6 +2221,7 @@ function AgendaDetail({ ev, onEdit, onStatus, onClose, onIniciarAtendimento, onD
       <div className="ag-detail-actions">
         <button className="vt-btn-primary" onClick={() => onStatus(ev.id, 'Confirmado')}><VtIcon name="check" size={16} /> Confirmar</button>
         <button className="vt-btn-ghost" onClick={() => { onStatus(ev.id, 'Realizado'); window.vtToast('Agendamento marcado como realizado.', 'ok'); }} style={{ color: 'var(--green)', borderColor: 'color-mix(in srgb, var(--green) 35%, transparent)' }}><VtIcon name="check" size={16} /> Concluído</button>
+        {ev.status !== 'Realizado' && ev.status !== 'Cancelado' && ev.status !== 'Faltou' && <button className="vt-btn-ghost" onClick={() => { onStatus(ev.id, 'Faltou'); window.vtToast('Agendamento marcado como falta (responsável não compareceu).', 'ok'); }}>Faltou</button>}
         <button className="vt-btn-ghost" onClick={onEdit}><VtIcon name="calendar" size={15} /> Reagendar</button>
         <button className="vt-btn-ghost" style={{ color: 'var(--red)', borderColor: 'color-mix(in srgb, var(--red) 35%, transparent)' }} onClick={async () => { if (await window.vtConfirm('Cancelar este agendamento?', { title: 'Cancelar agendamento', confirmLabel: 'Confirmar cancelamento' })) { onStatus(ev.id, 'Cancelado'); window.vtToast('Agendamento cancelado.', 'ok'); } }}>✗ Cancelar</button>
         {onDelete && <button className="vt-btn-ghost" style={{ color: 'var(--red)', borderColor: 'color-mix(in srgb, var(--red) 35%, transparent)' }} onClick={async () => { const msg = ev.gcalId ? 'Excluir este agendamento? Ele também será removido do Google Calendar. Esta ação não pode ser desfeita.' : 'Excluir este agendamento? Esta ação não pode ser desfeita.'; if (await window.vtConfirm(msg, { title: 'Excluir agendamento', confirmLabel: 'Excluir' })) onDelete(ev.id); }}>🗑 Excluir</button>}
@@ -2421,13 +2455,13 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Alerta de antecedência</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.alerta} onChange={(e) => s('alerta')(e.target.value)}>
             {['Sem alerta', '1 hora antes', '3 horas antes', '1 dia', '2 dias', '1 semana'].map((a) => <option key={a}>{a}</option>)}
           </select></span></label>
-          <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Status</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.status || 'Pendente'} onChange={(e) => s('status')(e.target.value)}>{['Pendente', 'Confirmado', 'Em andamento', 'Cancelado', 'Realizado'].map((st) => <option key={st}>{st}</option>)}</select></span></label>
+          <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Status</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.status || 'Pendente'} onChange={(e) => s('status')(e.target.value)}>{['Pendente', 'Confirmado', 'Em andamento', 'Cancelado', 'Realizado', 'Faltou'].map((st) => <option key={st}>{st}</option>)}</select></span></label>
         </div>
         <label className="vtf"><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 52 }} value={f.obs || ''} onChange={(e) => s('obs')(e.target.value)} placeholder="Ex.: Paciente necessita de jejum de 12h." /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 16 }}>
           {exists && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={excluir}>Excluir</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (!f.kind) { window.vtToast('Cadastre um tipo de atendimento em Configurações › Tipos de consulta antes de agendar.', 'err'); return; } if (window.vtAgDateBlocked(f.date, exists ? ev.date : '', todayISO)) { window.vtToast('Não é possível agendar em data passada. Escolha hoje ou uma data futura.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o responsável.`, 'ok'); }}>Salvar</button>
+          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (!f.kind) { window.vtToast('Cadastre um tipo de atendimento em Configurações › Tipos de consulta antes de agendar.', 'err'); return; } if (window.vtAgDateBlocked(f.date, exists ? ev.date : '', todayISO)) { window.vtToast('Não é possível agendar em data passada. Escolha hoje ou uma data futura.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } Promise.resolve(onSave(f)).then((ok) => { if (ok && f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o responsável.`, 'ok'); }); }}>Salvar</button>
         </div>
       </div>
     </div>
@@ -2734,10 +2768,10 @@ function RelatoriosModule() {
   const isCus = (t) => t.kind === 'custo'   || t.type === 'saida';
   const val = (t) => Number(t.value || t.val || 0);
 
-  // filtro de período
-  const today = new Date().toISOString().slice(0,10);
+  // filtro de período (p69: "hoje" local, via agISO — era UTC)
+  const today = agISO(new Date());
   const periodoStart = (() => {
-    if (periodo === 'semana') { const d = new Date(); d.setDate(d.getDate()-7); return d.toISOString().slice(0,10); }
+    if (periodo === 'semana') { const d = new Date(); d.setDate(d.getDate()-7); return agISO(d); }
     if (periodo === 'mes')    { return today.slice(0,7)+'-01'; }
     if (periodo === 'ano')    { return today.slice(0,4)+'-01-01'; }
     return '2000-01-01';

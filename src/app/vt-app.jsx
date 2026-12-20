@@ -3,6 +3,17 @@
    ============================================================ */
 const { useState, useEffect } = React;
 
+/* p69 (Bloco 5 — Tempo): "hoje" no fuso LOCAL do aparelho.
+   new Date().toISOString() é UTC: em São Paulo (UTC-3) o dia vira
+   às 21h, e Dashboard/Agenda/KPIs passavam a viver no dia seguinte
+   entre 21h e 23h59. vtLocalISO monta YYYY-MM-DD pelos getters
+   locais — mesma base do PR.todayBR (que já era local). */
+function vtLocalISO(d) {
+  const dt = d || new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+}
+
 function vtApptTimeValue(appt) {
   const raw = appt && (appt.time ?? appt.start);
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
@@ -33,8 +44,8 @@ const NAV = [
 
 function Sidebar({ active, setActive }) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
-  const today = new Date().toISOString().slice(0, 10);
-  const agToday = (d.agendaAppts || []).filter((a) => a.date === today).length;
+  const today = vtLocalISO();
+  const agToday = (d.agendaAppts || []).filter((a) => a.date === today && !/cancelado|faltou/i.test(a.status || '')).length;
   const lowStock = (d.inventory || []).filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
   const badges = { agenda: agToday, insumos: lowStock };
   return (
@@ -512,7 +523,7 @@ window.vtParseMoney = function (v) {
 window.vtKpiCalc = function (input) {
   const tx = (input && input.tx) || [];
   const ats = (input && input.ats) || [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = vtLocalISO();
   const ym = (input && input.ym) || today.slice(0, 7);
   const start = (input && input.start) || (ym + '-01');
   const end = (input && input.end) || today;
@@ -535,11 +546,15 @@ window.vtKpiCalc = function (input) {
   pagasPeriodo.forEach((t) => { if (t.atId) atsPagosK[t.atId] = 1; else avulsosK++; });
   const ticketN = Object.keys(atsPagosK).length + avulsosK;
   const ticket = ticketN ? Math.round((pagasPeriodo.reduce((s, t) => s + vtTxVal(t), 0) / ticketN) * 100) / 100 : 0;
-  const atsPeriodo = ats.filter((a) => !vtIsCancel(a.status) && (() => { const iso = vtAtISO(a); return iso >= start && iso <= end; })());
+  /* p69 (Bloco 5): taxa de retorno — só atendimento FINALIZADO
+     conta (antes entrava agendado/em andamento) e retorno = 2+
+     datas DISTINTAS do mesmo paciente (dois no mesmo dia não são
+     dois retornos). Mesma regra do canônico em vt-flow.js. */
+  const atsPeriodo = ats.filter((a) => a.status === 'finalizado' && (() => { const iso = vtAtISO(a); return iso >= start && iso <= end; })());
   const porPaciente = {};
-  atsPeriodo.forEach((a) => { if (a.patientId) porPaciente[a.patientId] = (porPaciente[a.patientId] || 0) + 1; });
+  atsPeriodo.forEach((a) => { if (!a.patientId) return; (porPaciente[a.patientId] = porPaciente[a.patientId] || new Set()).add(vtAtISO(a)); });
   const retornoDen = Object.keys(porPaciente).length;
-  const retornoNum = Object.keys(porPaciente).filter((id) => porPaciente[id] > 1).length;
+  const retornoNum = Object.keys(porPaciente).filter((id) => porPaciente[id].size > 1).length;
   const taxaRetorno = retornoDen ? Math.round((retornoNum / retornoDen) * 100) : 0;
   const procMes = ats.filter((a) => a.status === 'finalizado' && vtAtISO(a).slice(0, 7) === ym).length;
   return { fatMes, fatMesPago, fatMesPendente, custoMes, ticket, ticketN, taxaRetorno, retornoNum, retornoDen, procMes };
@@ -555,7 +570,8 @@ window.vtKpiResolve = function (input) {
    cancelado/arquivado em nenhuma das duas fontes. O atendimento vira
    item de agenda normalizado p/ a lista existente. */
 function vtHojeList(appts, ats, patients, today) {
-  const isAgCancel = (st) => (st || '').toLowerCase() === 'cancelado';
+  /* p69: 'Faltou' também é encerrado — não entra na Agenda de Hoje. */
+  const isAgCancel = (st) => { const x = (st || '').toLowerCase(); return x === 'cancelado' || x === 'faltou'; };
   const list = (appts || []).filter((a) => (a.date || '') === today && !isAgCancel(a.status)).map((a) => ({ ...a, _fromAt: false }));
   const mirrored = new Set(list.map((a) => a._mirroredAtId).filter(Boolean));
   /* p60: o atendimento ligado a um evento da agenda DE HOJE
@@ -587,7 +603,7 @@ function LineChart() {
   const d = (window.VtStore && window.VtStore.getData()) || {};
   const tx = (d.fin && d.fin.tx) || [];
   const days = [];
-  for (let i = 29; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); days.push(dt.toISOString().slice(0, 10)); }
+  for (let i = 29; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); days.push(vtLocalISO(dt)); }
   let receita = days.map((iso) => tx.filter((t) => vtIsReceita(t) && vtTxISO(t) === iso).reduce((s, t) => s + vtTxVal(t), 0));
   let custos = days.map((iso) => tx.filter((t) => vtIsCusto(t) && vtTxISO(t) === iso).reduce((s, t) => s + vtTxVal(t), 0));
   const peak = Math.max(1, ...receita, ...custos);
@@ -639,7 +655,7 @@ function Dashboard({ setActive }) {
   const ats = d.atendimentos || [];
   const fin = d.fin || { tx: [] };
   const inv = d.inventory || [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = vtLocalISO();
   const appts = d.agendaAppts || [];
   const money = (n) => window.vtMoney(n, 0);
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
@@ -671,32 +687,48 @@ function Dashboard({ setActive }) {
   const itensCrit = inv.filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && vtStockQty(i) === 0);
 
   // agenda
-  const weekStart = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay()); return dt.toISOString().slice(0, 10); })();
-  const weekEnd   = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay() + 7); return dt.toISOString().slice(0, 10); })();
-  const aptsWeek = appts.filter((a) => (a.date || '') >= weekStart && (a.date || '') < weekEnd).length;
+  const weekStart = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay()); return vtLocalISO(dt); })();
+  const weekEnd   = (() => { const dt = new Date(); dt.setDate(dt.getDate() - dt.getDay() + 7); return vtLocalISO(dt); })();
+  /* p69: contadores da agenda sem encerrados (Cancelado/Faltou). */
+  const aptsWeek = appts.filter((a) => (a.date || '') >= weekStart && (a.date || '') < weekEnd && !/cancelado|faltou/i.test(a.status || '')).length;
   const aptsHoje = vtHojeList(appts, ats, patients, today);
-  const proximos = appts.filter((a) => (a.date || '') > today).sort((a, b) => (a.date || '').localeCompare(b.date || '') || vtCompareAppointments(a, b)).slice(0, 4);
+  const proximos = appts.filter((a) => (a.date || '') > today && !/cancelado|faltou/i.test(a.status || '')).sort((a, b) => (a.date || '').localeCompare(b.date || '') || vtCompareAppointments(a, b)).slice(0, 4);
 
-  // vacinas vencendo em 30 dias (P0-2): lê vaccines[patientId] — onde a
-  // aba Vacinar grava — ANTES de a.vacinas (legado, que a aba Vacinar
-  // nunca preenche); a segunda fonte só soma o que a primeira não tem.
+  // vacinas vencidas e vencendo em 30 dias (P0-2): lê
+  // vaccines[patientId] — onde a aba Vacinar grava — ANTES de
+  // a.vacinas (legado, que a aba Vacinar nunca preenche); a segunda
+  // fonte só soma o que a primeira não tem.
+  // p69 (Bloco 5): a próxima dose é GRAVADA em DD/MM/AAAA (vFmt do
+  // prontuário) e a leitura antiga comparava essa string BR com
+  // datas ISO — como texto, '05/01/2027' < '2026-12-20', então TUDO
+  // era descartado e o cartão nunca aparecia; e dose vencida era
+  // filtrada fora (prox < today). Agora a leitura normaliza BR e
+  // ISO para ISO antes de comparar, e VENCIDA entra no alerta —
+  // é justamente o caso que precisa de ação.
   const vacAlert = (() => {
     const limit = new Date(); limit.setDate(limit.getDate() + 30);
-    const limitISO = limit.toISOString().slice(0, 10);
+    const limitISO = vtLocalISO(limit);
+    const vacISO = (prox) => {
+      const s = String(prox || '').trim();
+      const mb = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (mb) return mb[3] + '-' + mb[2] + '-' + mb[1];
+      const mi = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return mi ? mi[0] : '';
+    };
     const res = [];
     const pushVac = (patientId, v) => {
-      const prox = v && (v.proxima || v.nextDate || v.proximaDose);
-      if (!prox || prox < today || prox > limitISO) return;
+      const iso = vacISO(v && (v.proxima || v.nextDate || v.proximaDose));
+      if (!iso || iso > limitISO) return;
       const p = patients.find((pt) => pt.id === patientId);
       if (!p) return;
-      res.push({ patient: p.name, tipo: v.tipo || v.nome || 'Vacina', proxima: prox });
+      res.push({ patient: p.name, tipo: v.tipo || v.nome || 'Vacina', proxima: iso, vencida: iso < today });
     };
     const vacMap = d.vaccines || {};
     Object.keys(vacMap).forEach((pid) => (vacMap[pid] || []).forEach((v) => pushVac(pid, v)));
     const seen = new Set(res.map((r) => r.patient + '|' + r.tipo + '|' + r.proxima));
     ats.forEach((a) => {
       (a.vacinas || []).forEach((v) => {
-        const key = ((patients.find((pt) => pt.id === a.patientId) || {}).name || '') + '|' + (v.tipo || 'Vacina') + '|' + (v.proxima || v.nextDate || v.proximaDose || '');
+        const key = ((patients.find((pt) => pt.id === a.patientId) || {}).name || '') + '|' + (v.tipo || 'Vacina') + '|' + vacISO(v.proxima || v.nextDate || v.proximaDose);
         if (!seen.has(key)) pushVac(a.patientId, v);
       });
     });
@@ -713,7 +745,7 @@ function Dashboard({ setActive }) {
 
   const kpis = [
     { icon: 'calendar', label: 'Hoje', value: String(aptsHoje.length), sub: `${aptsWeek} esta semana · ${appts.length} total`, go: 'agenda' },
-    { icon: 'paw', label: 'Pacientes ativos', value: String(patients.filter((p) => p.status !== 'Óbito').length), sub: `${patients.length} cadastrados`, go: 'pacientes' },
+    { icon: 'paw', label: 'Pacientes ativos', value: String(patients.filter((p) => !/óbito|inativo|arquivado/i.test(p.status || '')).length), sub: `${patients.length} cadastrados`, go: 'pacientes' },
     { icon: 'dollar', label: 'Faturamento do mês', value: money(fatMes), sub: `Custos: ${money(custoMes)} · Pago: ${money(fatMesPago)} · Pendente: ${money(fatMesPendente)}`, go: 'financas' },
     { icon: 'dollar', label: 'Recebido hoje', value: money(recebHoje), sub: aReceber > 0 ? `${money(aReceber)} pendente` : 'Sem pendências', go: 'financas' },
     { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${kpi.ticketN} atendimento(s) pago(s) no mês`, go: 'financas' },
@@ -782,17 +814,17 @@ function Dashboard({ setActive }) {
 
       {vacAlert.length > 0 && (
         <div className="vt-card vt-sec" style={{ marginBottom: 18, borderLeft: '3px solid #e09c3c' }}>
-          <h3 className="vt-sec-title" style={{ color: '#c97b10' }}>💉 Vacinas vencendo nos próximos 30 dias ({vacAlert.length})</h3>
+          <h3 className="vt-sec-title" style={{ color: '#c97b10' }}>💉 {vacAlert.some((v) => v.vencida) ? 'Vacinas vencidas e vencendo nos próximos 30 dias' : 'Vacinas vencendo nos próximos 30 dias'} ({vacAlert.length})</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 8 }}>
             {vacAlert.map((v, i) => {
               const parts = v.proxima.split('-');
               const dateStr = parts[2] + '/' + parts[1] + '/' + parts[0];
               return (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg)', borderRadius: 8, padding: '7px 12px', border: '1px solid #fbbf2440' }}>
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg)', borderRadius: 8, padding: '7px 12px', border: v.vencida ? '1px solid #e0533c55' : '1px solid #fbbf2440' }}>
                   <span style={{ fontSize: 20 }}>💉</span>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{v.patient}</div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>{v.tipo} · vence {dateStr}</div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>{v.tipo} · {v.vencida ? <span style={{ color: 'var(--red)', fontWeight: 700 }}>vencida em {dateStr}</span> : <>vence {dateStr}</>}</div>
                   </div>
                 </div>
               );

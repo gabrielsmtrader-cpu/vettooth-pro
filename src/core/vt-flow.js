@@ -37,7 +37,18 @@
       Math.floor(Math.random() * 1296).toString(36);
   }
 
-  function todayISO() { return new Date().toISOString().slice(0, 10); }
+  /* p69 (Bloco 5 — Tempo): "hoje" é o dia LOCAL do aparelho, não o
+     dia UTC. toISOString() vira o dia às 21h em São Paulo (UTC-3):
+     entre 21h e 23h59 o app inteiro (Dashboard, recebido hoje,
+     carimbo de baixa/pagamento) passava a viver no dia seguinte.
+     localISO monta a data pelos getters locais — mesma base do
+     todayBR() abaixo, que já era local. */
+  function localISO(d) {
+    d = d || new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function todayISO() { return localISO(new Date()); }
 
   function todayBR() {
     if (global.PR && global.PR.todayBR) return global.PR.todayBR();
@@ -223,12 +234,18 @@
         return (a.date && brToYM(a.date) === mes) ||
           (a.dataISO && String(a.dataISO).slice(0, 7) === mes);
       }).length;
+      /* p69 (Bloco 5): retorno = mesmo paciente finalizado em 2+
+         datas DISTINTAS. Antes contava atendimentos (2 no mesmo dia
+         — ex.: procedimento + retorno no mesmo dia — inflavam a
+         taxa como se fossem dois retornos). */
       var porPaciente = {};
       fin.forEach(function (a) {
-        if (a.patientId) porPaciente[a.patientId] = (porPaciente[a.patientId] || 0) + 1;
+        if (!a.patientId) return;
+        porPaciente[a.patientId] = porPaciente[a.patientId] || {};
+        porPaciente[a.patientId][atISOof(a)] = true;
       });
       var comAt = Object.keys(porPaciente).length;
-      var comRet = Object.keys(porPaciente).filter(function (k) { return porPaciente[k] > 1; }).length;
+      var comRet = Object.keys(porPaciente).filter(function (k) { return Object.keys(porPaciente[k]).length > 1; }).length;
       out.pacientesComAtendimento = comAt;
       out.pacientesComRetorno = comRet;
       out.taxaRetorno = comAt ? Math.round((comRet / comAt) * 100) : 0;
@@ -1295,13 +1312,22 @@
     var ticketInfo = ticketMedioInfo(recPeriodo);
     var ticketN = ticketInfo.visitas;
     var ticket = ticketInfo.ticket;
+    /* p69 (Bloco 5): taxa de retorno — só atendimento FINALIZADO
+       conta (antes entrava todo não-cancelado: agendado e em
+       andamento inflavam numerador e denominador), e retorno =
+       2+ datas DISTINTAS do mesmo paciente no período (dois
+       atendimentos no mesmo dia não são dois retornos). */
     var porPaciente = {};
     ats.filter(function (a) {
-      return a && a.status !== 'arquivado' && a.status !== 'cancelado' &&
+      return a && a.status === 'finalizado' &&
         (function () { var iso = atISOof(a); return iso >= start && iso <= end; })();
-    }).forEach(function (a) { if (a.patientId) porPaciente[a.patientId] = (porPaciente[a.patientId] || 0) + 1; });
+    }).forEach(function (a) {
+      if (!a.patientId) return;
+      porPaciente[a.patientId] = porPaciente[a.patientId] || {};
+      porPaciente[a.patientId][atISOof(a)] = true;
+    });
     var retornoDen = Object.keys(porPaciente).length;
-    var retornoNum = Object.keys(porPaciente).filter(function (k) { return porPaciente[k] > 1; }).length;
+    var retornoNum = Object.keys(porPaciente).filter(function (k) { return Object.keys(porPaciente[k]).length > 1; }).length;
     var taxaRetorno = retornoDen ? Math.round((retornoNum / retornoDen) * 100) : 0;
     var procMes = ats.filter(function (a) { return a && a.status === 'finalizado' && atISOof(a).slice(0, 7) === mes; }).length;
     return {
@@ -1320,6 +1346,8 @@
 
   global.vtFlow = {
     VERSION: VERSION,
+    localISO: localISO,
+    todayISO: todayISO,
     parseMoney: parseMoney,
     normalizarMethod: normalizarMethod,
     txPago: txPago,

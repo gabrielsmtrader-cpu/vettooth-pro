@@ -327,14 +327,31 @@
   function resolveColor(colorId) { return GCAL_EVENT_COLORS[colorId] || calColor || GCAL_DEFAULT_COLOR; }
 
   // lista eventos entre dois ISO (YYYY-MM-DD), inclusivo
+  // p69 (Bloco 5): PAGINA além da primeira página. Antes era
+  // maxResults=100 sem pageToken: numa janela longa (a Agenda pede
+  // 62 dias) com a agenda real cheia, todo evento depois do 100º
+  // sumia em silêncio da visão Mês. Agora segue o nextPageToken
+  // (páginas de 250; teto de segurança de 20 páginas = 5.000
+  // eventos). O escopo por conta da p65 (bindAccount/sessão) não
+  // muda: a paginação acontece dentro da mesma leitura.
   function listRange(startISO, endISO) {
     bindAccount();
     const timeMin = new Date(startISO + 'T00:00:00').toISOString();
     const end = new Date(endISO + 'T00:00:00'); end.setDate(end.getDate() + 1);
-    const params = new URLSearchParams({ timeMin, timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '100', fields: 'items(id,summary,description,location,start,end,colorId)' });
+    const base = { timeMin, timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250', fields: 'nextPageToken,items(id,summary,description,location,start,end,colorId)' };
+    const coletar = (pageToken, acc, pagina) => {
+      const params = new URLSearchParams(base);
+      if (pageToken) params.set('pageToken', pageToken);
+      return apiJson(API + '/calendars/primary/events?' + params.toString())
+        .then((r) => {
+          const itens = acc.concat(r.items || []);
+          if (r.nextPageToken && pagina < 20) return coletar(r.nextPageToken, itens, pagina + 1);
+          return itens;
+        });
+    };
     return fetchCalMeta()
-      .then(() => apiJson(API + '/calendars/primary/events?' + params.toString()))
-      .then((r) => (r.items || []).map(mapEvent).filter(Boolean));
+      .then(() => coletar('', [], 0))
+      .then((items) => items.map(mapEvent).filter(Boolean));
   }
 
   // converte evento do Google para o formato interno da agenda, preservando
@@ -344,7 +361,16 @@
     const e = it.end && (it.end.dateTime || it.end.date);
     if (!s) return null;
     const sd = new Date(s);
-    const date = sd.toISOString().slice(0, 10);
+    /* p69 (Bloco 5): a DATA sai dos getters LOCAIS, na mesma base da
+       HORA (getHours, logo abaixo). Antes a data era
+       sd.toISOString() (UTC): um evento às 22h de sábado em São
+       Paulo (UTC-3) virava 01h de domingo em UTC e caía no dia
+       seguinte na agenda. Evento de dia inteiro (start.date, sem
+       hora) usa a string como veio — new Date('2026-12-25') é
+       meia-noite UTC e os getters locais voltariam um dia. */
+    let date;
+    if (it.start.dateTime) { const p2 = (n) => String(n).padStart(2, '0'); date = sd.getFullYear() + '-' + p2(sd.getMonth() + 1) + '-' + p2(sd.getDate()); }
+    else date = String(it.start.date).slice(0, 10);
     const startH = it.start.dateTime ? sd.getHours() + sd.getMinutes() / 60 : 9;
     let dur = 1;
     if (it.start.dateTime && e) { const ed = new Date(e); dur = Math.max(0.5, (ed - sd) / 3600000); }
