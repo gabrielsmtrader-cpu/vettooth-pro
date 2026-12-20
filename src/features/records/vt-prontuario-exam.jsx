@@ -788,7 +788,11 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
   };
 
   /* tela de seleção */
-  if (view === 'pick') return <SpecialtyPicker models={models} onSelect={useModel} />;
+  /* p41: o seletor mostra só as especialidades escolhidas no
+     onboarding (contas com a marca). Sem a marca, o filtro devolve
+     a lista intacta — a trava/seleção da p37 não é tocada: o
+     filtro age só na LISTA do pick, nunca no modelo ativo. */
+  if (view === 'pick') return <SpecialtyPicker models={window.vtOnboardingFilterModels ? window.vtOnboardingFilterModels(models) : models} onSelect={useModel} />;
 
   /* ── MODELO LIVRE ── */
   if (activeId === 'livre') {

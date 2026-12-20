@@ -61,7 +61,7 @@ window.VtStore = (function () {
     'callbackPrefs', 'catCustom', 'clinic', 'consultInclude', 'consultRoteiros',
     'customConsultModels', 'docTemplates', 'estoqueCfg', 'financeiroCfg',
     'integrations', 'integrationsCfg', 'lgpdCfg',
-    'notifCfg', 'odontoCfg', 'odontoDxCfg', 'odontoFindings', 'odontoHistory',
+    'notifCfg', 'onboardingCfg', 'saasAssinatura', 'odontoCfg', 'odontoDxCfg', 'odontoFindings', 'odontoHistory',
     'odontoGraficos', 'payCfg', 'precos', 'securityCfg', 'signatures',
     'splitCfg', 'sysCfg', 'vtConfig',
   ];
@@ -494,7 +494,12 @@ window.VtStore = (function () {
       perms: ['Administrador'], phone: n.phone, crmv: n.crmv, crmvUF: n.crmvUF,
       specialty: n.specialty, cpfCnpj: n.cpfCnpj, role: 'user', status: 'ativo', createdAt: Date.now(),
     };
-    db.data[key] = emptyData();
+    /* p41: conta NOVA nasce com o assistente de primeiro acesso
+       pendente. A marca mora no workspace (viaja na sincronização)
+       e é o gatilho do onboarding — contas que já existiam nunca a
+       recebem, logo nunca veem o assistente nem o filtro de
+       especialidades do atendimento. */
+    db.data[key] = Object.assign(emptyData(), { onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
     saveDB(db);
     setSession(key);
     try {
@@ -667,6 +672,22 @@ window.VtStore = (function () {
     if (!key) return null;
     const db = loadDB();
     return db.users[key] ? publicUser(db.users[key]) : null;
+  }
+
+  /* p41: dados do cadastro do usuário logado para o pré-preenchimento
+     do onboarding — inclui o cpfCnpj, que o publicUser NÃO expõe
+     (a UI de perfil não lê documento). Uso interno do assistente. */
+  function signupProfile() {
+    const key = localStorage.getItem(SESSION_KEY);
+    if (!key) return {};
+    const db = loadDB();
+    const u = db.users[key];
+    if (!u) return {};
+    return {
+      name: u.name || '', clinic: u.clinic || '', phone: u.phone || '',
+      crmv: u.crmv || '', crmvUF: u.crmvUF || '', specialty: u.specialty || '',
+      cpfCnpj: u.cpfCnpj || '',
+    };
   }
 
   // ---- dados do app por usuário ----
@@ -997,5 +1018,5 @@ window.VtStore = (function () {
     clearSession();
   }
 
-  return { register, validateSignup, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, validateSignup, login, loginGoogle, logout, currentUser, signupProfile, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
 })();

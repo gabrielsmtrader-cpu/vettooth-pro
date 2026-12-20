@@ -5129,6 +5129,12 @@ function EspecialidadesTab() {
   const [sel, setSel] = vtUseState(null); // id do modelo em edição
   const [form, setForm] = vtUseState(null); // campos do form
   const [newMode, setNewMode] = vtUseState(false);
+  /* p41: especialidades exibidas no atendimento (marca do
+     onboarding). Só existe em contas que passaram pelo
+     assistente de primeiro acesso; nas demais, nada muda. */
+  const obCfg = window.vtOnboardingCfg ? window.vtOnboardingCfg() : null;
+  const [obSel, setObSel] = vtUseState(() => (obCfg && Array.isArray(obCfg.specialties)) ? obCfg.specialties.slice() : []);
+  const toggleOb = (id) => { const next = obSel.indexOf(id) >= 0 ? obSel.filter((x) => x !== id) : [...obSel, id]; setObSel(next); if (window.vtOnboardingSaveCfg) window.vtOnboardingSaveCfg({ specialties: next }); };
 
   const refresh = () => setModels(getModels());
 
@@ -5176,6 +5182,16 @@ function EspecialidadesTab() {
         <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Especialidades de consulta</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize nome, ícone e cor de cada especialidade. Crie novas especialidades para o picker de consulta.</p></div>
         <button className="vt-btn-primary" onClick={openNew}><VtIcon name="plus" size={15} /> Nova especialidade</button>
       </div>
+
+      {obCfg ? (
+        <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+          <h3 className="vt-sec-title" style={{ marginTop: 0 }}>Especialidades exibidas no atendimento</h3>
+          <p className="vt-muted" style={{ margin: '4px 0 10px', fontSize: 13 }}>Definidas no assistente de primeiro acesso. O seletor de modelo de consulta do atendimento mostra somente as marcadas (o Modelo Livre fica sempre disponível).</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+            {models.filter((m) => m.id !== 'livre').map((m) => { const on = obSel.indexOf(m.id) >= 0; return (<button key={m.id} className={`pr-check${on ? ' on' : ''}`} onClick={() => toggleOb(m.id)}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{m.label}</button>); })}
+          </div>
+        </div>
+      ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, marginBottom: 20 }}>
         {models.map((m) => {

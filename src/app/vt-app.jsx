@@ -1003,6 +1003,11 @@ function App() {
   const [focusIA, setFocusIA] = useState(null);
   const [dataVer, setDataVer] = useState(0);
   const [pinLocked, setPinLocked] = useState(false);
+  /* p41: assistente de primeiro acesso — abre sobre o dashboard
+     quando o workspace traz a marca de onboarding pendente
+     (contas novas; contas antigas nunca têm a marca). */
+  const [obShow, setObShow] = useState(false);
+  useEffect(() => { if (user && window.vtOnboardingPending && window.vtOnboardingPending()) setObShow(true); }, [user ? user.email : null]);
   const [adminOpen, setAdminOpen] = useState(false);
   const [rolePreview, setRolePreview] = useState(null); // p42: prévia de roles — só visão
   const flush = active === 'odontograma';
@@ -1125,6 +1130,7 @@ function App() {
           {active === 'ia' && <IAModule key={'ia-'+(focusIA?.patientId||'x')+'-'+dataVer} initialPrompt={focusIA?.prompt} contextPatientId={focusIA?.patientId} />}
         </main>
         {adminOpen && !isOdonto && typeof AdminPanel !== 'undefined' && <AdminPanel actor={user} onClose={() => setAdminOpen(false)} onPreview={entrarPrevia} onSelfUpdated={() => { const u = window.VtStore.currentUser(); if (u) setUser(u); }} />}
+        {obShow && window.VtOnboardingOverlay ? <window.VtOnboardingOverlay onDone={() => setObShow(false)} /> : null}
       </div>
     </div>
   );
