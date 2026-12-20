@@ -750,12 +750,12 @@ function Dashboard({ setActive }) {
     { icon: 'dollar', label: 'Recebido hoje', value: money(recebHoje), sub: aReceber > 0 ? `${money(aReceber)} pendente` : 'Sem pendências', go: 'financas' },
     { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${kpi.ticketN} atendimento(s) pago(s) no mês`, go: 'financas' },
     { icon: 'tooth', label: 'Procedimentos/mês', value: String(procMes), sub: `${procMes} finalizados no mês`, go: 'atendimentos' },
-    { icon: 'chart', label: 'Taxa de retorno', value: taxaRetorno + '%', sub: `${comRetorno} de ${retornoDen} pacientes no mês`, go: 'relatorios' },
+    { icon: 'chart', label: 'Taxa de retorno', value: taxaRetorno + '%', sub: `${comRetorno} de ${retornoDen} ${retornoDen === 1 ? 'paciente' : 'pacientes'} no mês`, go: 'relatorios' },
     { icon: 'box', label: 'Estoque crítico', value: String(lowStock.length), sub: itensCrit.length > 0 ? `${itensCrit.length} zerado(s)` : 'Verifique itens', go: 'insumos' },
   ];
 
-  const statusColor = (s) => s === 'confirmado' || s === 'finalizado' || s === 'Realizado' ? '#27a871' : s === 'cancelado' || s === 'Cancelado' ? '#e0533c' : s === 'em_andamento' ? '#14a8a0' : '#e09c3c';
-  const statusLabel = (s) => s === 'confirmado' ? 'Confirmado' : s === 'cancelado' || s === 'Cancelado' ? 'Cancelado' : s === 'finalizado' || s === 'Realizado' ? 'Realizado' : s === 'em_andamento' ? 'Em andamento' : 'Aguardando';
+  const statusColor = (s) => { const k = (s || '').toLowerCase(); return k === 'confirmado' || k === 'finalizado' || k === 'realizado' ? '#27a871' : k === 'cancelado' ? '#e0533c' : k === 'em_andamento' || k === 'em andamento' ? '#14a8a0' : '#e09c3c'; };
+  const statusLabel = (s) => { const k = (s || '').toLowerCase(); return k === 'confirmado' ? 'Confirmado' : k === 'cancelado' ? 'Cancelado' : k === 'finalizado' || k === 'realizado' ? 'Realizado' : k === 'em_andamento' || k === 'em andamento' ? 'Em andamento' : 'Aguardando'; };
 
   return (
     <div>
@@ -894,7 +894,7 @@ function Dashboard({ setActive }) {
                   <b>{a.patientName || patName(a.patientId) || 'Paciente'}</b>
                   <i>{a.type || 'Atendimento'}{a.procedure ? ' · ' + a.procedure : ''}</i>
                 </div>
-                <span className="vt-act-meta">{fmtDate(a.date)}{a.status ? <em className={`vt-act-st ${a.status}`}>{a.status === 'finalizado' ? 'Finalizado' : a.status === 'arquivado' ? 'Arquivado' : 'Em andamento'}</em> : null}</span>
+                <span className="vt-act-meta">{fmtDate(a.date)}{a.status ? <em className={`vt-act-st ${a.status}`}>{window.vtAtStatusLabel ? window.vtAtStatusLabel(a.status) : (a.status === 'finalizado' ? 'Finalizado' : a.status === 'arquivado' ? 'Arquivado' : 'Em andamento')}</em> : null}</span>
               </button>
             ))}
           </div>

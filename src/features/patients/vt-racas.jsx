@@ -5,14 +5,14 @@
 window.VT_ESPECIES_BASE = ['Cão', 'Gato', 'Cavalo', 'Bovino', 'Ave', 'Coelho', 'Roedor', 'Réptil'];
 
 window.VT_RACAS_BASE = {
-  'Cão': ['SRD (vira-lata)', 'Labrador', 'Golden Retriever', 'Poodle', 'Bulldog Francês', 'Shih Tzu', 'Yorkshire', 'Pastor Alemão', 'Rottweiler', 'Pinscher', 'Lhasa Apso', 'Border Collie', 'Maltês', 'Pug', 'Dachshund (salsicha)', 'Spitz Alemão (Lulu)', 'Beagle', 'Chihuahua', 'Boxer', 'Akita'],
-  'Gato': ['SRD (vira-lata)', 'Persa', 'Siamês', 'Maine Coon', 'Angorá', 'Ragdoll', 'British Shorthair', 'Bengal', 'Sphynx', 'Exótico'],
-  'Cavalo': ['Mangalarga Marchador', 'Crioulo', 'Quarto de Milha', 'Puro Sangue Inglês', 'Árabe', 'Andaluz', 'Campolina', 'Brasileiro de Hipismo', 'Apaloosa', 'Lusitano'],
-  'Bovino': ['Nelore', 'Holandesa', 'Girolando', 'Angus', 'Brahman', 'Gir', 'Jersey', 'Senepol'],
-  'Ave': ['Calopsita', 'Periquito', 'Papagaio', 'Canário', 'Agapornis', 'Galinha', 'Arara'],
+  'Cão': ['SRD (vira-lata)', 'Labrador', 'Golden Retriever', 'Poodle', 'Bulldog Francês', 'Shih Tzu', 'Yorkshire', 'Pastor Alemão', 'Rottweiler', 'Pinscher', 'Lhasa Apso', 'Border Collie', 'Maltês', 'Pug', 'Dachshund (salsicha)', 'Spitz Alemão (Lulu)', 'Beagle', 'Chihuahua', 'Boxer', 'Akita', 'Fox Paulistinha', 'Schnauzer', 'Cocker Spaniel', 'Husky Siberiano', 'Cavalier King Charles', 'Fila Brasileiro'],
+  'Gato': ['SRD (vira-lata)', 'Persa', 'Siamês', 'Maine Coon', 'Angorá', 'Ragdoll', 'British Shorthair', 'Bengal', 'Sphynx', 'Exótico', 'Pelo Curto Brasileiro'],
+  'Cavalo': ['SRD (sem raça definida)', 'Mangalarga Marchador', 'Crioulo', 'Quarto de Milha', 'Puro Sangue Inglês', 'Árabe', 'Andaluz', 'Campolina', 'Brasileiro de Hipismo', 'Apaloosa', 'Lusitano', 'Paint Horse', 'Bretão', 'Friesian'],
+  'Bovino': ['SRD (sem raça definida)', 'Nelore', 'Holandesa', 'Girolando', 'Angus', 'Brahman', 'Gir', 'Jersey', 'Senepol'],
+  'Ave': ['SRD (sem raça definida)', 'Calopsita', 'Periquito', 'Papagaio', 'Canário', 'Agapornis', 'Galinha', 'Arara'],
   'Coelho': ['Mini Lop', 'Angorá', 'Holandês', 'Rex', 'Fuzzy Lop', 'SRD'],
-  'Roedor': ['Hamster Sírio', 'Hamster Anão', 'Porquinho-da-índia', 'Gerbil', 'Chinchila', 'Rato Twister'],
-  'Réptil': ['Jabuti', 'Tartaruga d\u2019água', 'Iguana', 'Gecko Leopardo', 'Jiboia'],
+  'Roedor': ['SRD (sem raça definida)', 'Hamster Sírio', 'Hamster Anão', 'Porquinho-da-índia', 'Gerbil', 'Chinchila', 'Rato Twister'],
+  'Réptil': ['SRD (sem raça definida)', 'Jabuti', 'Tartaruga d\u2019água', 'Iguana', 'Gecko Leopardo', 'Jiboia'],
 };
 
 /* cores por raça (quando relevante) e por espécie (fallback) */
@@ -57,7 +57,7 @@ window.VT_PORTE_RACA = {
   'Pastor Alemão': 'Grande', 'Rottweiler': 'Grande', 'Pinscher': 'Mini',
   'Lhasa Apso': 'Pequeno', 'Border Collie': 'Médio', 'Maltês': 'Mini',
   'Pug': 'Pequeno', 'Dachshund (salsicha)': 'Pequeno', 'Spitz Alemão (Lulu)': 'Pequeno',
-  'Beagle': 'Médio', 'Chihuahua': 'Mini', 'Boxer': 'Grande', 'Akita': 'Grande',
+  'Beagle': 'Médio', 'Chihuahua': 'Mini', 'Boxer': 'Grande', 'Akita': 'Grande', 'Fox Paulistinha': 'Pequeno', 'Schnauzer': 'Médio', 'Cocker Spaniel': 'Médio', 'Husky Siberiano': 'Grande', 'Cavalier King Charles': 'Pequeno', 'Fila Brasileiro': 'Grande',
 };
 window.VT_PORTE_ESPECIE = { 'Gato': 'Pequeno', 'Cavalo': 'Grande', 'Bovino': 'Gigante', 'Coelho': 'Mini', 'Roedor': 'Mini', 'Ave': 'Mini', 'Réptil': 'Pequeno' };
 window.vtPorteFor = function (esp, raca) { return window.VT_PORTE_RACA[raca] || window.VT_PORTE_ESPECIE[esp] || ''; };

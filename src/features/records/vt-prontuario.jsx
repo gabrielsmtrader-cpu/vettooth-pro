@@ -313,7 +313,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
   if (p.allergies && p.allergies.length) alerts.push(['red', 'Alergia: ' + p.allergies.join(', ')]);
   if (p.diseases && p.diseases.length) alerts.push(['amber', 'Doença crônica: ' + p.diseases.join(', ')]);
   if (p.meds && p.meds.length) alerts.push(['teal', 'Uso contínuo: ' + p.meds.join(', ')]);
-  if (p.risk && p.risk !== 'Baixo') alerts.push(['amber', 'Risco anestésico ' + p.risk.toLowerCase() + ' · ' + p.asa]);
+  if (p.risk && p.risk !== 'Baixo') alerts.push(['amber', 'Risco anestésico ' + p.risk.toLowerCase() + ' · ' + ((window.vtAsaCurto && window.vtAsaCurto(p.asa)) || p.asa || '')]);
   if (p.aggressive) alerts.push(['red', 'Paciente agressivo']);
   if (p.status === 'Óbito') alerts.push(['muted', 'Óbito registrado']);
 
@@ -359,7 +359,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
 
   const meta = [
     ['Espécie', p.species], ['Raça', p.breed], ['Sexo', p.sex + (p.neutered ? ' · castrado' : '')],
-    ['Idade', window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)], ['Nascimento', p.birth || '—'], ['Peso atual', at.weight || p.weight || '—'],
+    ['Idade', window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)], ['Nascimento', p.birth || '—'], ['Peso atual', (window.vtPesoDisplay ? (window.vtPesoDisplay(at.weight) || window.vtPesoDisplay(p.weight)) : (at.weight || p.weight)) || '—'],
     ['Responsável', p.owner], (p.property && p.property.name ? ['Propriedade', p.property.name] : ['Convênio', p.plan || '—']),
     ['Veterinário', at.vet.replace('M.V. ', '')], ['Data', at.date + ' · ' + at.time],
     ...(ownerPhone ? [['Tel. responsável', ownerPhone]] : []),
@@ -368,8 +368,8 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
     ...(ownerEmail ? [['E-mail do responsável', ownerEmail]] : []),
     ...(ownerAddr  ? [['Endereço', ownerAddr]]          : []),
   ];
-  const statusCls = at.status === 'finalizado' ? 'finalizado' : at.status === 'arquivado' ? 'arquivado' : 'andamento';
-  const statusLbl = at.status === 'finalizado' ? 'Finalizado' : at.status === 'arquivado' ? 'Arquivado' : 'Em andamento';
+  const statusCls = at.status === 'finalizado' ? 'finalizado' : at.status === 'arquivado' ? 'arquivado' : at.status === 'agendado' ? 'agendado' : 'andamento';
+  const statusLbl = window.vtAtStatusLabel ? window.vtAtStatusLabel(at.status) : (at.status === 'finalizado' ? 'Finalizado' : at.status === 'arquivado' ? 'Arquivado' : 'Em andamento');
 
   // Rodada Documentos (Parte 3): saíram os botões "Salvar" (redundante
   // com o autosave com debounce — a ação chamava o mesmo onCommit que
@@ -425,7 +425,7 @@ function PrHeader({ at, patient, saving, onBack, onAction, go, tab, backLabel, o
         ))}
         <button className="pr-qbtn" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff', border: 'none' }}
           onClick={() => window.vtOpenIA && window.vtOpenIA(
-            `Paciente: ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${at.weight || p.weight || '?'}kg). Motivo da consulta: ${at.motivo || 'não informado'}. Queixa: ${at.queixa || 'não informada'}. Diagnóstico: ${(at.diag && at.diag.principal) || 'em avaliação'}. Sugira plano terapêutico e orientações pós-procedimento.`,
+            `Paciente: ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${(window.vtPesoDisplay ? (window.vtPesoDisplay(at.weight) || window.vtPesoDisplay(p.weight)) : '') || at.weight || p.weight || '?'}). Motivo da consulta: ${at.motivo || 'não informado'}. Queixa: ${at.queixa || 'não informada'}. Diagnóstico: ${(at.diag && at.diag.principal) || 'em avaliação'}. Sugira plano terapêutico e orientações pós-procedimento.`,
             p.id
           )}>
           <VtIcon name="spark" size={15} /> VetIA
@@ -454,7 +454,7 @@ function PrResumo({ at, patient, history, weights, go, vaccines }) {
   const totalGasto = atsFinalizados.reduce((s, h) => s + (Number(h.valorTotal) || 0), 0);
   const tiles = [
     ['Último atendimento', history[0] ? history[0].date : '—', history[0] ? history[0].title : 'Nenhum'],
-    ['Último peso', lastWeight ? lastWeight.weight : (patient.weight || '—'), lastWeight ? 'ECC ' + lastWeight.score + '/9' : ''],
+    ['Último peso', (window.vtPesoDisplay ? window.vtPesoDisplay(lastWeight ? lastWeight.weight : patient.weight) : (lastWeight ? lastWeight.weight : patient.weight)) || '—', lastWeight ? 'ECC ' + lastWeight.score + '/9' : ''],
     ['Última vacina', (last(['Vacinas']) || {}).date || '—', (last(['Vacinas']) || {}).title || 'Sem registro'],
     ['Último exame', (last(['Exames']) || {}).date || '—', (last(['Exames']) || {}).title || 'Sem registro'],
     ['Último procedimento', (last(['Procedimentos']) || {}).date || '—', (last(['Procedimentos']) || {}).title || 'Sem registro'],
@@ -497,7 +497,7 @@ function PrResumo({ at, patient, history, weights, go, vaccines }) {
             <div className="vt-clin-row"><span>Doenças pré-existentes</span><Chips items={patient.diseases} empty="Nenhuma" tone="amber" /></div>
             <div className="vt-clin-row"><span>Alergias</span><Chips items={patient.allergies} empty="Nenhuma" tone="red" /></div>
             <div className="vt-clin-row"><span>Medicamentos contínuos</span><Chips items={patient.meds} empty="Nenhum" tone="teal" /></div>
-            <div className="vt-clin-row"><span>Risco anestésico</span><span className="vt-tag amber">{patient.asa} · {patient.risk}</span></div>
+            <div className="vt-clin-row"><span>Risco anestésico</span><span className="vt-tag amber">{(window.vtAsaCurto && window.vtAsaCurto(patient.asa)) || patient.asa} · {patient.risk}</span></div>
           </div>
         </div>
         <div className="vt-stack">

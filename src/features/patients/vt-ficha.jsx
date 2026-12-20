@@ -27,7 +27,7 @@ function PesoTab({ p, weights, onAdd, onNew }) {
           <h4 className="vt-sec-title" style={{ fontSize: 15 }}>Registros</h4>
           <div className="fc-weight-list">
             {sorted.slice().reverse().map((w, i) => (
-              <div key={i} className="fc-weight-row"><span><b>{w.weight}</b> · ECC {w.score}</span><span className="vt-muted">{w.date}</span></div>
+              <div key={i} className="fc-weight-row"><span><b>{(window.vtPesoDisplay && window.vtPesoDisplay(w.weight)) || w.weight}</b> · ECC {w.score}</span><span className="vt-muted">{w.date}</span></div>
             ))}
             {weights.length === 0 && <p className="vt-empty">Nenhum peso registrado.</p>}
           </div>

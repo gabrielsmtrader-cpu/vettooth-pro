@@ -405,10 +405,10 @@ function DocClinicHeader({ c, accent, layout }) {
 /* ---- bloco de identificação do paciente ---- */
 function DocPatientInfo({ patient, at, accent }) {
   const idade = (window.vtAgeText ? window.vtAgeText(patient) : '') || patient.idade || (window.ageFrom ? window.ageFrom(patient.birth) : '') || '—';
-  const examPeso = at && at.exam && at.exam.peso ? at.exam.peso + ' kg' : null;
+  const examPeso = at && at.exam && at.exam.peso ? (window.vtPesoDisplay ? window.vtPesoDisplay(at.exam.peso) : at.exam.peso) : null;
   const pairFields = [
     ['Paciente', patient.name], ['Espécie', patient.species], ['Raça', patient.breed || '—'],
-    ['Sexo', patient.sex || '—'], ['Peso', examPeso || at.weight || patient.weight || '—'], ['Idade', idade],
+    ['Sexo', patient.sex || '—'], ['Peso', examPeso || (window.vtPesoDisplay ? window.vtPesoDisplay(at && at.weight) : (at && at.weight)) || (window.vtPesoDisplay ? window.vtPesoDisplay(patient.weight) : patient.weight) || '—'], ['Idade', idade],
   ];
   return (
     <div style={{ fontSize: 12.5, marginBottom: 18, padding: '10px 14px', background: accent + '10', borderRadius: 6, borderLeft: '3px solid ' + accent }}>
@@ -740,7 +740,7 @@ function vtProntuarioDocHTML(patient, history) {
   if (p.allergies && p.allergies.length) alerts.push('Alergia: ' + p.allergies.join(', '));
   if (p.diseases && p.diseases.length) alerts.push('Doença crônica: ' + p.diseases.join(', '));
   if (p.meds && p.meds.length) alerts.push('Uso contínuo: ' + p.meds.join(', '));
-  if (p.risk && p.risk !== 'Baixo') alerts.push('Risco anestésico ' + p.risk + (p.asa ? ' · ' + p.asa : ''));
+  if (p.risk && p.risk !== 'Baixo') alerts.push('Risco anestésico ' + p.risk + (p.asa ? ' · ' + ((window.vtAsaCurto && window.vtAsaCurto(p.asa)) || p.asa) : ''));
   const evs = history || [];
   const evHtml = evs.length ? evs.map((h) => `
       <div style="border-bottom:1px solid #e5e7eb;padding:8px 0">
@@ -765,7 +765,7 @@ function vtProntuarioDocHTML(patient, history) {
     <h1 style="text-align:center;font-size:17px;letter-spacing:1px;color:${navy};text-decoration:underline;margin:20px 0 14px">PRONTUÁRIO DO PACIENTE</h1>
     <div style="background:#f4f9f9;border-left:3px solid ${teal};padding:10px 14px;font-size:12.5px;line-height:1.9">
       ${field('Nome', p.name)}${field('Espécie', p.species)}${field('Raça', p.breed)}${field('Sexo', p.sex)}<br>
-      ${field('Idade', idade)}${field('Peso', p.weight)}${field('Nascimento', p.birth)}${field('Microchip', p.chip)}<br>
+      ${field('Idade', idade)}${field('Peso', (window.vtPesoDisplay ? window.vtPesoDisplay(p.weight) : p.weight))}${field('Nascimento', p.birth)}${field('Microchip', p.chip)}<br>
       ${field('Responsável', p.owner)}${field('CPF', ownerCpf)}${field('Fone', ownerPhone)}${field('Endereço', ownerAddr)}
     </div>
     ${alerts.length ? `<div style="margin-top:12px;background:#fef2f2;border-left:4px solid #dc2626;padding:8px 12px;font-size:12.5px"><b>Alertas:</b> ${vtDocEsc(alerts.join(' · '))}</div>` : ''}

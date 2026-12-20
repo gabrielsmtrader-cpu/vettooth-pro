@@ -956,7 +956,7 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     // "Peso atual" da anamnese (removido nesta rodada) continua
     // visível aqui — e segue no histórico de sinais vitais da ficha
     // via vtPatientVitals (que lê at.weight dos atendimentos).
-    if (at.weight) legacyRows.push(['Peso registrado na consulta (campo antigo)', at.weight]);
+    if (at.weight) legacyRows.push(['Peso registrado na consulta (campo antigo)', (window.vtPesoDisplay ? window.vtPesoDisplay(at.weight) : at.weight)]);
     if (at.diagDiferenciais) legacyRows.push(['Diagnósticos diferenciais', at.diagDiferenciais]);
     if (at.diagPresuntivo) legacyRows.push(['Diagnóstico presuntivo', at.diagPresuntivo]);
     if (at.conduta) legacyRows.push(['Conduta / tratamento', at.conduta]);

@@ -86,6 +86,49 @@ function vtFormatWeight(n) {
   if (n == null || isNaN(n)) return '';
   return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' kg';
 }
+/* p73 (Bloco 7): exibição de peso a partir do valor GRAVADO — fonte
+   única. O gravado canônico já é "4,5 kg" (vtFormatWeight), mas
+   registros legados guardam "5,3"/"10" (sem unidade) e o PesoModal
+   grava "850 g"; telas que somavam " kg" por conta própria produziam
+   "30,0 kg kg" e as que mostravam o cru exibiam sem unidade. Aqui:
+   lê com o vtParseWeight, trata gramas como o vtParsePesoKg já faz
+   ("850 g" → 0,9 kg) e devolve SEMPRE "N,N kg". Ilegível → devolve a
+   string crua (nunca inventa número); vazio → ''. */
+function vtPesoDisplay(v) {
+  if (v == null || v === '') return '';
+  const s = String(v).trim();
+  if (!s) return '';
+  const gramas = /g\s*$/i.test(s) && !/kg\s*$/i.test(s);
+  const n = vtParseWeight(s);
+  if (n == null) return s;
+  return vtFormatWeight(gramas ? n / 1000 : n);
+}
+/* p73 (Bloco 7): rótulo ÚNICO do status do atendimento — a ficha, o
+   PDF da ficha, o cabeçalho do prontuário e a Atividade recente do
+   Dashboard achatavam tudo que não era 'finalizado' em "Em andamento"
+   (atendimento 'agendado' aparecia como em andamento). Vocabulário =
+   o dos pills de vt-atendimentos (statusCard). */
+function vtAtStatusLabel(s) {
+  switch (s) {
+    case 'finalizado': return 'Concluído';
+    case 'em_andamento': case 'em-andamento': return 'Em andamento';
+    case 'agendado': return 'Agendado';
+    case 'confirmado': return 'Confirmado';
+    case 'aguardando': return 'Aguardando';
+    case 'arquivado': return 'Arquivado';
+    case 'cancelado': return 'Cancelado';
+    default: return s ? String(s) : 'Agendado';
+  }
+}
+/* p73 (Bloco 7): ASA em UM formato só — o curto ('ASA I'…'ASA VI', o
+   dos ASA_CLASSES e o que ficha/PDF comparam). Os selects do cadastro
+   ofereciam o rótulo longo ("ASA I — Saudável") e o gravavam ao
+   tocar; aqui o longo vira curto na leitura e na gravação. Sem
+   correspondência → ''. */
+function vtAsaCurto(v) {
+  const m = String(v == null ? '' : v).match(/ASA\s*([IVX]+)/i);
+  return m ? 'ASA ' + m[1].toUpperCase() : '';
+}
 function vtWeightMax(species) {
   const s = (species || '').toLowerCase();
   if (s.includes('cão') || s.includes('cao') || s.includes('gato') || s.includes('canin') || s.includes('felin')) return 100;
@@ -490,7 +533,7 @@ Object.assign(window, {
   validCPF, validCNPJ, validEmail, vtValidDateBR, vtValidUF, vtPhoneComplete, vtCepComplete, vtChipComplete, VT_UFS, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
   vtNormNome, vtNomeEq, vtPacienteUnicoPorNome, vtTxDoPaciente, vtEventoDoPaciente, vtCidadeDoResponsavel,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
-  vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
+  vtParseWeight, vtFormatWeight, vtPesoDisplay, vtAtStatusLabel, vtAsaCurto, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });
 
 /* ---------------- toast global ---------------- */

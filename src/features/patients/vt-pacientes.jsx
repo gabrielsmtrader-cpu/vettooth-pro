@@ -86,7 +86,7 @@ function PatientsList({ patients, onOpen, onNew }) {
   return (
     <div>
       <div className="vt-page-head vt-head-row">
-        <div><h1>Pacientes</h1><p>{patients.length} animais cadastrados · {list.length} no filtro</p></div>
+        <div><h1>Pacientes</h1><p>{patients.length} {patients.length === 1 ? 'animal cadastrado' : 'animais cadastrados'} · {list.length} no filtro</p></div>
         <button className="vt-btn-primary" onClick={onNew}><VtIcon name="plus" size={17} /> Novo paciente</button>
       </div>
       <div className="vt-toolbar-row" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -422,6 +422,8 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
   const clinica = (window.VtStore && window.VtStore.getClinica && window.VtStore.getClinica()) || {};
   const nomeCli = clinica.nome || 'VetTooth Pro';
   const last = history[0] || {};
+  const pesoD = window.vtPesoDisplay ? window.vtPesoDisplay(p.weight) : (p.weight || '');
+  const asaC = window.vtAsaCurto ? window.vtAsaCurto(p.asa) : (p.asa || '');
   const addrOwner = ownerData.address ? [ownerData.address.street, ownerData.address.num, ownerData.address.district, ownerData.address.city, ownerData.address.state].filter(Boolean).join(', ') : '';
   const tag = (label, val) => val ? `<tr><td style="color:#555;width:140px;padding:3px 8px 3px 0">${label}</td><td style="padding:3px 0"><b>${val}</b></td></tr>` : '';
   const propBlock = (p.species === 'Cavalo' && p.property && p.property.name) ? `
@@ -439,7 +441,7 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
       <td style="padding:5px 8px">${h.date || '—'}</td>
       <td style="padding:5px 8px">${h.type || 'Atendimento'}</td>
       <td style="padding:5px 8px">${(h.vet || '').replace('M.V. ', '')}</td>
-      <td style="padding:5px 8px">${h.status === 'finalizado' ? '✅ Concluído' : '⏳ Andamento'}</td>
+      <td style="padding:5px 8px">${h.status === 'finalizado' ? '✅ Concluído' : h.status === 'cancelado' ? '✖ Cancelado' : '⏳ ' + (window.vtAtStatusLabel ? window.vtAtStatusLabel(h.status) : 'Andamento')}</td>
     </tr>`).join('');
   const internalBlock = includeInternal && p.obsInterna ? `
     <div style="background:#fff3f3;border:1px solid #fca5a5;border-radius:8px;padding:12px 16px;margin:16px 0">
@@ -451,18 +453,18 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
     <div style="display:flex;align-items:center;gap:20px;margin-bottom:24px;border-bottom:2px solid #14a8a0;padding-bottom:16px">
       <div style="width:56px;height:56px;border-radius:50%;background:#14a8a0;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center">${p.name[0]}</div>
       <div><h1 style="margin:0;font-size:22px">${p.name} <span style="font-size:14px;color:#777">${window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</span></h1>
-        <p style="margin:4px 0 0;font-size:14px;color:#555">${p.species} · ${p.breed} · ${p.sex}${p.neutered ? ' (castrado)' : ''} · ${p.weight || '—'} · Responsável: ${p.owner}</p>
+        <p style="margin:4px 0 0;font-size:14px;color:#555">${p.species} · ${p.breed} · ${p.sex}${p.neutered ? ' (castrado)' : ''} · ${pesoD || '—'} · Responsável: ${p.owner}</p>
       </div>
       <div style="margin-left:auto;text-align:right;font-size:12px;color:#777"><b>${nomeCli}</b><br>Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
     </div>
     ${(p.allergies || []).length ? `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:10px 14px;margin-bottom:16px;border-radius:0 6px 6px 0"><b style="color:#dc2626">⚠ Alergias:</b> ${p.allergies.join(', ')}</div>` : ''}
-    ${p.asa && p.asa !== 'ASA I' ? `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:10px 14px;margin-bottom:16px;border-radius:0 6px 6px 0"><b style="color:#d97706">⚠ Risco Anestésico: ${p.asa}</b></div>` : ''}
+    ${asaC && asaC !== 'ASA I' ? `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:10px 14px;margin-bottom:16px;border-radius:0 6px 6px 0"><b style="color:#d97706">⚠ Risco Anestésico: ${asaC}</b></div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
       <div style="background:#f8fffe;border-radius:8px;padding:14px 16px">
         <b style="font-size:13px;text-transform:uppercase;color:#14a8a0">Dados do Paciente</b>
         <table style="margin-top:8px;font-size:13px;border-collapse:collapse;width:100%">
           ${tag('Nascimento', p.birth)} ${tag('Porte', p.size)} ${tag('Pelagem', p.color)}
-          ${tag('Microchip', p.chip)} ${tag('RGA', p.rga)} ${tag('ASA', p.asa)}
+          ${tag('Microchip', p.chip)} ${tag('RGA', p.rga)} ${tag('ASA', asaC)}
           ${tag('Convênio', p.plan && p.plan !== '—' ? p.plan : '')}
           ${(p.diseases || []).length ? tag('Doenças crônicas', p.diseases.join(', ')) : ''}
           ${(p.meds || []).length ? tag('Uso contínuo', p.meds.join(', ')) : ''}
@@ -995,8 +997,20 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   };
   const doDelete = async () => {
     if (!isAdmin) { window.vtToast('Apenas administrador pode excluir.', 'err'); return; }
-    if (!(await window.vtConfirm(`Excluir o paciente ${p.name}? Esta ação não pode ser desfeita.`, { title: 'Excluir paciente', confirmLabel: 'Excluir' }))) return;
-    const d = window.VtStore && window.VtStore.getData();
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    // p73 (Bloco 7, S7): a exclusão NÃO apaga o rastro do paciente — a
+    // confirmação diz a verdade ANTES, com a contagem real do que fica
+    // órfão (sem cascata destrutiva: nada além do paciente é apagado).
+    const atIds = {};
+    history.forEach((a) => { atIds[a.id] = 1; });
+    const nTx = ((d.fin && d.fin.tx) || []).filter((t) => t.patientId === p.id || (t.atId && atIds[t.atId]) || t.patient === p.name).length;
+    const nAg = (d.agendaAppts || []).filter((a) => a.patient === p.name).length;
+    const orfaos = [];
+    if (history.length) orfaos.push(history.length + (history.length === 1 ? ' atendimento' : ' atendimentos'));
+    if (nTx) orfaos.push(nTx + (nTx === 1 ? ' lançamento financeiro' : ' lançamentos financeiros'));
+    if (nAg) orfaos.push(nAg + (nAg === 1 ? ' agendamento' : ' agendamentos'));
+    const aviso = orfaos.length ? ` Ficam no sistema, SEM o paciente: ${orfaos.join(', ')} — eles NÃO são apagados.` : '';
+    if (!(await window.vtConfirm(`Excluir o paciente ${p.name}? Esta ação não pode ser desfeita.${aviso}`, { title: 'Excluir paciente', confirmLabel: 'Excluir' }))) return;
     const list = (d && d.patients) || [];
     if (window.VtStore) window.VtStore.setData({ patients: list.filter((x) => x.id !== p.id) });
     window.vtToast('Paciente excluído.', 'ok'); if (onBack) onBack();
@@ -1103,7 +1117,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               <div className="pf-sub"><span><VtIcon name="paw" size={15} /> {p.species}</span><span><VtIcon name="users" size={15} /> Responsável: {p.owner}</span></div>
               <div className="pf-pills">
                 {(p.allergies || []).length > 0 && <span className="pf-pill red">Alergias: {p.allergies.join(', ')}</span>}
-                {p.asa && <span className="pf-pill amber">Risco Anestésico: {p.asa}</span>}
+                {p.asa && <span className="pf-pill amber">Risco Anestésico: {(window.vtAsaCurto && window.vtAsaCurto(p.asa)) || p.asa}</span>}
                 {(p.diseases || []).length > 0 && <span className="pf-pill amber">{p.diseases.join(', ')}</span>}
               </div>
             </div>
@@ -1373,7 +1387,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       <span className="pf-proc-date">{fmtDate(h.date)}</span>
                       {/* Rodada Ficha Completa (Parte A2): tipo RESOLVIDO do cadastro de tipos de consulta (h.type é o rótulo do modelo — "Odontologia" × "Consulta Odontológica"). */}
                       <b>{window.vtTipoConsulta ? window.vtTipoConsulta(h, pfStore.consultTypes || []) : h.type}</b>
-                      {h.status === 'finalizado' ? <span className="pf-proc-ok">Concluído</span> : <span className="pf-proc-pend">Em andamento</span>}
+                      {h.status === 'finalizado' ? <span className="pf-proc-ok">Concluído</span> : (h.status === 'em_andamento' || h.status === 'em-andamento') ? <span className="pf-proc-pend">Em andamento</span> : <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--muted)', background: 'var(--bg)', border: '1px solid var(--line)', padding: '2px 9px', borderRadius: 20 }}>{window.vtAtStatusLabel ? window.vtAtStatusLabel(h.status) : 'Agendado'}</span>}
                       {h.vet && <i style={{ color: 'var(--muted)' }}>{(h.vet).replace('M.V. ', '').trim()}</i>}
                     </div>
                   ))}
@@ -1672,7 +1686,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               <InfoTile label="Pelagem / cor" value={p.color} />
               <InfoTile label="Nascimento" value={p.birth} />
               <InfoTile label="Idade" value={window.vtAgeText ? (window.vtAgeText(p) || '—') : ageFrom(p.birth)} />
-              <InfoTile label="Peso" value={p.weight} />
+              <InfoTile label="Peso" value={window.vtPesoDisplay ? window.vtPesoDisplay(p.weight) : p.weight} />
               <InfoTile label="Microchip" value={p.chip} />
               <InfoTile label="RGA" value={p.rga} />
               <InfoTile label="Convênio" value={p.plan} />
@@ -1681,7 +1695,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             <div className="pf-edit-row">
               <button className="vt-btn-ghost" onClick={onEdit}><VtIcon name="pen" size={15} /> Editar cadastro</button>
               {canTransfer && <button className="vt-btn-ghost" onClick={() => setXfer(true)}><VtIcon name="paw" size={15} /> Transferir</button>}
-              <label className="vtf" style={{ width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={p.status} onChange={(e) => onStatus(p, e.target.value)}><option>Ativo</option><option>Inativo</option><option>Arquivado</option><option>Óbito</option></select></span></label>
+              <label className="vtf" style={{ width: 150 }}><span className="vtf-inputwrap"><select className="vtf-input" value={p.status} onChange={async (e) => { const nv = e.target.value; if ((nv === 'Óbito' || nv === 'Arquivado') && nv !== p.status && window.vtConfirm) { const ok = await window.vtConfirm(nv === 'Óbito' ? `Registrar o óbito de ${p.name}? O paciente fica bloqueado para agenda e novos atendimentos — o histórico é mantido.` : `Arquivar ${p.name}? O paciente sai das listas ativas — o histórico é mantido e o status pode ser revertido depois.`, { title: nv === 'Óbito' ? 'Registrar óbito' : 'Arquivar paciente', confirmLabel: nv === 'Óbito' ? 'Registrar óbito' : 'Arquivar' }); if (!ok) { e.target.value = p.status; return; } } onStatus(p, nv); }}><option>Ativo</option><option>Inativo</option><option>Arquivado</option><option>Óbito</option></select></span></label>
               {isAdmin && <button className="vt-btn-ghost" style={{ color: 'var(--red)', marginLeft: 'auto' }} onClick={doDelete}>Excluir</button>}
             </div>
           </div>
@@ -1706,7 +1720,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
             <h3 className="pf-aside-title">Ações Rápidas</h3>
             <button className="pf-act teal" onClick={() => setOdoHistOpen(true)}><VtIcon name="tooth" size={16} /> Odontogramas</button>
             <button className="pf-act navy" onClick={guardAcaoNova(() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id }))}><VtIcon name="plus" size={16} /> Novo atendimento</button>
-            <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, responsável: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
+            <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${(window.vtPesoDisplay && window.vtPesoDisplay(p.weight)) || p.weight || '?'}, responsável: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, true)}><VtIcon name="receipt" size={16} /> Gerar PDF do Prontuário</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Responsável (sem notas internas)</button>
           </div>
@@ -1721,7 +1735,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
               // agressivo, óbito) + alergias/comorbidades registradas
               // nos atendimentos (at.alergias / at.comorbidades).
               (p.diseases || []).forEach((a) => al.push(['Doença pré-existente', a]));
-              if (p.asa && p.asa !== 'ASA I') al.push(['Risco anestésico', `${p.asa} · risco ${(p.risk || '').toLowerCase()}`]);
+              if (p.asa && ((window.vtAsaCurto && window.vtAsaCurto(p.asa)) || p.asa) !== 'ASA I') al.push(['Risco anestésico', `${(window.vtAsaCurto && window.vtAsaCurto(p.asa)) || p.asa} · risco ${(p.risk || '').toLowerCase()}`]);
               // Rodada Ficha Limpa: perda de peso significativa (≥ 5%
               // entre as duas últimas pesagens da série unificada)
               // entra nos Alertas da ficha — o mesmo alerta do card
@@ -1947,7 +1961,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
       neutered: f.neutered || false, birth: birth, idade: f.idade || '', idadeManual: !!f.idadeManual, weight: f.weight || '',
       color: f.color || '', chip: f.chip || '', size: f.size || '—', rga: f.rga || '',
       obs: f.obs || '', obsInterna: f.obsInterna || '',
-      asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', status: isNovoPaciente ? 'Ativo' : f.status, photo: f.photo || '#14a8a0',
+      asa: (window.vtAsaCurto && window.vtAsaCurto(f.asa)) || 'ASA I', risk: f.risk || 'Baixo', status: isNovoPaciente ? 'Ativo' : f.status, photo: f.photo || '#14a8a0',
       owner: f.owner.trim(), ownerBirth: f.ownerBirth || '',
       origemLead: f.origemLead || '',
       allergies: splitList(f.allergies), diseases: splitList(f.diseases), meds: splitList(f.meds),
@@ -2094,8 +2108,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
             </label>
             <label className="vtf">
               <span className="vtf-label alert"><VtIcon name="alert" size={15} /> CLASSIFICAÇÃO ASA</span>
-              <span className="vtf-inputwrap"><select className="vtf-input" value={f.asa || 'ASA I'} onChange={(e) => s('asa')(e.target.value)}>
-                <option>ASA I — Saudável</option><option>ASA II — Doença leve</option><option>ASA III — Doença moderada/grave</option><option>ASA IV — Ameaça à vida</option><option>ASA V — Moribundo</option></select></span>
+              <span className="vtf-inputwrap"><select className="vtf-input" value={(window.vtAsaCurto && window.vtAsaCurto(f.asa)) || 'ASA I'} onChange={(e) => s('asa')(e.target.value)}>
+                <option value="ASA I">ASA I — Saudável</option><option value="ASA II">ASA II — Doença leve</option><option value="ASA III">ASA III — Doença moderada/grave</option><option value="ASA IV">ASA IV — Ameaça à vida</option><option value="ASA V">ASA V — Moribundo</option></select></span>
             </label>
           </div>
         </div>

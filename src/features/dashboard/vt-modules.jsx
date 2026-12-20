@@ -885,7 +885,7 @@ function PropriedadesView({ onBack, patients, openPatient }) {
   return (
     <div>
       <div className="vt-page-head vt-head-row">
-        <div><h1>Propriedades</h1><p>{props.length} propriedades cadastradas</p></div>
+        <div><h1>Propriedades</h1><p>{props.length} {props.length === 1 ? 'propriedade cadastrada' : 'propriedades cadastradas'}</p></div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="vt-btn-ghost" onClick={onBack}><VtIcon name="chevron" size={16} /> Clientes</button>
           <button className="vt-btn-primary" onClick={() => setF({ name: '', owner: '', phone: '', cep: '', street: '', num: '', district: '', city: '', state: '' })}><VtIcon name="plus" size={17} /> Nova propriedade</button>
@@ -979,7 +979,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
       id: novoPac.id, code: novoPac.code, name: f.name.trim(), species: f.species, breed: f.breed || '—',
       sex: f.sex, neutered: !!f.neutered, birth: f.birth || '', weight: f.weight || '', color: f.color || '',
       chip: f.chip || '', rga: f.rga || '', size: f.size || '—', obs: f.obs || '', obsInterna: f.obsInterna || '', status: 'Ativo', // p50: modal rápido só cria — paciente nasce sempre 'Ativo'
-      asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', photo: f.photo || '#14a8a0', owner: ownerName,
+      asa: (window.vtAsaCurto && window.vtAsaCurto(f.asa)) || 'ASA I', risk: f.risk || 'Baixo', photo: f.photo || '#14a8a0', owner: ownerName,
       plan: f.plan || '—', planNum: f.planNum || '', planExp: f.planExp || '',
       allergies: toList(f.allergies), diseases: toList(f.diseases), meds: toList(f.meds),
       cpf: (ow.cpf && ow.cpf !== '—') ? ow.cpf : '', whats: ow.whats || '', phone: (ow.phone && ow.phone !== '—') ? ow.phone : '', phone2: ow.phone2 || '',
@@ -1088,8 +1088,8 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
             </label>
             <label className="vtf">
               <span className="vtf-label alert"><VtIcon name="alert" size={15} /> CLASSIFICAÇÃO ASA</span>
-              <span className="vtf-inputwrap"><select className="vtf-input" value={f.asa || 'ASA I'} onChange={(e) => s('asa')(e.target.value)}>
-                <option>ASA I — Saudável</option><option>ASA II — Doença leve</option><option>ASA III — Doença moderada/grave</option><option>ASA IV — Ameaça à vida</option><option>ASA V — Moribundo</option></select></span>
+              <span className="vtf-inputwrap"><select className="vtf-input" value={(window.vtAsaCurto && window.vtAsaCurto(f.asa)) || 'ASA I'} onChange={(e) => s('asa')(e.target.value)}>
+                <option value="ASA I">ASA I — Saudável</option><option value="ASA II">ASA II — Doença leve</option><option value="ASA III">ASA III — Doença moderada/grave</option><option value="ASA IV">ASA IV — Ameaça à vida</option><option value="ASA V">ASA V — Moribundo</option></select></span>
             </label>
           </div>
         </div>
@@ -1435,7 +1435,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
     const diasSemVisita = ultimaVisita ? Math.round((Date.now() - (parseDate(ultimaVisita) || new Date()).getTime()) / 86400000) : 999;
     const visitasUltimo12m = visitsFin.filter((v) => { const d = parseDate(v.date); return d && (Date.now() - d.getTime()) < 365 * 86400000; }).length;
     const classificacao = (diasSemVisita > 180 && visits.length > 0) ? 'Inativo' :
-      (totalGasto > 2000 || pets.length >= 3) ? 'VIP' :
+      (totalGasto > 2000 || (pets.length >= 3 && totalGasto > 0)) ? 'VIP' :
       visitasUltimo12m >= 3 ? 'Frequente' :
       visits.length === 0 ? 'Novo' : 'Regular';
     const classStyle = { VIP: ['#7c3aed', '#f5f3ff', '👑'], Frequente: ['var(--teal-d)', 'var(--teal-t)', '⭐'], Regular: ['var(--green)', '#f0fdf4', '✓'], Novo: ['var(--amber)', '#fffbeb', '🐾'], Inativo: ['#6b7280', '#f3f4f6', '💤'] };
@@ -1608,7 +1608,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
   return (
     <div>
       <div className="vt-page-head vt-head-row">
-        <div><h1>Responsáveis</h1><p>{merged.length} responsáveis cadastrados</p></div>
+        <div><h1>Responsáveis</h1><p>{merged.length} {merged.length === 1 ? 'responsável cadastrado' : 'responsáveis cadastrados'}</p></div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="vt-btn-ghost" onClick={() => setClTab('propriedades')}><VtIcon name="paw" size={16} /> Propriedades</button>
           <button className="vt-btn-primary" onClick={() => { setF({ type: 'PF' }); setModal(true); }}><VtIcon name="plus" size={17} /> Novo responsável</button>
@@ -2856,7 +2856,7 @@ function RelatoriosModule() {
     { id:'custos',        icon:'chart',       title:'Custos',             desc:'Despesas e saídas no período',       n: money0(custo),               sub: `margem ${receitaPaga ? Math.round(lucro/receitaPaga*100):0}% (sobre o pago)` },
     { id:'pacientes',     icon:'paw',         title:'Pacientes',          desc:'Base de pacientes por espécie',      n: String(patients.filter(p=>p.status!=='Óbito').length), sub:`${patients.length} total` },
     { id:'procedimentos', icon:'tooth',       title:'Procedimentos',      desc:'Ranking de procedimentos realizados', n: topProc ? String(topProc[1]) : '0', sub: topProc ? `1º: ${topProc[0].substring(0,20)}` : 'Sem dados' },
-    { id:'retorno',       icon:'users',       title:'Taxa de Retorno',    desc:'Pacientes que retornaram ao período', n: `${taxaRetorno}%`,           sub:`${retornoNum} de ${retornoDen} pacientes` },
+    { id:'retorno',       icon:'users',       title:'Taxa de Retorno',    desc:'Pacientes que retornaram ao período', n: `${taxaRetorno}%`,           sub:`${retornoNum} de ${retornoDen} ${retornoDen === 1 ? 'paciente' : 'pacientes'}` },
     { id:'estoque',       icon:'box',         title:'Estoque',            desc:'Inventário e alertas de reposição',  n: String(lowStock.length),     sub:'itens abaixo do mínimo' },
     { id:'especies',      icon:'tooth',       title:'Espécies',           desc:'Distribuição da base de pacientes',  n: String(Object.keys(porEspecie).length), sub:'espécies atendidas' },
   ];
@@ -3015,7 +3015,7 @@ function RelatoriosModule() {
         <div>
           <button className="vt-back" onClick={()=>{setOpen(null);setBusca('')}}><VtIcon name="chevron" size={16}/> Relatórios</button>
           <div className="vt-page-head vt-head-row">
-            <div><h1>Relatório de Pacientes</h1><p>{rows.length} pacientes encontrados</p></div>
+            <div><h1>Relatório de Pacientes</h1><p>{rows.length} {rows.length === 1 ? 'paciente encontrado' : 'pacientes encontrados'}</p></div>
             <button className="vt-btn-primary" onClick={()=>imprimir('Relatório de Pacientes',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-card vt-sec" style={{marginBottom:14}}>
@@ -3220,7 +3220,7 @@ function RelatoriosModule() {
         <div>
           <button className="vt-back" onClick={()=>setOpen(null)}><VtIcon name="chevron" size={16}/> Relatórios</button>
           <div className="vt-page-head vt-head-row">
-            <div><h1>Distribuição por Espécie</h1><p>{patients.length} pacientes · {entries.length} espécies</p></div>
+            <div><h1>Distribuição por Espécie</h1><p>{patients.length} {patients.length === 1 ? 'paciente' : 'pacientes'} · {entries.length} {entries.length === 1 ? 'espécie' : 'espécies'}</p></div>
             <button className="vt-btn-primary" onClick={()=>imprimir('Distribuição por Espécie',html)}><VtIcon name="print" size={15}/> Imprimir / PDF</button>
           </div>
           <div className="vt-grid" style={{gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))',gap:12,marginBottom:18}}>
