@@ -2,6 +2,10 @@
    VetTooth Pro — Auth v2 (Login + Cadastro)
    Design premium, CRMV, força da senha, WhatsApp tutor
    Branch: gabriel
+   p59 (E2E 20/12): o erro da senha do cadastro aparece SOB o
+   campo (não se perde mais atrás do primeiro erro do
+   formulário) e a tela de login ganhou o CTA visível
+   "Criar conta grátis" logo abaixo do Entrar.
    ============================================================ */
 
 /* força da senha */
@@ -87,6 +91,7 @@ function AuthScreen({ onAuthed }) {
   const [step, setStep]     = vtUseState(1);        // signup steps
   const [f, setF]           = vtUseState({});
   const [err, setErr]       = vtUseState('');
+  const [pwErr, setPwErr]   = vtUseState(''); // p59: erro exibido SOB o campo de senha do cadastro
   const [loading, setLoad]  = vtUseState(false);
   const [showPw, setShowPw] = vtUseState(false);
   const [resetState, setRS] = vtUseState(null); // {email, code?, sentCode?}
@@ -137,7 +142,13 @@ function AuthScreen({ onAuthed }) {
       cpfCnpj: f.cpfcnpj || '', noCrmv: !!f.noCrmv,
     };
     const check = window.VtStore.validateSignup ? window.VtStore.validateSignup(payload) : { ok: true };
-    if (!check.ok) return setErr(check.error);
+    if (!check.ok) {
+      /* p59: se quem bloqueia é a senha, o erro vai para SOB o
+         campo dela (e a tela volta ao passo 1, onde o campo está),
+         em vez de ficar só no aviso geral do passo 2. */
+      if (!payload.password || String(payload.password).length < 6) { setPwErr(check.error); setStep(1); }
+      return setErr(check.error);
+    }
     if (f.password !== f.password2 && f.password2) return setErr('As senhas não conferem.');
     if (!f.acceptTerms) return setErr('Aceite os termos de uso para continuar.');
     setLoad(true);
@@ -273,6 +284,14 @@ function AuthScreen({ onAuthed }) {
 
           <button className="vt-auth-submit" onClick={doLogin} disabled={loading} style={{ position: 'relative' }}>
             {loading ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><span className="vt-spin" />Entrando...</span> : 'Entrar no painel →'}
+          </button>
+
+          {/* p59 (E2E 20/12): "Criar conta" era só a aba superior e
+              um link discreto no rodapé — quem chegava novo não
+              enxergava o caminho. Agora é um CTA visível logo
+              abaixo do Entrar, no mesmo padrão do botão do Google. */}
+          <button type="button" className="vt-auth-submit" onClick={() => { setMode('signup'); setErr(''); setStep(1); }} disabled={loading} style={{ marginTop: 10, background: '#fff', color: 'var(--teal-d, #0f766e)', border: '1.5px solid var(--teal, #14b8a6)', boxShadow: 'none' }}>
+            Criar conta grátis
           </button>
 
           {V2 && (
@@ -436,16 +455,25 @@ function AuthScreen({ onAuthed }) {
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
                 <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <span style={{ position: 'relative', display: 'flex' }}>
-                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} maxLength={128} onChange={(e) => s('password')(e.target.value)} placeholder="Mínimo 6 caracteres"
-                    style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
+                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} maxLength={128} onChange={(e) => { const v = e.target.value; s('password')(v); if (v.length >= 6) setPwErr(''); }} placeholder="Mínimo 6 caracteres"
+                    style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: `1.5px solid ${pwErr ? '#dc2626' : 'var(--line)'}`, fontSize: 14, fontFamily: 'inherit' }} />
                   <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
                 </span>
                 <PwBar pw={f.password} />
+                {pwErr ? <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>{pwErr}</span> : null}
               </label>
 
               {err && <div className="vt-auth-err" style={{ marginBottom: 12 }}>{err}</div>}
 
               <button className="vt-auth-submit" style={{ marginTop: 16 }} onClick={() => {
+                /* p59 (E2E 20/12): o erro da senha aparece SOB o
+                   campo sempre que ela estiver inválida na tentativa
+                   de avançar — antes ele se perdia atrás do primeiro
+                   erro do formulário (ex.: o do e-mail) e a pessoa
+                   via só o indicador "Muito fraca", sem saber que a
+                   senha também bloqueava. Mensagens idênticas às do
+                   validateSignup (a fonte única da p40). */
+                setPwErr(!f.password ? 'Informe uma senha.' : (String(f.password).length < 6 ? 'A senha deve ter ao menos 6 caracteres.' : ''));
                 const check1 = window.VtStore.validateSignup
                   ? window.VtStore.validateSignup({ name: f.name || '', clinic: f.clinic || '', email: f.email || '', phone: f.phone || '', password: f.password || '' }, 'passo1')
                   : { ok: true };
