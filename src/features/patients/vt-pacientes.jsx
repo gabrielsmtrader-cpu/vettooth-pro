@@ -176,6 +176,135 @@ function Chips({ items, empty, tone }) {
   return <span className="vt-chip-row">{items.map((i, k) => <span key={k} className={`vt-tag ${tone || ''}`}>{i}</span>)}</span>;
 }
 
+/* ── p66 — fusão no salvar (auditoria de Paciente, A1/S1): o salvar da
+   EDIÇÃO parte do registro existente e sobrescreve SÓ os campos que o
+   formulário conhece; todo o resto do registro (vitals, anexos,
+   examResults, tutorId, volante/parceira, lastVisit, card, aggressive,
+   flag odontograma e qualquer campo que a tela não conheça) é
+   PRESERVADO. Antes, o salvar montava um registro novo só com os
+   campos da tela e o addPatient substituía o inteiro — corrigir um
+   telefone apagava o histórico clínico do paciente. */
+function vtMergePatientSave(initial, built, owners) {
+  if (!initial || !initial.id) return built;
+  const out = { ...initial, ...built };
+  // campos que o formulário NÃO edita (ele os reinicia ao montar o
+  // registro): vale o que está no registro existente.
+  out.odontograma = initial.odontograma; // o formulário grava sempre false
+  if (initial.lastVisit) out.lastVisit = initial.lastVisit; // o formulário grava sempre 'Novo'
+  if (initial.card) out.card = initial.card; // o formulário grava sempre ''
+  // tutorId: mesmo responsável → preserva; trocou → resolve pelo cadastro
+  if (built.owner === initial.owner) {
+    if (initial.tutorId != null) out.tutorId = initial.tutorId;
+  } else {
+    const reg = (owners || []).find((o) => o.name === built.owner);
+    out.tutorId = reg ? reg.id : null;
+  }
+  // propriedade (equino): chave que o objeto montado não traz (undefined)
+  // vem do registro — a tela não apaga o que ela não conhece.
+  if (built.property && initial.property) {
+    const mp = { ...built.property };
+    Object.keys(initial.property).forEach((k) => { if (mp[k] === undefined) mp[k] = initial.property[k]; });
+    Object.keys(mp).forEach((k) => { if (mp[k] === undefined) mp[k] = ''; });
+    out.property = mp;
+  } else if (built.property) {
+    const np = {};
+    Object.keys(built.property).forEach((k) => { np[k] = built.property[k] === undefined ? '' : built.property[k]; });
+    out.property = np;
+  }
+  return out;
+}
+window.vtMergePatientSave = vtMergePatientSave;
+
+/* ── p66 — transferência de paciente (responsável e/ou propriedade)
+   como função pura sobre o workspace: devolve { patients, owners,
+   propriedades, updated } sem tocar no store (quem chama grava).
+   Regras:
+   - o histórico acompanha o PACIENTE (atendimentos são por patientId e
+     as fichas agregam por `owner` na leitura): nada é copiado nem
+     apagado — o paciente some da ficha do responsável antigo, aparece
+     na do novo e os totais recalculam sozinhos;
+   - os dados de contato GRAVADOS no paciente são os do responsável:
+     ao trocar de responsável, passam a ser os do NOVO (do cadastro
+     dele; se ele só existe derivado de outro paciente, os daquele
+     paciente; se é nome novo sem cadastro, ficam vazios) — nunca os
+     do antigo, como acontecia (a ficha seguia com CPF/telefone do
+     vendedor depois da venda);
+   - cavalo que muda de propriedade NÃO carrega o endereço da antiga:
+     a propriedade de destino é reconstruída do cadastro de
+     propriedades ou de outro cavalo que já está nela;
+   - o cadastro de propriedades ganha a propriedade de destino se ela
+     ainda não existe, e NUNCA tem o seu responsável sobrescrito pela
+     transferência (num haras de hotelaria cada cavalo tem um dono —
+     o responsável DA PROPRIEDADE é outra pessoa). */
+function vtTransferPatientData(d, patient, novoTutor, novaProp, newOwnerObj) {
+  const list = ((d && d.patients) || []).slice();
+  let owners = ((d && d.owners) || []).slice();
+  let propriedades = ((d && d.propriedades) || []).slice();
+  const p = patient;
+  const oldOwnerName = p.owner;
+  // BUG 5A (comportamento preservado): materializa o tutor antigo no
+  // cadastro se ele só existia derivado de paciente, para não sumir
+  // ao perder o último animal vinculado.
+  if (oldOwnerName && oldOwnerName !== novoTutor && !owners.some((o) => o.name === oldOwnerName)) {
+    owners = [{ id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode ? window.vtNextClienteCode() : '', name: oldOwnerName, cpf: p.cpf || '—', phone: (p.phone && p.phone !== '—') ? p.phone : (p.whats || '—'), phone2: p.phone2 || '', whats: p.whats || '', email: p.email || '—', city: (p.address && p.address.city) || '—', address: p.address || null, type: 'PF' }, ...owners];
+  }
+  // localiza (ou cria) o novo responsável
+  let novoId = null;
+  let targetOwner = null;
+  if (newOwnerObj && newOwnerObj.name) {
+    const ex = owners.find((o) => o.name === newOwnerObj.name);
+    if (ex) { novoId = ex.id; targetOwner = ex; }
+    else {
+      const o = { id: 'C-' + String(Date.now()).slice(-3) + Math.floor(Math.random() * 90 + 10), code: window.vtNextClienteCode ? window.vtNextClienteCode() : '', name: newOwnerObj.name.trim(), cpf: '—', phone: newOwnerObj.phone || '—', phone2: '', whats: newOwnerObj.phone || '', email: '—', city: '—', address: null, type: 'PF' };
+      owners = [o, ...owners]; novoId = o.id; targetOwner = o;
+    }
+  } else {
+    const t = owners.find((o) => o.name === novoTutor);
+    if (t) { novoId = t.id; targetOwner = t; }
+  }
+  // contato embutido no paciente = dados do responsável (só mexe se trocou)
+  const emptyAddr = { cep: '', street: '', district: '', num: '', complement: '', city: '', state: '' };
+  let contact = null;
+  if (novoTutor && novoTutor !== oldOwnerName) {
+    if (targetOwner) {
+      contact = {
+        cpf: (targetOwner.cpf && targetOwner.cpf !== '—') ? targetOwner.cpf : '',
+        phone: (targetOwner.phone && targetOwner.phone !== '—') ? targetOwner.phone : '',
+        phone2: targetOwner.phone2 || '',
+        whats: targetOwner.whats || '',
+        email: (targetOwner.email && targetOwner.email !== '—') ? targetOwner.email : '',
+        ownerBirth: targetOwner.birth || '',
+        address: targetOwner.address ? { ...emptyAddr, ...targetOwner.address } : { ...emptyAddr },
+      };
+    } else {
+      const srcP = list.find((x) => x.owner === novoTutor && x.id !== p.id) || null;
+      if (srcP) {
+        contact = { cpf: srcP.cpf || '', phone: srcP.phone || '', phone2: srcP.phone2 || '', whats: srcP.whats || '', email: srcP.email || '', ownerBirth: srcP.ownerBirth || '', address: srcP.address ? { ...emptyAddr, ...srcP.address } : { ...emptyAddr } };
+      } else {
+        contact = { cpf: '', phone: '', phone2: '', whats: '', email: '', ownerBirth: '', address: { ...emptyAddr } };
+      }
+    }
+  }
+  // propriedade (equino): trocar o nome reconstrói o objeto da destino
+  const isHorse = p.species === 'Cavalo';
+  let newProp = p.property;
+  const curPropName = (p.property && p.property.name) || '';
+  if (isHorse && novaProp != null && novaProp !== curPropName) {
+    const reg = propriedades.find((pr) => (pr.name || pr.nome) === novaProp);
+    const sib = list.find((x) => x.id !== p.id && x.property && x.property.name === novaProp);
+    if (reg) newProp = { name: novaProp, owner: reg.owner || '', phone: reg.phone || '', cep: reg.cep || '', street: reg.street || '', num: reg.num || '', complement: reg.complement || '', district: reg.district || '', city: reg.city || '', state: reg.state || '' };
+    else if (sib) newProp = { ...sib.property };
+    else newProp = { name: novaProp, owner: '', phone: '', cep: '', street: '', num: '', complement: '', district: '', city: '', state: '' };
+    if (!reg) {
+      propriedades = [{ id: 'PR-' + Date.now().toString(36), name: novaProp, owner: newProp.owner || '', phone: newProp.phone || '' }, ...propriedades];
+    }
+  }
+  const updated = { ...p, ...(contact || {}), owner: novoTutor || p.owner, tutorId: novoId, property: newProp };
+  const patients = list.map((x) => (x.id === p.id ? updated : x));
+  return { patients, owners, propriedades, updated };
+}
+window.vtTransferPatientData = vtTransferPatientData;
+
 function TransferModal({ patient, onClose, onTransfer }) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
   // todos os responsáveis: cadastrados + derivados dos pacientes
@@ -187,7 +316,7 @@ function TransferModal({ patient, onClose, onTransfer }) {
   // propriedades: cadastradas + derivadas de pacientes equinos
   const propsAll = (() => {
     const set = new Set();
-    (d.propriedades || []).forEach((p) => p && p.nome && set.add(p.nome));
+    (d.propriedades || []).forEach((p) => { const nm = p && (p.name || p.nome); if (nm) set.add(nm); });
     (d.patients || []).forEach((p) => { if (p.property && p.property.name) set.add(p.property.name); });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   })();
@@ -822,42 +951,13 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const isAdmin = window.vtIsAdmin ? window.vtIsAdmin() : true;
   const canTransfer = window.vtIsSecretaria ? window.vtIsSecretaria() : true;
   const doTransfer = (novoTutor, novaProp, newOwnerObj) => {
+    // p66: a lógica virou a função pura vtTransferPatientData (única e
+    // testável) — aqui ficam só os efeitos: gravar, fechar e avisar.
     const d = (window.VtStore && window.VtStore.getData()) || {};
-    const list = d.patients || [];
-    let owners = (d.owners || []).slice();
-    const oldOwnerName = p.owner;
-    // BUG 5A — materializa o tutor antigo no cadastro se ele só existia derivado de paciente,
-    // garantindo que NÃO seja excluído ao perder o último animal vinculado.
-    if (oldOwnerName && oldOwnerName !== novoTutor && !owners.some((o) => o.name === oldOwnerName)) {
-      owners = [{ id: 'C-' + String(Date.now()).slice(-3), code: window.vtNextClienteCode ? window.vtNextClienteCode() : '', name: oldOwnerName, cpf: p.cpf || '—', phone: (p.phone && p.phone !== '—') ? p.phone : (p.whats || '—'), phone2: p.phone2 || '', whats: p.whats || '', email: p.email || '—', city: (p.address && p.address.city) || '—', address: p.address || null, type: 'PF' }, ...owners];
-    }
-    // novo responsável criado inline no modal
-    let novoId = null;
-    if (newOwnerObj && newOwnerObj.name) {
-      const ex = owners.find((o) => o.name === newOwnerObj.name);
-      if (ex) novoId = ex.id;
-      else { const o = { id: 'C-' + String(Date.now()).slice(-3) + Math.floor(Math.random() * 90 + 10), code: window.vtNextClienteCode ? window.vtNextClienteCode() : '', name: newOwnerObj.name.trim(), cpf: '—', phone: newOwnerObj.phone || '—', phone2: '', whats: newOwnerObj.phone || '', email: '—', city: '—', address: null, type: 'PF' }; owners = [o, ...owners]; novoId = o.id; }
-    } else {
-      const t = owners.find((o) => o.name === novoTutor); novoId = t ? t.id : null;
-    }
-    // BUG 5B — atualiza tutorId + owner do paciente e propaga p/ o estado do módulo + perfil
-    const isHorse = p.species === 'Cavalo';
-    const newProp = novaProp != null ? (novaProp ? { ...(p.property || {}), name: novaProp } : p.property) : p.property;
-    const updated = { ...p, owner: novoTutor || p.owner, tutorId: novoId, property: newProp };
-    const next = list.map((x) => x.id === p.id ? updated : x);
-    // cascata em propriedades[] para cavalos
-    let propriedades = (d.propriedades || []).slice();
-    if (isHorse && novaProp && novaProp !== (p.property && p.property.name)) {
-      if (!propriedades.some((pr) => pr.name === novaProp)) {
-        propriedades = [{ id: 'PR-' + Date.now().toString(36), name: novaProp, owner: novoTutor || p.owner, phone: '' }, ...propriedades];
-      } else {
-        // atualiza owner da propriedade se o responsável mudou
-        propriedades = propriedades.map((pr) => pr.name === novaProp ? { ...pr, owner: novoTutor || pr.owner } : pr);
-      }
-    }
-    if (window.VtStore) window.VtStore.setData({ patients: next, owners, propriedades });
+    const r = vtTransferPatientData(d, p, novoTutor, novaProp, newOwnerObj);
+    if (window.VtStore) window.VtStore.setData({ patients: r.patients, owners: r.owners, propriedades: r.propriedades });
     setXfer(false); window.vtToast('Paciente transferido para ' + (novoTutor || '—') + '.', 'ok');
-    if (onAfterTransfer) onAfterTransfer(updated, next);
+    if (onAfterTransfer) onAfterTransfer(r.updated, r.patients);
     else if (onBack) onBack();
   };
   const doDelete = async () => {
@@ -1682,6 +1782,12 @@ function NewPatientForm({ onBack, onSave, initial }) {
     allergies: Array.isArray(initial.allergies) ? initial.allergies.join(', ') : (initial.allergies || ''),
     cep: (initial.address || {}).cep || '', street: (initial.address || {}).street || '', district: (initial.address || {}).district || '',
     num: (initial.address || {}).num || '', complement: (initial.address || {}).complement || '', city: (initial.address || {}).city || '', state: (initial.address || {}).state || '',
+    // p66: a propriedade mora no OBJETO initial.property — sem mapear
+    // para os campos planos, editar um cavalo abria a seção de
+    // propriedade VAZIA (e salvar apagava endereço/telefone dela).
+    propName: (initial.property || {}).name || initial.propName || '', propOwner: (initial.property || {}).owner || '', propPhone: (initial.property || {}).phone || '', propCep: (initial.property || {}).cep || '',
+    propstreet: (initial.property || {}).street || '', propNum: (initial.property || {}).num || '', propComplement: (initial.property || {}).complement || '', propdistrict: (initial.property || {}).district || '',
+    propcity: (initial.property || {}).city || '', propstate: (initial.property || {}).state || '',
   } : { status: 'Ativo', species: 'Cão', sex: 'Macho' });
   // p50: paciente NOVO nasce sempre 'Ativo'. Óbito/Arquivado/Inativo só
   // existem na edição de um paciente que já existe (initial com id) —
@@ -1834,8 +1940,12 @@ function NewPatientForm({ onBack, onSave, initial }) {
       odontograma: false,
       property: isHorse ? { name: f.propName, owner: f.propOwner, phone: f.propPhone, cep: f.propCep, street: f.propstreet, num: f.propNum, complement: f.propComplement, district: f.propdistrict, city: f.propcity, state: f.propstate } : null,
     };
-    window.vtToast(`Paciente ${patient.name} salvo com sucesso.`, 'ok');
-    onSave(patient);
+    // p66 (A1/S1): na EDIÇÃO, o que vai para a base é a FUSÃO do
+    // registro existente com os campos do formulário — nada que a
+    // tela não conhece se perde (vitals, anexos, examResults…).
+    const patientFinal = initial ? vtMergePatientSave(initial, patient, ((window.VtStore && window.VtStore.getData()) || {}).owners) : patient;
+    window.vtToast(`Paciente ${patientFinal.name} salvo com sucesso.`, 'ok');
+    onSave(patientFinal);
   };
 
   return (
@@ -2099,7 +2209,19 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
     const registro = exists ? p : { ...p, status: 'Ativo' };
     const next = exists ? patients.map((x) => x.id === p.id ? registro : x) : [registro, ...patients];
     setPatients(next);
-    if (window.VtStore) window.VtStore.setData({ patients: next });
+    // p66: cavalo salvo com propriedade garante a propriedade no
+    // CADASTRO de propriedades (antes só o modal rápido e a
+    // transferência cadastravam — quem cadastrava pelo formulário
+    // completo ficava com a tela de Propriedades vazia).
+    let propsNext = null;
+    if (registro.species === 'Cavalo' && registro.property && registro.property.name) {
+      const regs = ((window.VtStore && window.VtStore.getData()) || {}).propriedades || [];
+      if (!regs.some((pr) => (pr.name || pr.nome) === registro.property.name)) {
+        const rp = registro.property;
+        propsNext = [{ id: 'PR-' + Date.now().toString(36), name: rp.name, owner: rp.owner || '', phone: rp.phone || '', cep: rp.cep || '', street: rp.street || '', num: rp.num || '', complement: rp.complement || '', district: rp.district || '', city: rp.city || '', state: rp.state || '' }, ...regs];
+      }
+    }
+    if (window.VtStore) window.VtStore.setData(propsNext ? { patients: next, propriedades: propsNext } : { patients: next });
     setView({ mode: 'profile', patient: registro });
     if (!exists) setPostSave(registro);
   };

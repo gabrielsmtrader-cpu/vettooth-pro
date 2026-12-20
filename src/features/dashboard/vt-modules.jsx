@@ -782,35 +782,68 @@ window.vtNextPacienteId = function (patients) {
   return { seq, id, code: 'PAC-' + String(seq).padStart(3, '0') };
 };
 
-function PropriedadesView({ onBack, patients }) {
-  const seed = () => {
-    const map = {};
-    (patients || []).forEach((p) => {
-      if (p.property && p.property.name) { const k = p.property.name; if (!map[k]) map[k] = { ...p.property, id: 'PR-' + Object.keys(map).length }; }
-      else if (p.species === 'Cavalo' && p.owner) { const k = p.owner; if (!map[k]) map[k] = { name: k, owner: k, id: 'PR-' + Object.keys(map).length, city: '', phone: '' }; }
-    });
-    return Object.values(map);
-  };
-  const [props, setProps] = vtUseState(() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.propriedades) || seed(); });
-  const [sel, setSel] = vtUseState(null);
+/* ── p66 — Propriedades: a lista REAL da conta é a UNIÃO do cadastro
+   (data.propriedades) com os nomes que os cavalos já carregam em
+   patient.property.name. A tela antiga lia SÓ o cadastro — que nasce
+   VAZIO em toda conta (o vt-auth grava propriedades: []) e quase nunca
+   era alimentado — e abria "Nenhuma propriedade cadastrada" mesmo com
+   dezenas de cavalos registrados numa propriedade. */
+window.vtPropsDaConta = (d, patients) => {
+  const out = [];
+  ((d && d.propriedades) || []).forEach((pr) => {
+    const nm = pr && (pr.name || pr.nome);
+    if (nm && !out.some((x) => x.name === nm)) out.push({ ...pr, name: nm });
+  });
+  (patients || []).forEach((p) => {
+    const pr = p.property;
+    if (pr && pr.name && !out.some((x) => x.name === pr.name)) {
+      out.push({ id: 'PR-auto-' + pr.name, name: pr.name, owner: pr.owner || '', phone: pr.phone || '', cep: pr.cep || '', street: pr.street || '', num: pr.num || '', complement: pr.complement || '', district: pr.district || '', city: pr.city || '', state: pr.state || '', _derived: true });
+    }
+  });
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+};
+/* Animais DE uma propriedade = só os cavalos registrados NELA
+   (patient.property.name). A regra antiga somava também todo paciente
+   cujo DONO tivesse o mesmo nome da propriedade — contagem errada. */
+window.vtAnimaisDaProp = (patients, nome) => (patients || []).filter((p) => p.property && p.property.name === nome);
+
+function PropriedadesView({ onBack, patients, openPatient }) {
+  // p66: a lista é DERIVADA a cada render (cadastro ∪ cavalos) — nada
+  // do snapshot único que nascia vazio e nunca enxergava os cavalos.
+  const storeData = (window.VtStore && window.VtStore.getData()) || {};
+  const props = window.vtPropsDaConta(storeData, patients);
+  const [selName, setSelName] = vtUseState(null);
   const [f, setF] = vtUseState(null);
-  const persist = (next) => { setProps(next); if (window.VtStore) window.VtStore.setData({ propriedades: next }); };
-  const animaisDe = (nome) => (patients || []).filter((p) => (p.property && p.property.name === nome) || p.owner === nome);
+  const sel = selName ? props.find((x) => x.name === selName) || null : null;
+  const animaisDe = (nome) => window.vtAnimaisDaProp(patients, nome);
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
   const save = () => {
     if (!f.name || !f.name.trim()) { window.vtToast('Informe o nome da propriedade.', 'err'); return; }
-    if (f.id && props.some((x) => x.id === f.id)) persist(props.map((x) => x.id === f.id ? f : x));
-    else persist([{ ...f, id: 'PR-' + Date.now().toString(36) }, ...props]);
-    setF(null); setSel(null); window.vtToast('Propriedade salva.', 'ok');
+    const name = f.name.trim();
+    const oldName = f._oldName || null;
+    let nextProps = f.id && props.some((x) => x.id === f.id)
+      ? props.map((x) => (x.id === f.id ? { ...f, name } : x))
+      : [{ ...f, name, id: 'PR-' + Date.now().toString(36) }, ...props];
+    // ao gravar, TODAS viram cadastro de verdade (some o marcador de
+    // derivada): a tela nunca mais volta a nascer vazia.
+    nextProps = nextProps.map((x) => { const c = { ...x }; delete c._derived; delete c._oldName; return c; });
+    // renomear a propriedade renomeia nos cavalos dela — sem a cascata,
+    // os animais "sumiam" da propriedade renomeada (o vínculo é o nome).
+    let nextPatients = null;
+    if (oldName && oldName !== name) {
+      nextPatients = (patients || []).map((p) => (p.property && p.property.name === oldName ? { ...p, property: { ...p.property, name } } : p));
+    }
+    if (window.VtStore) window.VtStore.setData(nextPatients ? { propriedades: nextProps, patients: nextPatients } : { propriedades: nextProps });
+    setF(null); setSelName(name); window.vtToast('Propriedade salva.', 'ok');
   };
   if (sel) {
     const animais = animaisDe(sel.name);
     return (
       <div>
-        <button className="vt-back" onClick={() => setSel(null)}><VtIcon name="chevron" size={16} /> Propriedades</button>
+        <button className="vt-back" onClick={() => setSelName(null)}><VtIcon name="chevron" size={16} /> Propriedades</button>
         <div className="vt-page-head vt-head-row">
           <div><h1 style={{ margin: 0 }}>{sel.name}</h1><p style={{ margin: '4px 0 0' }}>{sel.owner || 'Propriedade rural'}</p></div>
-          <button className="vt-btn-ghost" onClick={() => setF({ ...sel })}><VtIcon name="plus" size={15} /> Editar</button>
+          <button className="vt-btn-ghost" onClick={() => setF({ ...sel, _oldName: sel.name })}><VtIcon name="plus" size={15} /> Editar</button>
         </div>
         <div className="vt-grid" style={{ gridTemplateColumns: '1fr 1.4fr', alignItems: 'start' }}>
           <div className="vt-card vt-sec">
@@ -827,11 +860,12 @@ function PropriedadesView({ onBack, patients }) {
               <button className="vt-btn-ghost" onClick={() => window.vtAddAnimalFor(sel.owner || '', sel.name)}><VtIcon name="plus" size={15} /> Novo animal</button></div>
             {animais.length === 0 ? <p className="vt-muted" style={{ fontSize: 13 }}>Nenhum animal vinculado.</p> : (
               <div className="vt-table" style={{ '--cols': 1 }}>
+                <div className="vt-tr vt-th" style={{ gridTemplateColumns: '1.5fr 1.2fr 1fr 0.8fr' }}><span>Animal</span><span>Responsável (dono)</span><span>Raça</span><span>Status</span></div>
                 {animais.map((p) => (
-                  <div key={p.id} className="vt-tr" style={{ gridTemplateColumns: '1.5fr 1fr 1fr 0.8fr' }}>
+                  <button key={p.id} className="vt-tr vt-row-btn" style={{ gridTemplateColumns: '1.5fr 1.2fr 1fr 0.8fr' }} onClick={() => { if (openPatient) openPatient(p.id); }}>
                     <span className="vt-cell-name"><PetAvatar p={p} /><span><b>{p.name}</b><i className="vt-id">{window.vtPacienteCode ? window.vtPacienteCode(p) : p.id}</i></span></span>
-                    <span className="vt-muted">{p.species}</span><span className="vt-muted">{p.breed}</span><span><StatusPill status={p.status} /></span>
-                  </div>
+                    <span>{p.owner || '—'}</span><span className="vt-muted">{p.breed}</span><span><StatusPill status={p.status} /></span>
+                  </button>
                 ))}
               </div>
             )}
@@ -854,7 +888,7 @@ function PropriedadesView({ onBack, patients }) {
         <div className="vt-table" style={{ '--cols': 1 }}>
           <div className="vt-tr vt-th" style={{ gridTemplateColumns: '1.6fr 1.4fr 1fr 0.8fr' }}><span>Propriedade</span><span>Responsável</span><span>Cidade</span><span>Animais</span></div>
           {props.map((pr) => (
-            <button key={pr.id} className="vt-tr vt-row-btn" style={{ gridTemplateColumns: '1.6fr 1.4fr 1fr 0.8fr' }} onClick={() => setSel(pr)}>
+            <button key={pr.id} className="vt-tr vt-row-btn" style={{ gridTemplateColumns: '1.6fr 1.4fr 1fr 0.8fr' }} onClick={() => setSelName(pr.name)}>
               <span className="vt-cell-name"><span className="vt-pet-avatar" style={{ background: 'var(--navy)' }}>{pr.name[0]}</span><span><b>{pr.name}</b></span></span>
               <span className="vt-muted">{pr.owner || '—'}</span>
               <span className="vt-muted">{pr.city || '—'}</span>
@@ -868,6 +902,7 @@ function PropriedadesView({ onBack, patients }) {
     </div>
   );
 }
+
 function PropModal({ f, s, onClose, onSave }) {
   return (
     <div className="fin-modal-bg" onClick={onClose}>
@@ -1440,7 +1475,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
       </div>
     );
   }
-  if (tab === 'propriedades') return <PropriedadesView onBack={() => setClTab('clientes')} patients={patients} />;
+  if (tab === 'propriedades') return <PropriedadesView onBack={() => setClTab('clientes')} patients={patients} openPatient={openPatient} />;
   return (
     <div>
       <div className="vt-page-head vt-head-row">
