@@ -2625,7 +2625,20 @@
      3. Dispensa por exame ("Ignorar este aviso"): some da lista
         SEM apagar o exame; a dispensa é por conta + chave + id do
         exame, guardando a assinatura do conteúdo — se o exame for
-        regravado/editado, o aviso pode voltar. */
+        regravado/editado, o aviso pode voltar.
+
+     ─── Rodada Órfãos Legados — Só o Dono do Aparelho (p49) ───
+     A regra 2 da p43 ainda deixava um vão: exame legado sem
+     carimbo aparecia para QUALQUER conta com pacientes que
+     entrasse naquele aparelho — outra conta no celular do Gabriel
+     veria o órfão do Alfajor antes de ele vincular. Ordem dele
+     (19/12, 23:36): o exame dele só pode aparecer PARA ELE.
+     4. Legado sem carimbo agora só aparece para a conta DONA DO
+        APARELHO (vtOdontoDonoAparelho) e com pacientes no
+        workspace. Qualquer outra conta — nova ou com pacientes —
+        vê ZERO exame legado. Sem espelho local legível, a regra
+        falha FECHADA (não mostra). Exame carimbado segue a
+        regra 1, sem mudança. */
 
   /* E-mail da conta logada (sessão), normalizado. '' se não houver. */
   function vtOdontoContaEmail() {
@@ -2636,6 +2649,39 @@
   }
 
   function vtOdontoNormEmail(v) { return String(v || '').trim().toLowerCase(); }
+
+  /* p49 — DONO DO APARELHO: a conta "dona" dos dados locais
+     deste navegador. Sinal auditado (o mais forte que o app
+     grava): o espelho local vettooth:db:v1 (gravado por
+     vt-auth.jsx e pela sincronização de vt-db.jsx) guarda
+     { users, data } chaveados por e-mail NA ORDEM em que as
+     contas foram estabelecidas no aparelho — entrar de novo
+     NÃO muda a posição da chave (atribuição em chave existente)
+     e conta nova entra no fim da fila. Já a "última conta que
+     entrou" (vettooth:session) é sempre a conta atual na hora
+     da varredura — não distingue nada. Dono = primeira chave
+     de data cujo workspace tem paciente(s); se nenhum workspace
+     local tem pacientes, a primeira chave (a exigência de
+     workspace com pacientes, na varredura, barra o resto).
+     Sem espelho legível → '' (o legado falha fechado). */
+  function vtOdontoDonoAparelho() {
+    try {
+      const raw = localStorage.getItem('vettooth:db:v1');
+      if (!raw) return '';
+      const db = JSON.parse(raw);
+      if (!db || typeof db !== 'object' || Array.isArray(db)) return '';
+      const data = (db.data && typeof db.data === 'object' && !Array.isArray(db.data)) ? db.data : {};
+      const keys = Object.keys(data);
+      for (let i = 0; i < keys.length; i++) {
+        const ws = data[keys[i]];
+        if (ws && Array.isArray(ws.patients) && ws.patients.length) return vtOdontoNormEmail(keys[i]);
+      }
+      if (keys.length) return vtOdontoNormEmail(keys[0]);
+      const users = (db.users && typeof db.users === 'object' && !Array.isArray(db.users)) ? db.users : {};
+      const ukeys = Object.keys(users);
+      return ukeys.length ? vtOdontoNormEmail(ukeys[0]) : '';
+    } catch (e) { return ''; }
+  }
 
   /* Assinatura barata do conteúdo do exame (tamanho + hash do JSON):
      muda quando o exame é regravado ou editado. */
@@ -2676,11 +2722,13 @@
      só chaves sem paciente correspondente no workspace, e dentro
      delas só os exames VISÍVEIS para a conta logada:
      - com carimbo (accountEmail): só os da própria conta;
-     - sem carimbo (legado): só se o workspace tiver paciente(s);
+     - sem carimbo (legado): só para a conta DONA DO APARELHO
+       (p49) e só se o workspace tiver paciente(s);
      - dispensados e inalterados: fora da lista. */
   function vtOdontoOrfaos(patients, contaEmail) {
     const conta = contaEmail !== undefined && contaEmail !== null ? vtOdontoNormEmail(contaEmail) : vtOdontoContaEmail();
     const lista = patients || [];
+    const donoAparelho = vtOdontoDonoAparelho();
     const ids = {};
     lista.forEach((p) => { if (p && p.id) ids[p.id] = 1; });
     const ignorados = vtOdontoIgnorados(conta);
@@ -2695,7 +2743,10 @@
           if (!e) return false;
           const dono = vtOdontoNormEmail(e.accountEmail);
           if (dono) { if (!conta || dono !== conta) return false; }
-          else if (!lista.length) return false;
+          /* p49 — legado sem carimbo: SÓ a conta dona do aparelho
+             (e com pacientes no workspace). Outra conta com
+             pacientes neste mesmo aparelho NÃO vê o exame legado. */
+          else if (!lista.length || !conta || conta !== donoAparelho) return false;
           const ig = ignorados[keyId + '|' + (e.id || '')];
           if (ig !== undefined && ig === vtOdontoEntrySig(e)) return false;
           return true;
@@ -2748,5 +2799,5 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
 })();
