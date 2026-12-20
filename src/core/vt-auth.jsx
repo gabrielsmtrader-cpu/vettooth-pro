@@ -160,6 +160,38 @@ window.VtStore = (function () {
      WhatsApp = celular BR 11 dígitos com 9; senha mín. 6; CRMV
      4–6 dígitos ou alternativa de clínica; CPF/CNPJ sempre
      obrigatório, com dígitos verificadores). */
+  /* ── Roles da plataforma (p42) ───────────────────────────────
+     Papel de plataforma da conta: 'admin' | 'developer' | 'user'.
+     É DADO do registro (campo role no local e coluna role em
+     usuarios_app), NUNCA derivado do e-mail — nenhuma regra aqui
+     compara e-mail para decidir acesso; o primeiro admin nasce
+     de um seed de dados (SQL 001 da rodada, idempotente). Conta
+     sem role (todas as antigas) vale 'user' por normRole —
+     migração sem tocar em registro nenhum. As roles de PLANO
+     (Fase 1) não são este campo: vivem em
+     saas_assinaturas.plano_id (spec §3.4). No cutover da auth
+     v2 (p38): admin/developer → app_admins; user →
+     clinic_members (auditoria da rodada). */
+  const VT_ROLES = ['admin', 'developer', 'user'];
+  window.VtRoles = VT_ROLES;
+  function normRole(r) { return VT_ROLES.indexOf(r) >= 0 ? r : 'user'; }
+  function roleOf(u) { return normRole(u && u.role); }
+  function normAccStatus(s) { return s === 'bloqueado' ? 'bloqueado' : 'ativo'; }
+  function canAccessAdmin(role) { const r = normRole(role); return r === 'admin' || r === 'developer'; }
+  function canManageUsers(role) { return normRole(role) === 'admin'; }
+  function previewRolesFor(role) {
+    const r = normRole(role);
+    if (r === 'admin') return ['developer', 'user'];
+    if (r === 'developer') return ['user'];
+    return [];
+  }
+  // Role que a interface mostra: a prévia ("passear entre as
+  // roles") troca só a VISÃO — função pura, não grava nada e
+  // nenhuma ação feita nela muda de dono (é a conta real).
+  function effectiveRole(realRole, previewRole) {
+    return previewRole ? normRole(previewRole) : normRole(realRole);
+  }
+
   const SIGNUP_SPECIALTIES = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
   window.VtSpecialties = SIGNUP_SPECIALTIES;
 
@@ -343,6 +375,8 @@ window.VtStore = (function () {
       phone: u.phone || '',
       cpfCnpj: u.cpf_cnpj || u.cpfCnpj || '',
       specialty: u.specialty || '',
+      role: normRole(u.role),
+      status: normAccStatus(u.status),
       createdAt: u.created_at ? new Date(u.created_at).getTime() : Date.now(),
       resetCode: u.reset_code || undefined,
       resetAt: u.reset_at ? new Date(u.reset_at).getTime() : undefined,
@@ -363,6 +397,17 @@ window.VtStore = (function () {
     return /cpf_cnpj/i.test(msg);
   }
 
+  // Colunas novas que o servidor pode ainda não ter (o SQL das
+  // rodadas é entregue e nem sempre aplicado): cpf_cnpj (p40),
+  // role e status (p42). O erro do PostgREST cita a coluna que
+  // falta; o espelho retira as citadas e tenta de novo, sem
+  // quebrar o cadastro/login — o dado fica no registro local.
+  const OPTIONAL_REMOTE_COLUMNS = ['cpf_cnpj', 'role', 'status'];
+  function missingOptionalColumns(error) {
+    const msg = ((error && (error.message || error.details || String(error))) || '').toLowerCase();
+    return OPTIONAL_REMOTE_COLUMNS.filter((c) => msg.indexOf(c) >= 0);
+  }
+
   async function remoteCreateUser(u, opts) {
     if (!hasRemoteDB()) return;
     const payload = {
@@ -376,12 +421,16 @@ window.VtStore = (function () {
       crmv_uf: u.crmvUF || '',
       phone: u.phone || '',
       specialty: u.specialty || '',
+      role: normRole(u.role),
+      status: normAccStatus(u.status),
       updated_at: new Date().toISOString(),
     };
     if (u.cpfCnpj) payload.cpf_cnpj = u.cpfCnpj;
     let result = await window.vtDB.from('usuarios_app').upsert(payload, { onConflict: 'email' });
-    if (result.error && payload.cpf_cnpj && isMissingDocColumnError(result.error)) {
-      delete payload.cpf_cnpj;
+    for (let tent = 0; result.error && tent < 3; tent++) {
+      const missing = missingOptionalColumns(result.error).filter((c) => c in payload);
+      if (!missing.length) break;
+      missing.forEach((c) => { delete payload[c]; });
       result = await window.vtDB.from('usuarios_app').upsert(payload, { onConflict: 'email' });
     }
     if (result.error && opts && opts.ignoreDuplicate && isDuplicateUserError(result.error)) return;
@@ -401,12 +450,16 @@ window.VtStore = (function () {
     if ('phone' in patch) out.phone = patch.phone;
     if ('cpfCnpj' in patch) out.cpf_cnpj = patch.cpfCnpj || null;
     if ('specialty' in patch) out.specialty = patch.specialty;
+    if ('role' in patch) out.role = normRole(patch.role);
+    if ('status' in patch) out.status = normAccStatus(patch.status);
     if ('resetCode' in patch) out.reset_code = patch.resetCode || null;
     if ('resetAt' in patch) out.reset_at = patch.resetAt ? new Date(patch.resetAt).toISOString() : null;
     out.updated_at = new Date().toISOString();
     let updResult = await window.vtDB.from('usuarios_app').update(out).eq('email', email);
-    if (updResult.error && 'cpf_cnpj' in out && isMissingDocColumnError(updResult.error)) {
-      delete out.cpf_cnpj;
+    for (let tent = 0; updResult.error && tent < 3; tent++) {
+      const missing = missingOptionalColumns(updResult.error).filter((c) => c in out);
+      if (!missing.length) break;
+      missing.forEach((c) => { delete out[c]; });
       updResult = await window.vtDB.from('usuarios_app').update(out).eq('email', email);
     }
     if (updResult.error) throw updResult.error;
@@ -439,7 +492,7 @@ window.VtStore = (function () {
     db.users[key] = {
       name: n.name, clinic: n.clinic, email: key, pass: hash(n.password),
       perms: ['Administrador'], phone: n.phone, crmv: n.crmv, crmvUF: n.crmvUF,
-      specialty: n.specialty, cpfCnpj: n.cpfCnpj, createdAt: Date.now(),
+      specialty: n.specialty, cpfCnpj: n.cpfCnpj, role: 'user', status: 'ativo', createdAt: Date.now(),
     };
     db.data[key] = emptyData();
     saveDB(db);
@@ -505,11 +558,14 @@ window.VtStore = (function () {
     }
     if (!u) return { ok: false, error: 'Usuário não encontrado.' };
     if (u.pass !== hash(password)) return { ok: false, error: 'Senha incorreta.' };
+    // p42: conta bloqueada pelo painel admin não entra — a
+    // conferência é depois da senha, para não vazar o status.
+    if (normAccStatus(u.status) === 'bloqueado') return { ok: false, error: 'Conta bloqueada. Fale com o suporte do VetTooth Pro.' };
     setSession(key);
     return { ok: true, user: publicUser(u) };
   }
 
-  function publicUser(u) { return { name: u.name, clinic: u.clinic, email: u.email, perms: u.perms || ['Administrador'], avatar: u.avatar || '', crmv: u.crmv || '', crmvUF: u.crmvUF || '', phone: u.phone || '', specialty: u.specialty || '' }; }
+  function publicUser(u) { return { name: u.name, clinic: u.clinic, email: u.email, perms: u.perms || ['Administrador'], avatar: u.avatar || '', crmv: u.crmv || '', crmvUF: u.crmvUF || '', phone: u.phone || '', specialty: u.specialty || '', role: normRole(u.role), status: normAccStatus(u.status) }; }
 
   // workspace vazio — começa só com os dados reais do próprio usuário
   function emptyData() {
@@ -731,6 +787,192 @@ window.VtStore = (function () {
     return { ok: true };
   }
 
+  /* ── Painel Admin (p42) ────────────────────────────────────
+     Quem chama decide pela ROLE do ator (dado do registro da
+     sessão), nunca pelo e-mail. A projeção da lista de usuários
+     NUNCA inclui pass_hash nem códigos de recuperação. O painel
+     só LÊ saas_assinaturas/saas_incidentes; quem escreve nelas
+     é o onboarding (p41) e, na Fase 1, as ações da spec §4. */
+  function adminActor() {
+    const key = localStorage.getItem(SESSION_KEY);
+    if (!key) return null;
+    const db = loadDB();
+    return db.users[key] || null;
+  }
+
+  // Normaliza uma linha de saas_assinaturas (spec §3.4) para o
+  // que o painel exibe; sem linha, null (o painel mostra o
+  // estado real "sem assinatura"). periodo_fim é o vencimento —
+  // na trial, quem grava (passo 5 do onboarding) o iguala ao
+  // trial_fim, então o vencimento exibido é o fim do teste.
+  function assinaturaResumo(row) {
+    if (!row) return null;
+    const trialFimMs = row.trial_fim ? new Date(row.trial_fim).getTime() : null;
+    return {
+      status: row.status || 'sem_assinatura',
+      planoId: row.plano_id || '',
+      ciclo: row.ciclo || '',
+      valor: (row.preco_snapshot === null || row.preco_snapshot === undefined || row.preco_snapshot === '') ? null : Number(row.preco_snapshot),
+      formaPagamento: row.forma_pagamento || '',
+      vencimento: row.periodo_fim || null,
+      trialInicio: row.trial_inicio || null,
+      trialFim: row.trial_fim || null,
+      diasTrialRestantes: (row.status === 'trial' && trialFimMs) ? Math.max(0, Math.ceil((trialFimMs - Date.now()) / 86400000)) : null,
+    };
+  }
+
+  function tempoDeCasa(createdAt, agoraMs) {
+    const ini = Number(createdAt) || 0;
+    if (!ini) return { dias: null, rotulo: '—' };
+    const agora = agoraMs || Date.now();
+    const dias = Math.max(0, Math.floor((agora - ini) / 86400000));
+    let rotulo;
+    if (dias <= 0) rotulo = 'hoje';
+    else if (dias === 1) rotulo = 'há 1 dia';
+    else if (dias < 30) rotulo = 'há ' + dias + ' dias';
+    else if (dias < 365) { const m = Math.floor(dias / 30); rotulo = 'há ' + m + (m === 1 ? ' mês' : ' meses'); }
+    else { const a = Math.floor(dias / 365); rotulo = 'há ' + a + (a === 1 ? ' ano' : ' anos'); }
+    return { dias, rotulo };
+  }
+
+  async function adminListUsers() {
+    const actor = adminActor();
+    if (!actor) return { ok: false, error: 'Sessão expirada.' };
+    if (!canAccessAdmin(actor.role)) return { ok: false, error: 'Acesso restrito à administração.' };
+    if (!hasRemoteDB()) await waitRemoteDB();
+    if (!hasRemoteDB()) return { ok: false, error: 'Sem conexão com o servidor para listar os usuários.' };
+    let rows;
+    try {
+      const res = await window.vtDB.from('usuarios_app').select('*').order('created_at', { ascending: true });
+      if (res.error) throw res.error;
+      rows = res.data || [];
+    } catch (e) {
+      return { ok: false, error: 'Não foi possível listar os usuários: ' + e.message };
+    }
+    // A tabela de assinaturas pode ainda não existir no servidor
+    // (SQL da rodada não aplicado): o painel avisa e mostra o
+    // estado real de cada usuário, sem inventar dado.
+    let assinaturas = null;
+    try {
+      const r = await window.vtDB.from('saas_assinaturas').select('*');
+      if (!r.error) assinaturas = r.data || [];
+    } catch (e) { assinaturas = null; }
+    const porEmail = {};
+    (assinaturas || []).forEach((a) => {
+      const k = norm(a && a.usuario_email);
+      if (!k) return;
+      const atual = porEmail[k];
+      if (!atual || new Date(a.created_at || 0).getTime() >= new Date(atual.created_at || 0).getTime()) porEmail[k] = a;
+    });
+    const users = rows.map((row) => {
+      const u = remoteToLocalUser(row);
+      const proj = publicUser(u);
+      proj.cpfCnpj = u.cpfCnpj || '';
+      proj.createdAt = u.createdAt;
+      proj.assinatura = assinaturas ? assinaturaResumo(porEmail[norm(row.email)] || null) : null;
+      return proj;
+    });
+    return { ok: true, users, assinaturasDisponiveis: !!assinaturas, geradoEm: Date.now() };
+  }
+
+  const ADMIN_EDITABLE = ['name', 'clinic', 'specialty', 'role', 'status'];
+
+  async function adminUpdateUser(email, patch) {
+    const actor = adminActor();
+    if (!actor) return { ok: false, error: 'Sessão expirada.' };
+    if (!canManageUsers(actor.role)) return { ok: false, error: 'Somente o admin pode editar usuários.' };
+    const key = norm(email);
+    if (!key) return { ok: false, error: 'Usuário inválido.' };
+    const clean = {};
+    ADMIN_EDITABLE.forEach((f) => { if (patch && f in patch) clean[f] = patch[f]; });
+    if ('role' in clean) clean.role = normRole(clean.role);
+    if ('status' in clean) clean.status = normAccStatus(clean.status);
+    if ('name' in clean) {
+      clean.name = String(clean.name || '').trim();
+      if (!clean.name) return { ok: false, error: 'O nome não pode ficar vazio.' };
+    }
+    ['clinic', 'specialty'].forEach((f) => { if (f in clean) clean[f] = String(clean[f] || '').trim(); });
+    if (!Object.keys(clean).length) return { ok: false, error: 'Nada para alterar.' };
+    // Anti-bloqueio: ninguém tira a própria rede de segurança.
+    const euMesmo = key === norm(actor.email);
+    if (euMesmo && 'role' in clean && clean.role !== 'admin') return { ok: false, error: 'Você não pode remover a sua própria role de admin.' };
+    if (euMesmo && clean.status === 'bloqueado') return { ok: false, error: 'Você não pode bloquear a sua própria conta.' };
+    if (!hasRemoteDB()) await waitRemoteDB();
+    if (!hasRemoteDB()) return { ok: false, error: 'Sem conexão com o servidor para salvar.' };
+    try { await remoteUpdateUser(key, clean); }
+    catch (e) { return { ok: false, error: 'Não foi possível salvar no servidor: ' + e.message }; }
+    const db = loadDB();
+    if (db.users[key]) { Object.assign(db.users[key], clean); saveDB(db); }
+    return { ok: true };
+  }
+
+  const INCIDENTES_KEY = 'vettooth:admin-incidentes';
+  function loadIncidentesLocais() {
+    try { const v = JSON.parse(localStorage.getItem(INCIDENTES_KEY)); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function saveIncidentesLocais(list) {
+    try { localStorage.setItem(INCIDENTES_KEY, JSON.stringify(list.slice(-50))); } catch (e) {}
+  }
+
+  // Status do sistema: verificação VIVA ao abrir o painel (o
+  // app respondendo neste aparelho + sonda cronometrada ao
+  // Supabase) e o registro de incidentes — do servidor, se a
+  // tabela existir; senão, o registro local das quedas do banco
+  // detectadas por este aparelho. NÃO é monitoramento 24/7:
+  // mede o que o painel vê quando é aberto (limite registrado
+  // na auditoria da rodada e avisado no próprio painel).
+  async function adminSystemStatus() {
+    const actor = adminActor();
+    if (!actor) return { ok: false, error: 'Sessão expirada.' };
+    if (!canAccessAdmin(actor.role)) return { ok: false, error: 'Acesso restrito à administração.' };
+    const agora = new Date();
+    let bancoOk = false;
+    let bancoMs = null;
+    let bancoErro = '';
+    if (!hasRemoteDB()) await waitRemoteDB(1500);
+    if (hasRemoteDB()) {
+      const t0 = Date.now();
+      try {
+        const probe = await window.vtDB.from('usuarios_app').select('email').limit(1);
+        if (probe.error) throw probe.error;
+        bancoOk = true;
+        bancoMs = Date.now() - t0;
+      } catch (e) { bancoErro = (e && e.message) || String(e); }
+    } else {
+      bancoErro = 'cliente do banco não inicializado neste aparelho';
+    }
+    let servidor = null;
+    if (hasRemoteDB() && bancoOk) {
+      try {
+        const r = await window.vtDB.from('saas_incidentes').select('*').order('inicio', { ascending: false }).limit(20);
+        if (!r.error) servidor = r.data || [];
+      } catch (e) { servidor = null; }
+    }
+    const locais = loadIncidentesLocais();
+    const abertoLocal = locais.filter((i) => !i.fim).pop() || null;
+    if (!bancoOk && !abertoLocal) {
+      locais.push({ inicio: agora.toISOString(), fim: null, origem: 'painel-admin', descricao: 'O banco de dados não respondeu à verificação do painel.' });
+      saveIncidentesLocais(locais);
+    }
+    if (bancoOk && abertoLocal) {
+      abertoLocal.fim = agora.toISOString();
+      saveIncidentesLocais(locais);
+    }
+    const ordenados = servidor || locais.slice().reverse();
+    return {
+      ok: true,
+      verificadoEm: agora.getTime(),
+      appOk: true,
+      bancoOk,
+      bancoMs,
+      bancoErro,
+      incidenteAberto: ordenados.find((i) => !i.fim) || null,
+      ultimoIncidente: ordenados[0] || null,
+      fonteIncidentes: servidor ? 'servidor' : 'local',
+    };
+  }
+
   // login social (novo, §2.3): só existe no v2; no legado, erro orientando.
   async function loginGoogle() {
     if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.signInWithGoogle();
@@ -755,5 +997,5 @@ window.VtStore = (function () {
     clearSession();
   }
 
-  return { register, validateSignup, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, validateSignup, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
 })();

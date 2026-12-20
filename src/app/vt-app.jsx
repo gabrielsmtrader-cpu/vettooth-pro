@@ -206,7 +206,7 @@ function SyncIndicator() {
   );
 }
 
-function TopBar({ user, onLogout, onAvatar, onProfileUpdate, nav, onLock }) {
+function TopBar({ user, onLogout, onAvatar, onProfileUpdate, nav, onLock, canAdmin, onAdmin }) {
   const [menu, setMenu] = useState(false);
   const [modal, setModal] = useState(null); // 'perfil' | 'atalhos' | 'novidades' | 'ajuda'
   const [dark, setDark] = useState(() => document.body.classList.contains('vt-dark'));
@@ -275,6 +275,7 @@ function TopBar({ user, onLogout, onAvatar, onProfileUpdate, nav, onLock }) {
       <div className="vt-topbar-spacer" />
       <div className="vt-topbar-actions">
         <SyncIndicator />
+        {canAdmin && onAdmin && <button className="vt-bell" title="Painel Admin — usuários da plataforma" onClick={onAdmin} style={{ width: 'auto', padding: '0 12px', fontSize: 13, fontWeight: 700, gap: 6, color: 'var(--teal)' }}>🛡️ Admin</button>}
         {onLock && <button className="vt-bell" title="Bloquear tela (PIN)" onClick={onLock} style={{ fontSize: 16 }}>🔒</button>}
         <button className="vt-bell" onClick={() => window.vtToast && window.vtToast('Sem notificações novas.', 'ok')}><VtIcon name="bell" size={20} /><span className="dot" /></button>
         <div className="vt-user" style={{ position: 'relative' }} onClick={() => setMenu(!menu)}>
@@ -1002,6 +1003,8 @@ function App() {
   const [focusIA, setFocusIA] = useState(null);
   const [dataVer, setDataVer] = useState(0);
   const [pinLocked, setPinLocked] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [rolePreview, setRolePreview] = useState(null); // p42: prévia de roles — só visão
   const flush = active === 'odontograma';
   const inactivityTimer = React.useRef(null);
 
@@ -1046,7 +1049,7 @@ function App() {
   window._vtSetActive = setActive;
   window._vtOpenIA = (prompt, patientId) => { setFocusIA({ prompt: prompt || '', patientId: patientId || null }); setActive('ia'); };
 
-  const logout = () => { window.VtStore.logout(); setUser(null); };
+  const logout = () => { window.VtStore.logout(); setRolePreview(null); setAdminOpen(false); setUser(null); };
   // Item 1: openPatient aceita a origem (from) por simetria com as demais
   // aberturas; o voltar da ficha continua sendo a lista de pacientes
   // (breadcrumb atual, considerado aceitável na auditoria §1).
@@ -1082,13 +1085,32 @@ function App() {
     setActive(dest.module || 'atendimentos');
   };
 
+  // p42: roles da plataforma — a REAL é a da conta (dado do
+  // registro, via VtStore); a EFETIVA considera a prévia
+  // ("passear entre as roles"), que muda só a visão e não
+  // grava nada. O botão Admin segue a role EFETIVA (na prévia
+  // como user ele some, como um user de verdade vê); abrir o
+  // painel exige a role REAL de admin/developer.
+  const realRole = (window.VtStore && window.VtStore.roleOf) ? window.VtStore.roleOf(user) : 'user';
+  const effRole = (window.VtStore && window.VtStore.effectiveRole) ? window.VtStore.effectiveRole(realRole, rolePreview) : realRole;
+  const canAdminEff = !!(window.VtStore && window.VtStore.canAccessAdmin && window.VtStore.canAccessAdmin(effRole));
+  const entrarPrevia = (r) => { setRolePreview(r); setAdminOpen(false); };
+  const abrirAdmin = () => { if (window.VtStore && window.VtStore.canAccessAdmin && window.VtStore.canAccessAdmin(realRole)) setAdminOpen(true); };
+
   const isOdonto = active === 'odontograma';
 
   return (
     <div className="vt-app">
       {!isOdonto && <Sidebar active={active} setActive={setActive} />}
       <div className="vt-main">
-        {!isOdonto && <TopBar user={user} onLogout={logout} onAvatar={(a) => setUser((u) => ({ ...u, avatar: a }))} onProfileUpdate={(p) => setUser((u) => ({ ...u, ...p }))} nav={navSearch} onLock={() => { const d = window.VtStore && window.VtStore.getData(); if (d && d.securityCfg && d.securityCfg.pin) setPinLocked(true); else window.vtToast('Configure um PIN em Configurações → Segurança para usar o bloqueio.', 'err'); }} />}
+        {!isOdonto && <TopBar user={user} onLogout={logout} onAvatar={(a) => setUser((u) => ({ ...u, avatar: a }))} onProfileUpdate={(p) => setUser((u) => ({ ...u, ...p }))} nav={navSearch} onLock={() => { const d = window.VtStore && window.VtStore.getData(); if (d && d.securityCfg && d.securityCfg.pin) setPinLocked(true); else window.vtToast('Configure um PIN em Configurações → Segurança para usar o bloqueio.', 'err'); }} canAdmin={canAdminEff} onAdmin={abrirAdmin} />}
+        {!isOdonto && rolePreview && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: '#fef3c7', color: '#92400e', borderBottom: '1px solid #f59e0b55', padding: '8px 16px', fontSize: 13.5, fontWeight: 600 }}>
+            <span>👁 Você está visualizando como: {String(effRole).toUpperCase()} — prévia apenas visual; suas ações continuam na sua conta real{user && user.name ? ' (' + user.name.split(' ')[0] + ')' : ''}.</span>
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setRolePreview(null)} style={{ border: '1px solid #92400e', color: '#92400e', background: 'transparent', borderRadius: 8, padding: '5px 12px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>Sair da prévia</button>
+          </div>
+        )}
         <main className={`vt-content${(flush || isOdonto) ? ' flush' : ''}`}>
           {active === 'dashboard' && <Dashboard key={'dash-'+dataVer} setActive={setActive} user={user} />}
           {active === 'pacientes' && <PacientesModule key={'pac-'+dataVer} openOdonto={openOdonto} goAgenda={() => setActive('agenda')} openAgendaNew={openAgendaNew} openAtendimento={openAtendimento} focusPatientId={focusPatient} clearFocus={() => setFocusPatient(null)} />}
@@ -1102,6 +1124,7 @@ function App() {
           {active === 'config' && <ConfigModule />}
           {active === 'ia' && <IAModule key={'ia-'+(focusIA?.patientId||'x')+'-'+dataVer} initialPrompt={focusIA?.prompt} contextPatientId={focusIA?.patientId} />}
         </main>
+        {adminOpen && !isOdonto && typeof AdminPanel !== 'undefined' && <AdminPanel actor={user} onClose={() => setAdminOpen(false)} onPreview={entrarPrevia} onSelfUpdated={() => { const u = window.VtStore.currentUser(); if (u) setUser(u); }} />}
       </div>
     </div>
   );
