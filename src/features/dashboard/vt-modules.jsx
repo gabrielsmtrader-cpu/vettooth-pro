@@ -3581,7 +3581,7 @@ function ProtocolosTab() {
   return (
     <div>
       <div className="vt-toolbar-row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
-        <p className="vt-muted" style={{ margin: 0, fontSize: 13 }}>Cadastre protocolos com os insumos necessários. Os materiais são debitados do estoque automaticamente ao aplicar.</p>
+        <p className="vt-muted" style={{ margin: 0, fontSize: 13 }}>Cadastre protocolos com os insumos necessários. Os materiais são debitados do estoque no fechamento do atendimento.</p>
         <button className="vt-btn-primary" onClick={() => setForm({ ...blank })}><VtIcon name="plus" size={15} /> Novo protocolo</button>
       </div>
 

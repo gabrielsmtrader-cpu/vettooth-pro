@@ -571,11 +571,17 @@ function PrProcedimentos({ at, patch }) {
   );
 
   const applyProtocol = (p) => {
-    const vet = window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe';
-    const { custo } = window.vtBaixarInsumos ? window.vtBaixarInsumos(p.insumos || [], 'Procedimento: ' + p.name, vet) : { custo: 0 };
-    const row = { nome: p.name, valor: Number(p.preco) || 0, custo: Math.round(custo), tempo: p.tempo || '', protocoloId: p.id };
+    /* Rodada Bloco 2 (p68): aplicar o protocolo NÃO baixa mais o
+       estoque na hora — a linha nasce com o snapshot dos insumos e a
+       baixa acontece UMA vez, no fechamento (finalizarAtendimento).
+       Remover a linha antes de fechar = nada baixado. O custo da
+       linha é só CALCULADO (vtServiceCusto, leitura viva), sem
+       débito — antes o custo vinha do próprio débito imediato. */
+    const custo = window.vtServiceCusto ? window.vtServiceCusto({ insumos: p.insumos || [] }) : 0;
+    const row = { nome: p.name, valor: Number(p.preco) || 0, custo: Math.round(custo), tempo: p.tempo || '', protocoloId: p.id,
+      insumos: (p.insumos || []).map((ins) => ({ itemId: ins.itemId, nome: ins.itemName || ins.nome || '', qty: Number(ins.qty) || 1, unit: ins.unit || 'un' })) };
     setRows([...rows, row]);
-    if ((p.insumos || []).length) window.vtToast(`"${p.name}" aplicado — ${p.insumos.length} insumo(s) baixados do estoque.`, 'ok');
+    if ((p.insumos || []).length) window.vtToast(`"${p.name}" aplicado — ${p.insumos.length} insumo(s) serão baixados no fechamento.`, 'ok');
     else window.vtToast(`"${p.name}" adicionado.`, 'ok');
     setProtoSearch('');
   };
@@ -621,15 +627,21 @@ function PrProcedimentos({ at, patch }) {
                 <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                   {svcItems.map((sv) => (
                     <button key={sv.id} className="pr-quickpick-btn" style={{ ...prChipStyle(false), borderColor: sv.tipo === 'Curativo' ? '#d97706' : undefined }} onClick={() => {
-                      const vet = window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe';
                       const custoCalc = window.vtServiceCusto ? window.vtServiceCusto(sv) : (sv.custo || 0);
-                      if (sv.insumos && sv.insumos.length) window.vtBaixarInsumos && window.vtBaixarInsumos(sv.insumos.map((ins) => ({ itemId: ins.itemId, itemName: ins.nome, qty: ins.qty, unit: ins.unit })), sv.tipo + ': ' + sv.nome, vet);
                       // Rodada Custo Real: a linha guarda svcId +
                       // snapshot do custo de terceiros do serviço
                       // (Precificação) — é ele que o fechamento soma
                       // ao custo e decompõe como 'terceiros'.
-                      add({ nome: sv.nome, valor: sv.preco || 0, custo: Math.round(custoCalc), tempo: '', svcId: sv.id || null, terceiros: Number(sv.terceirosValor) || 0 });
-                      window.vtToast(`"${sv.nome}" adicionado${sv.insumos && sv.insumos.length ? ' — estoque deduzido' : ''}.`, 'ok');
+                      // Rodada Bloco 2 (p68): a linha guarda TAMBÉM o
+                      // snapshot dos insumos do kit — a baixa é do
+                      // fechamento (finalizarAtendimento), uma única
+                      // vez. Antes o chip debitava na hora via
+                      // vtBaixarInsumos e a linha nascia SEM insumos:
+                      // aplicar e apagar a linha deixava o estoque
+                      // debitado, e salvar de novo não re-debitava.
+                      add({ nome: sv.nome, valor: sv.preco || 0, custo: Math.round(custoCalc), tempo: '', svcId: sv.id || null, terceiros: Number(sv.terceirosValor) || 0,
+                        insumos: (sv.insumos || []).map((ins) => ({ itemId: ins.itemId, nome: ins.nome || ins.itemName || '', qty: Number(ins.qty) || 1, unit: ins.unit || 'un' })) });
+                      window.vtToast(`"${sv.nome}" adicionado${sv.insumos && sv.insumos.length ? ' — estoque será baixado no fechamento' : ''}.`, 'ok');
                     }} title={`Preço: R$ ${(sv.preco||0).toFixed(2)}${sv.tipo === 'Curativo' ? ' · Curativo' : ''}`}>
                       + {sv.nome} <span style={{ opacity: .7, fontSize: 11 }}>({window.PR.money(sv.preco || 0)})</span>
                     </button>

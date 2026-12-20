@@ -298,8 +298,46 @@ function ContasPagarV4() {
   };
 
   const baixar = (id) => {
-    saveContas(contas.map(c => c.id === id ? { ...c, pago: true, pgtoData: today } : c));
-    window.vtToast && window.vtToast('Conta baixada como paga.', 'ok');
+    const conta = contas.find(c => c.id === id);
+    if (!conta || conta.pago) return;
+    /* Rodada Bloco 2 (p68): pagar LANÇA O CUSTO em fin.tx — antes a
+       baixa só marcava pago:true e o caixa/DRE nunca viam a despesa
+       (o fin.tx real do Gabriel tem ZERO custos). O lançamento nasce
+       vinculado (contaPagarId) e o id dele fica na conta (custoTxId):
+       pagar de novo não duplica — se já existir lançamento desta
+       conta (ex.: custo já lançado por outro caminho), a baixa só
+       marca o pagamento e adota o vínculo existente. */
+    let custoTxId = conta.custoTxId || null;
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    const fin = d.fin || { tx: [] };
+    const txs = (fin.tx || []).slice();
+    if (custoTxId && !txs.some(t => t && t.id === custoTxId)) custoTxId = null;
+    if (!custoTxId) {
+      const existente = txs.find(t => t && t.kind === 'custo' && t.contaPagarId === conta.id);
+      if (existente) custoTxId = existente.id;
+    }
+    let lancou = false;
+    if (!custoTxId) {
+      const fornecedores = window.vtFornecedores ? window.vtFornecedores() : [];
+      const fo = fornecedores.find(f => f.id === conta.fornecedor);
+      const foNome = fo ? fo.name : (conta.fornecedorNome || '');
+      const tx = {
+        id: f4UID(), kind: 'custo',
+        desc: (conta.descricao || 'Conta a pagar') + (foNome ? ' — ' + foNome : ''),
+        cat: conta.categoria || 'Outro',
+        value: f4ParseMoney(conta.valor), date: today, status: 'pago',
+        method: null, paidAt: today,
+        contaPagarId: conta.id, origem: 'contas_pagar',
+      };
+      if (tx.value > 0) {
+        txs.unshift(tx);
+        if (window.VtStore) window.VtStore.setData({ fin: { ...fin, tx: txs } });
+        custoTxId = tx.id;
+        lancou = true;
+      }
+    }
+    saveContas(contas.map(c => c.id === id ? { ...c, pago: true, pgtoData: today, custoTxId: custoTxId || c.custoTxId || null } : c));
+    window.vtToast && window.vtToast(lancou ? 'Conta paga · custo lançado no Financeiro.' : 'Conta baixada como paga.', 'ok');
   };
 
   /* Rodada Financeiro Real (p35): excluir conta a pagar — a aba

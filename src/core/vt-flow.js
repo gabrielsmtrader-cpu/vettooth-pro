@@ -329,9 +329,28 @@
       if (!m.nome) return;
       var label = m.nome + (m.dose ? ' · ' + m.dose : '') + (m.via ? ' (' + m.via + ')' : '') + (m.qtd ? ' ×' + m.qtd : '');
       var qty = Number(m.qtd) || 1;
+      /* Rodada Bloco 2 (p68): o medicamento alimenta o núcleo como
+         qualquer insumo — a baixa é UMA, no fechamento. Fontes, nesta
+         ordem: (1) o snapshot gravado na linha (m.insumos — linhas
+         novas do módulo já nascem com o kit do serviço); (2) a linha
+         vinda do ESTOQUE (m.itemId): 1 unidade de uso por unidade da
+         linha — o fechamento multiplica pela qtd da linha; (3) linhas
+         legadas do CATÁLOGO (m.svcId, sem snapshot): o kit vigente do
+         serviço, via opts.serviceCatalog (o chamador passa o do
+         snapshot). Antes o item nascia com insumos: [] e NADA baixava
+         no fechamento — a única baixa era o botão manual do módulo,
+         que baixava na hora e podia ser clicado várias vezes. */
+      var medInsumos = m.insumos || [];
+      if (!medInsumos.length && m.itemId) {
+        medInsumos = [{ itemId: m.itemId, qty: 1 }];
+      }
+      if (!medInsumos.length && m.svcId && opts.serviceCatalog) {
+        var svcMed = (opts.serviceCatalog || []).find(function (s) { return s && s.id === m.svcId; });
+        if (svcMed && (svcMed.insumos || []).length) medInsumos = svcMed.insumos;
+      }
       add({ id: 'm' + i, tipo: 'Medicamento', refId: m.svcId || m.refId || null, nome: label,
         qtd: qty, valorUnit: m.valor, valor: round2(parseMoney(m.valor) * qty),
-        custo: round2(parseMoney(m.custo) * qty), insumos: m.insumos || [] });
+        custo: round2(parseMoney(m.custo) * qty), insumos: medInsumos });
     });
     (at.cirurgias || []).forEach(function (c, i) {
       if (!c.procedimento) return;
@@ -397,9 +416,25 @@
         // Rodada Ficha Completa (Parte F): o agregado entra pelo
         // LÍQUIDO do orçamento (subtotal + taxa − desconto dele);
         // bruto e desconto ficam registrados no item p/ auditoria.
+        /* Rodada Bloco 2 (p68): o agregado carrega a UNIÃO dos
+           insumos das linhas (kit do serviço ou item do estoque),
+           escalados pela qtd de cada linha — a baixa acontece no
+           fechamento, como nas demais linhas. Antes nascia com
+           insumos: [] e um orçamento aprovado sem converter não
+           baixava NADA, embora o custo do kit já entrasse no item. */
+        var orcInsumos = [];
+        (orc.items || []).forEach(function (oi) {
+          if (!oi) return;
+          var qLinha = Number(oi.qtd) || 1;
+          var insLinha = (oi.insumos && oi.insumos.length) ? oi.insumos
+            : (oi.itemId ? [{ itemId: oi.itemId, qty: 1 }] : []);
+          insLinha.forEach(function (x) {
+            if (x && x.itemId) orcInsumos.push({ itemId: x.itemId, qty: (parseQty(x.qty) || 1) * qLinha });
+          });
+        });
         add({ id: 'it-orc', tipo: 'Orçamento', nome: 'Orçamento aprovado',
           valorUnit: round2(orcLiq.bruto + orcLiq.taxa), desconto: orcLiq.desconto,
-          valor: orcLiq.liquido, custo: orcLiq.custo, insumos: [] });
+          valor: orcLiq.liquido, custo: orcLiq.custo, insumos: orcInsumos });
       }
     }
     return itens;
@@ -776,6 +811,60 @@
     return { custo: round2(custo), baixados: baixados, faltantes: faltantes, moves: novos };
   }
 
+  /* ---------- estornarMovimentoEstoque (Rodada Bloco 2, p68) ----------
+     Desfaz UM movimento de estoque COM RASTRO: cria o movimento
+     inverso (tipo 'Estorno', delta oposto, custo oposto, estornoDe =
+     id do original) e marca o original com estornado: true +
+     estornadoPor. O saldo volta pelo delta inverso (piso 0); item
+     soCusto não tem saldo controlado — só o rastro nasce, como na
+     baixa. NÃO persiste: muta o snapshot `data` (inventory +
+     inventoryMoves) e o chamador persiste uma vez, no mesmo padrão
+     do baixarEstoque com snapshot.
+     Guardas: movimento inexistente, já estornado ou sendo ele mesmo
+     um estorno → { ok: false, motivo } sem tocar em nada (estorno
+     é de uso único, como a baixa).
+     Fronteira: estornar o movimento NÃO desfaz o fechamento
+     financeiro do atendimento (receita/custo do fechamento são do
+     estorno de atendimento — Bloco 1). Serve para corrigir baixa
+     errada pontual (baixa manual, compra, outra saída, consumo
+     lançado a mais) mantendo o histórico auditável. */
+  function estornarMovimentoEstoque(data, moveId, opts) {
+    opts = opts || {};
+    if (!data) return { ok: false, motivo: 'snapshot data obrigatório' };
+    var moves = (data.inventoryMoves || []).slice();
+    var orig = null;
+    for (var i = 0; i < moves.length; i++) { if (moves[i] && moves[i].id === moveId) { orig = moves[i]; break; } }
+    if (!orig) return { ok: false, motivo: 'movimento não encontrado' };
+    if (orig.estornado) return { ok: false, motivo: 'movimento já estornado' };
+    if (orig.estornoDe || orig.tipo === 'Estorno') return { ok: false, motivo: 'um estorno não pode ser estornado' };
+    var delta = Number(orig.delta) || 0;
+    if (!delta) return { ok: false, motivo: 'movimento sem delta' };
+    var vet = opts.vet || (global.vtCurrentVet ? global.vtCurrentVet() : 'Equipe');
+    var now = new Date();
+    var dateStr = now.toLocaleDateString('pt-BR') + ' ' +
+      now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    var inv = (data.inventory || []).slice();
+    var idx = -1;
+    for (var k = 0; k < inv.length; k++) { if (inv[k].id === orig.itemId) { idx = k; break; } }
+    if (idx >= 0 && !inv[idx].soCusto) {
+      inv[idx] = Object.assign({}, inv[idx], { qty: Math.max(0, (Number(inv[idx].qty) || 0) - delta) });
+      data.inventory = inv;
+    }
+    var est = {
+      id: uid('MV'), atId: orig.atId || null, itemId: orig.itemId || null, itemName: orig.itemName,
+      unit: orig.unit, tipo: 'Estorno', qty: Number(orig.qty) || Math.abs(delta), delta: -delta,
+      custo: orig.custo !== undefined && orig.custo !== null ? -parseMoney(orig.custo) : 0,
+      data: dateStr, ts: now.getTime(), isoDate: todayISO(),
+      responsavel: vet, obs: 'Estorno de movimento — ' + (orig.obs || orig.motivo || orig.tipo || ''),
+      motivo: 'Estorno', estornoDe: orig.id,
+    };
+    var marcados = moves.map(function (m) {
+      return (m && m.id === orig.id) ? Object.assign({}, m, { estornado: true, estornadoPor: est.id }) : m;
+    });
+    data.inventoryMoves = [est].concat(marcados);
+    return { ok: true, estorno: est, original: Object.assign({}, orig, { estornado: true, estornadoPor: est.id }) };
+  }
+
   /* ---------- jaFechado ----------
      Verdadeiro quando o atendimento já tem fechamento (no objeto ou
      no snapshot) ou já existe lançamento de receita com esse atId. */
@@ -843,6 +932,9 @@
       vaccines: opts.vaccines, incluirOrcamento: opts.incluirOrcamento,
       orcamentoSomenteSemProcedimentos: opts.orcamentoSomenteSemProcedimentos,
       incluirVendas: opts.incluirVendas,
+      // Rodada Bloco 2 (p68): catálogo do snapshot p/ resolver o kit
+      // de medicamentos legados do catálogo (svcId sem snapshot).
+      serviceCatalog: data.serviceCatalog || [],
     })).map(function (it) {
       return Object.assign({}, it, {
         atId: at.id, patientId: at.patientId || it.patientId || null,
@@ -1246,6 +1338,7 @@
     decomposicaoFechamento: decomposicaoFechamento,
     VIAGEM_DEFAULTS: VIAGEM_DEFAULTS,
     baixarEstoque: baixarEstoque,
+    estornarMovimentoEstoque: estornarMovimentoEstoque,
     finalizarAtendimento: finalizarAtendimento,
     jaFechado: jaFechado,
     fechamentoExistente: fechamentoExistente,

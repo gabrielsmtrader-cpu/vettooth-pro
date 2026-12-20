@@ -312,7 +312,7 @@ function EstoqueProdutoModal({ data, fornecedores, onClose, onSave }) {
    ============================================================ */
 function CompraModal({ inv, fornecedores, onClose, onSave }) {
   const [f, setF] = vtUseState({
-    data: stqToday(), fornecedor: '', nf: '', valorTotal: '',
+    data: stqToday(), fornecedor: '', nf: '', valorTotal: '', vencimento: '',
     itens: [{ itemId: '', qty: '', custo: '' }],
   });
   const s = (k) => (v) => setF(p => ({ ...p, [k]: v }));
@@ -342,6 +342,13 @@ function CompraModal({ inv, fornecedores, onClose, onSave }) {
             </span>
           </label>
           <VtField label="N.º da NF" value={f.nf} onChange={s('nf')} width="30%" placeholder="Ex.: 10234" limit={20} />
+        </div>
+        <div className="vt-form-row">
+          {/* Rodada Bloco 2 (p68): vencimento da conta a pagar que a
+              compra gera no Financeiro (opcional — sem ele, a conta
+              vence na data de entrada). */}
+          <VtField label="Vencimento da conta (opcional)" value={f.vencimento} onChange={s('vencimento')} type="date" width="28%" />
+          <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'flex-end', paddingBottom: 6 }}>A compra gera a conta em Finanças › A Pagar.</span>
         </div>
 
         <div className="vt-form-sec" style={{ marginTop: 10 }}>Itens comprados</div>
@@ -682,6 +689,13 @@ function EstoqueModule3() {
   const registrarCompra = (f) => {
     const c = { ...f, id: stqUID(), criadoEm: stqToday() };
     saveCompras([c, ...compras]);
+    /* Rodada Bloco 2 (p68): os movimentos da compra carimbam a DATA
+       DE ENTRADA do formulário (f.data), não o dia do registro —
+       compra lançada hoje com entrada na semana passada entra na
+       semana passada (criadoEm continua sendo o dia do registro).
+       Sem data válida no formulário, cai para hoje. */
+    const dataEntrada = /^\d{4}-\d{2}-\d{2}$/.test(f.data || '') ? f.data : stqToday();
+    const dataEntradaBR = dataEntrada.split('-').reverse().join('/');
     // dar entrada em estoque para cada item
     const novoInv = [...inv];
     const novosMoves = [];
@@ -697,8 +711,8 @@ function EstoqueModule3() {
         const novaQty = (Number(novoInv[idx].qty) || 0) + qUso;
         novoInv[idx] = { ...novoInv[idx], qty: novaQty };
         novosMoves.push({
-          id: stqUID(), ts: Date.now(), isoDate: stqToday(),
-          date: new Date().toLocaleDateString('pt-BR'),
+          id: stqUID(), ts: Date.now(), isoDate: dataEntrada,
+          date: dataEntradaBR,
           itemId: it.itemId, itemName: novoInv[idx].name, unit: novoInv[idx].unit,
           tipo: 'Entrada', qty: qUso, delta: qUso,
           responsavel: 'Compra NF ' + (f.nf || c.id),
@@ -708,8 +722,54 @@ function EstoqueModule3() {
     });
     saveInv(novoInv);
     saveMoves([...novosMoves, ...moves]);
+    /* Rodada Bloco 2 (p68): a compra nasce ligada ao Financeiro —
+       UMA conta a pagar por compra (chave compraId), com fornecedor,
+       valor total e vencimento (o do formulário; sem ele, a data de
+       entrada). Antes a compra não aparecia em NENHUM lugar do
+       Financeiro: o custo da compra nunca existia para o caixa.
+       Pagar essa conta lança o custo em fin.tx (ContasPagarV4). */
+    const totalCompra = Number(f.totalCalc) || 0;
+    let contaGerada = false;
+    if (totalCompra > 0 && window.VtStore) {
+      const d = window.VtStore.getData() || {};
+      const cps = (d.contasPagar || []).slice();
+      if (!cps.some(x => x && x.compraId === c.id)) {
+        const fo = (fornecedores || []).find(x => x.id === f.fornecedor);
+        const foNome = fo ? fo.name : '';
+        cps.unshift({
+          id: stqUID(),
+          descricao: 'Compra de estoque' + (f.nf ? ' — NF ' + f.nf : '') + (foNome ? ' — ' + foNome : ''),
+          valor: Math.round(totalCompra * 100) / 100,
+          vencimento: /^\d{4}-\d{2}-\d{2}$/.test(f.vencimento || '') ? f.vencimento : dataEntrada,
+          categoria: 'Insumos', recorrencia: 'Única',
+          fornecedor: f.fornecedor || '', fornecedorNome: foNome,
+          obs: 'Gerada pela compra de estoque' + (f.nf ? ' (NF ' + f.nf + ')' : '') + '.',
+          compraId: c.id, origem: 'compra_estoque', pago: false,
+        });
+        window.VtStore.setData({ contasPagar: cps });
+        contaGerada = true;
+      }
+    }
     setCompraModal(false);
-    window.vtToast && window.vtToast('Compra registrada e estoque atualizado.', 'ok');
+    window.vtToast && window.vtToast('Compra registrada e estoque atualizado.' + (contaGerada ? ' Conta a pagar gerada no Financeiro.' : ''), 'ok');
+  };
+
+  /* estorno de movimento (Rodada Bloco 2, p68): desfaz a baixa/entrada
+     COM rastro — o núcleo (vtFlow.estornarMovimentoEstoque) cria o
+     movimento inverso e marca o original; aqui só persistimos e
+     refletimos no estado local. Estorno de movimento NÃO desfaz o
+     fechamento financeiro de um atendimento (isso é o estorno do
+     atendimento, Bloco 1). */
+  const estornarMovimento = async (m) => {
+    if (!window.vtFlow || !window.vtFlow.estornarMovimentoEstoque) { window.vtToast && window.vtToast('Estorno indisponível (núcleo não carregado).', 'err'); return; }
+    if (window.vtConfirm && !(await window.vtConfirm('Estornar o movimento "' + (m.tipo || '') + ' · ' + (m.itemName || '') + '" (' + ((m.delta || 0) > 0 ? '+' : '') + stqFmtQty(m.delta || 0) + ' ' + (m.unit || '') + ')? O saldo volta e o estorno fica registrado no histórico.', { title: 'Estornar movimento', confirmLabel: 'Estornar' }))) return;
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    const res = window.vtFlow.estornarMovimentoEstoque(d, m.id, {});
+    if (!res.ok) { window.vtToast && window.vtToast('Não foi possível estornar: ' + res.motivo + '.', 'err'); return; }
+    if (window.VtStore) window.VtStore.setData({ inventory: d.inventory, inventoryMoves: d.inventoryMoves });
+    setInv(d.inventory || []);
+    setMoves(d.inventoryMoves || []);
+    window.vtToast && window.vtToast('Movimento estornado — saldo e histórico atualizados.', 'ok');
   };
 
   /* inventário físico */
@@ -1038,14 +1098,14 @@ function EstoqueModule3() {
       {tab === 'movimentacoes' && (
         <div className="vt-card vt-table-card">
           <div className="vt-table">
-            <div className="vt-tr vt-th" style={{ display: 'grid', gridTemplateColumns: '130px 2fr 90px 80px 1fr', gap: 8, padding: '10px 16px' }}>
-              <span>Data / hora</span><span>Produto</span><span>Tipo</span><span>Qtd</span><span>Responsável</span>
+            <div className="vt-tr vt-th" style={{ display: 'grid', gridTemplateColumns: '130px 2fr 90px 80px 1fr 90px', gap: 8, padding: '10px 16px' }}>
+              <span>Data / hora</span><span>Produto</span><span>Tipo</span><span>Qtd</span><span>Responsável</span><span></span>
             </div>
             {moves.length === 0 && <div className="vt-empty-row">Nenhuma movimentação registrada.</div>}
             {moves.map(m => (
-              <div key={m.id} className="vt-tr" style={{ display: 'grid', gridTemplateColumns: '130px 2fr 90px 80px 1fr', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line-2)', alignItems: 'center' }}>
+              <div key={m.id} className="vt-tr" style={{ display: 'grid', gridTemplateColumns: '130px 2fr 90px 80px 1fr 90px', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--line-2)', alignItems: 'center', opacity: m.estornado ? .55 : 1 }}>
                 <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>{m.date}</span>
-                <span><b style={{ fontSize: 13.5 }}>{m.itemName}</b>{m.obs ? <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)' }}>{m.obs}</span> : null}</span>
+                <span><b style={{ fontSize: 13.5 }}>{m.itemName}</b>{m.obs ? <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)' }}>{m.obs}</span> : null}{m.estornado ? <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--red)' }}>estornado</span> : null}</span>
                 <span>
                   <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: m.tipo === 'Entrada' ? 'var(--green-t)' : m.tipo === 'Saída' ? 'var(--red-t)' : '#e6edf4', color: m.tipo === 'Entrada' ? 'var(--green)' : m.tipo === 'Saída' ? 'var(--red)' : 'var(--navy)' }}>
                     {m.tipo}
@@ -1055,6 +1115,14 @@ function EstoqueModule3() {
                   {(m.delta || 0) > 0 ? '+' : ''}{stqFmtQty(m.delta || 0)} {m.unit}
                 </span>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>{m.responsavel}</span>
+                <span>
+                  {/* Rodada Bloco 2 (p68): estorno com rastro — some
+                      quando o movimento já foi estornado ou é ele
+                      mesmo um estorno (uso único, como a baixa). */}
+                  {!m.estornado && !m.estornoDe && m.tipo !== 'Estorno' && (m.delta || 0) !== 0 && (
+                    <button style={{ fontSize: 11, padding: '3px 7px', borderRadius: 6, border: '1px solid var(--amber)', color: 'var(--amber)', background: 'var(--card)', cursor: 'pointer', fontWeight: 700 }} onClick={() => estornarMovimento(m)}>Estornar</button>
+                  )}
+                </span>
               </div>
             ))}
           </div>

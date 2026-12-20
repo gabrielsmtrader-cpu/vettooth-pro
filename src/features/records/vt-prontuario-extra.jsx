@@ -180,7 +180,13 @@ function PrMedicamentos({ at, patch }) {
   const add = (fromInv, fromSvc) => {
     let row;
     if (fromSvc) {
-      row = { id: 'MD' + Date.now().toString(36), nome: fromSvc.nome, dose: fromSvc.descricao || '', via: 'VO', qtd: '1', lote: '', hora: window.PR.nowHM(), svcId: fromSvc.id, valor: fromSvc.preco || 0, custo: fromSvc.custo || 0, unit: fromSvc.unidade || 'dose' };
+      /* Rodada Bloco 2 (p68): a linha do catálogo nasce com o
+         snapshot dos insumos do serviço — é ele que o fechamento
+         (montarItens/finalizarAtendimento) debita, uma única vez.
+         Antes a linha guardava só svcId e o núcleo lia m.insumos,
+         um campo que este módulo nunca preenchia: nada baixava. */
+      row = { id: 'MD' + Date.now().toString(36), nome: fromSvc.nome, dose: fromSvc.descricao || '', via: 'VO', qtd: '1', lote: '', hora: window.PR.nowHM(), svcId: fromSvc.id, valor: fromSvc.preco || 0, custo: fromSvc.custo || 0, unit: fromSvc.unidade || 'dose',
+        insumos: (fromSvc.insumos || []).map((ins) => ({ itemId: ins.itemId, nome: ins.nome || ins.itemName || '', qty: Number(ins.qty) || 1, unit: ins.unit || 'un' })) };
     } else if (fromInv) {
       const svcMatch = svcMeds.find((s) => s.nome.toLowerCase().includes(fromInv.name.toLowerCase()));
       row = { id: 'MD' + Date.now().toString(36), nome: fromInv.name, dose: '', via: 'VO', qtd: '1', lote: fromInv.lot || '', hora: window.PR.nowHM(), itemId: fromInv.id, unit: fromInv.unit, valor: svcMatch ? (svcMatch.preco || 0) : 0, custo: svcMatch ? (svcMatch.custo || 0) : 0 };
@@ -193,27 +199,18 @@ function PrMedicamentos({ at, patch }) {
   const upd = (id, k, v) => setRows(rows.map((r) => r.id === id ? { ...r, [k]: v } : r));
   const del = (id) => setRows(rows.filter((r) => r.id !== id));
 
-  const baixarEstoque = () => {
-    if (!rows.length) { window.vtToast('Nenhum medicamento para baixar.', 'err'); return; }
-    const vet = window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe';
-    let baixados = 0;
-    rows.forEach((r) => {
-      if (!r.itemId) return;
-      const qty = Number(r.qtd) || 1;
-      if (window.vtBaixarInsumos) {
-        window.vtBaixarInsumos([{ itemId: r.itemId, itemName: r.nome, qty, unit: r.unit || 'un' }], 'Medicamento aplicado: ' + r.nome, vet);
-        baixados++;
-      }
-    });
-    if (baixados > 0) window.vtToast(`${baixados} medicamento(s) baixados do estoque.`, 'ok');
-    else window.vtToast('Medicamentos sem vínculo com estoque. Selecione do inventário para baixa automática.', 'warn');
-  };
+  /* Rodada Bloco 2 (p68): o botão "Baixar do estoque" SUMIU. A
+     baixa do medicamento é do FECHAMENTO do atendimento, pelo
+     núcleo (montarItens deriva os insumos da linha: snapshot do
+     kit, itemId do estoque ou kit do serviço) — uma única vez,
+     como os demais insumos. O botão antigo baixava na hora, a
+     cada clique (sem trava: 3 cliques = 3 baixas), e o que ele
+     baixava o fechamento não via. */
 
   return (
     <div>
       <div className="pr-sec-head">
-        <div><h2 className="pr-h">Medicamentos</h2><p className="pr-h-sub">Aplicação / dispensação no atendimento · consome estoque</p></div>
-        <button className="pr-qbtn primary" disabled={!rows.length} style={!rows.length ? { opacity: .5 } : null} onClick={baixarEstoque}><VtIcon name="box" size={15} /> Baixar do estoque</button>
+        <div><h2 className="pr-h">Medicamentos</h2><p className="pr-h-sub">Aplicação / dispensação no atendimento · a baixa do estoque acontece no fechamento</p></div>
       </div>
       <div className="vt-card vt-sec">
         {rows.length === 0 ? <p className="pr-empty">Nenhum medicamento aplicado/dispensado.</p> : (

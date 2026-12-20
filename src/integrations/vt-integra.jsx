@@ -86,6 +86,11 @@ window.vtFaturarAtendimento = function (at, patient) {
     });
     (at.medicamentos || []).forEach((m) => {
       if ((m.insumos || []).length) return; // já baixado por itemId no núcleo
+      /* Rodada Bloco 2 (p68): linha vinda do ESTOQUE (m.itemId) —
+         o núcleo agora deriva o insumo dela em montarItens e baixa
+         por itemId no fechamento; consumir aqui por nome debitaria
+         a segunda vez (e pelo custo da embalagem inteira). */
+      if (m.itemId) return; // já baixado por itemId no núcleo
       const usoQtd = parseFloat(String(m.qtd || '').replace(',', '.')) || 0;
       consumos.push({ nome: m.nome, usoQtd: /ml|mg/i.test(m.qtd || '') ? usoQtd : 0, qtd: usoQtd && !/ml|mg/i.test(m.qtd || '') ? usoQtd : 1 });
     });
