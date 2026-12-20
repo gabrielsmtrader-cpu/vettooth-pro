@@ -502,7 +502,14 @@ window.vtTeam = function () {
   return (d && d.team) || window.vtTeamDefault();
 };
 window.vtSaveTeam = function (list) {
-  if (window.VtStore) window.VtStore.setData({ team: list });
+  /* Rodada Integridade (p72): a `senha` do membro da equipe NÃO é
+     mais persistida — o campo existia no formulário e era gravado em
+     texto puro no workspace (sync/backup), sem nenhum uso real (o
+     login é por conta, não por membro). Todo salvamento da equipe
+     passa por aqui, então a remoção é neste ponto único: qualquer
+     `senha` legada some do registro no próximo salvamento. */
+  const limpa = (list || []).map((m) => { if (!m || !('senha' in m)) return m; const c = { ...m }; delete c.senha; return c; });
+  if (window.VtStore) window.VtStore.setData({ team: limpa });
   // membros marcados como veterinário alimentam os seletores de profissional
   const vets = list.filter((m) => m.vet).map((m) => ({ id: m.id, name: m.name, role: m.role, color: m.color }));
   if (vets.length) window.VtData.vets = vets;
@@ -3493,8 +3500,26 @@ function SegurancaTab() {
     const d = window.VtStore && window.VtStore.getData();
     return (d && d.securityCfg) || { pin: '', timeout: '30', twofa: false };
   });
+  const [novoPin, setNovoPin] = vtUseState('');
   const save = (next) => { setC(next); if (window.VtStore) window.VtStore.setData({ securityCfg: next }); };
   const set = (k, v) => save({ ...c, [k]: v });
+  /* Rodada Integridade (p72): o PIN é gravado com HASH
+     (window.vtPinCrypto, definido em vt-app.jsx) — nunca em texto
+     claro, nem no workspace, nem no sync, nem no backup. A tela não
+     exibe o PIN atual (só existe o hash); digitar 4 dígitos e salvar
+     define um PIN novo. Sem o módulo de hash, a tela RECUSA salvar
+     (jamais grava em claro). PIN legado em claro (contas antigas) é
+     protegido automaticamente no próximo desbloqueio — ou já, ao
+     salvar um PIN novo aqui. */
+  const temPin = !!(c.pinHash || c.pin);
+  const salvarPin = () => {
+    if (!/^\d{4}$/.test(novoPin)) { window.vtToast('Digite um PIN de 4 dígitos.', 'err'); return; }
+    if (!window.vtPinCrypto || !window.vtPinCrypto.hash) { window.vtToast('Módulo de segurança não carregado — o PIN não foi salvo (nunca gravamos PIN em texto claro).', 'err'); return; }
+    save({ ...c, pin: '', pinHash: window.vtPinCrypto.hash(novoPin) });
+    setNovoPin('');
+    window.vtToast('PIN definido — gravado protegido por hash.', 'ok');
+  };
+  const removerPin = () => { save({ ...c, pin: '', pinHash: '' }); setNovoPin(''); };
   const log = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.accessLog) || []; })();
   return (
     <div>
@@ -3503,11 +3528,13 @@ function SegurancaTab() {
       </div>
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
         <div className="vt-form-sec">PIN de bloqueio de tela</div>
-        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>PIN de 4 dígitos para bloquear e desbloquear a tela rapidamente — útil em terminais compartilhados. Use o botão 🔒 no topo para bloquear manualmente.</p>
+        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>PIN de 4 dígitos para bloquear e desbloquear a tela rapidamente — útil em terminais compartilhados. Use o botão 🔒 no topo para bloquear manualmente. O PIN é gravado <b>protegido por hash</b>: ele não aparece aqui, nem no backup, nem na sincronização.</p>
         <div className="vt-form-row" style={{ alignItems: 'flex-end' }}>
-          <label className="vtf" style={{ width: '30%' }}><span className="vtf-label">PIN (4 dígitos)</span><span className="vtf-inputwrap"><input className="vtf-input" inputMode="numeric" maxLength={4} value={c.pin || ''} onChange={(e) => set('pin', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="••••" /></span></label>
-          {c.pin && <button className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => set('pin', '')}>Remover PIN</button>}
+          <label className="vtf" style={{ width: '30%' }}><span className="vtf-label">{temPin ? 'Novo PIN (4 dígitos)' : 'PIN (4 dígitos)'}</span><span className="vtf-inputwrap"><input className="vtf-input" type="password" inputMode="numeric" maxLength={4} value={novoPin} onChange={(e) => setNovoPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="••••" /></span></label>
+          <button className="vt-btn-primary" style={{ flex: 'none' }} disabled={novoPin.length !== 4} onClick={salvarPin}>Salvar PIN</button>
+          {temPin && <button className="vt-btn-ghost" style={{ flex: 'none' }} onClick={removerPin}>Remover PIN</button>}
         </div>
+        {temPin && <p className="vt-muted" style={{ fontSize: 12, marginTop: 8 }}>✓ PIN definido.{c.pin && !c.pinHash ? ' Este PIN ainda está no formato antigo (texto claro) e será protegido automaticamente no próximo desbloqueio — ou defina um PIN novo agora para proteger já.' : ''}</p>}
       </div>
 
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
@@ -3538,14 +3565,20 @@ function LgpdTab() {
   });
   const save = (next) => { setC(next); if (window.VtStore) window.VtStore.setData({ lgpdCfg: next }); };
   const aceitar = () => save({ ...c, termos: true, termosData: new Date().toLocaleString('pt-BR') });
-  const exportAll = () => {
+  const exportAll = async () => {
+    /* p72: mesmo conteúdo do backup (workspace inteiro em JSON
+       aberto) — mesmo aviso honesto antes de baixar. */
+    if (window.vtConfirm) {
+      const ok = await window.vtConfirm('Esta exportação contém TODOS os dados da clínica — pacientes, responsáveis, prontuários e financeiro — em formato aberto (JSON): qualquer pessoa com o arquivo consegue ler. Guarde-o em local seguro. O PIN de bloqueio vai protegido por hash e a senha da conta não é incluída.', { title: 'Exportar dados — dados sensíveis', confirmLabel: 'Exportar mesmo assim' });
+      if (!ok) return;
+    }
     try {
       const data = window.VtStore.getData();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url; a.download = `vettooth-dados-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      window.vtToast('Dados exportados.', 'ok');
+      window.vtToast('Dados exportados — guarde o arquivo em local seguro.', 'ok');
     } catch (e) { window.vtToast('Falha ao exportar.', 'err'); }
   };
   const excluir = () => {
@@ -3963,13 +3996,23 @@ function ContaTab() {
     window.vtSaveTeam(t);
     window.vtToast('Assinatura e dados profissionais salvos.', 'ok');
   };
-  const doExport = () => {
+  /* Rodada Integridade (p72): backup com AVISO — o arquivo contém
+     TODOS os dados da clínica em JSON aberto (pacientes,
+     responsáveis, prontuários e financeiro de quem abrir o arquivo
+     consegue ler). O PIN de bloqueio vai protegido por hash (p72) e
+     a senha da conta nunca entra no backup. O formato do arquivo
+     não muda — só a confirmação honesta antes de baixar. */
+  const doExport = async () => {
+    if (window.vtConfirm) {
+      const ok = await window.vtConfirm('O arquivo de backup contém TODOS os dados da clínica — pacientes, responsáveis, prontuários e financeiro — em formato aberto (JSON): qualquer pessoa com o arquivo consegue ler. Guarde-o em local seguro (nunca em pasta compartilhada ou e-mail sem proteção). O PIN de bloqueio vai protegido por hash e a senha da conta não é incluída.', { title: 'Exportar backup — dados sensíveis', confirmLabel: 'Exportar mesmo assim' });
+      if (!ok) return;
+    }
     const payload = window.VtStore.exportData();
     if (!payload) { window.vtToast('Nada para exportar.', 'err'); return; }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `vettooth-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-    window.vtToast('Backup exportado.', 'ok');
+    window.vtToast('Backup exportado — guarde o arquivo em local seguro.', 'ok');
   };
   const onFile = (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -4663,7 +4706,12 @@ function EquipeTab() {
                 return <button key={perm} className={`pr-check${on ? ' on' : ''}`} onClick={() => s('perms')(on ? (f.perms || []).filter((x) => x !== perm) : [...(f.perms || []), perm])}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{perm}</button>;
               })}
             </div>
-            <div className="vt-form-row"><label className="vtf" style={{ width: '100%' }}><span className="vtf-label">Alterar senha de acesso</span><span className="vtf-inputwrap"><input className="vtf-input" type="password" value={f.senha || ''} maxLength={128} onChange={(e) => s('senha')(e.target.value)} placeholder="Nova senha (deixe em branco para manter)" /></span></label></div>
+            {/* p72: o campo "Alterar senha de acesso" do membro foi
+                REMOVIDO — a senha digitada aqui era gravada em texto
+                puro no cadastro da equipe (sync/backup) e não tinha
+                nenhum uso real: o acesso ao app é pela conta (e-mail
+                e senha da conta, em Conta & Backup), não por membro. */}
+            <p className="vt-muted" style={{ fontSize: 12, margin: '0 0 12px' }}>O acesso ao app é pela <b>conta</b> (e-mail e senha em Configurações → Conta &amp; Backup) — membros da equipe não têm senha própria neste cadastro.</p>
             <div className="vt-form-row" style={{ alignItems: 'center', gap: 18 }}>
               <label className="vtf" style={{ flex: 'none' }}>
                 <span className="vtf-label">Cor de identificação</span>

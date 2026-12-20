@@ -614,8 +614,11 @@
   }
 
   /* ---------- Medicação da sedação (Rodada Custo Real, 2026-12-12) ----------
-     Os fármacos da Ficha Anestésica vivem em data['anestesia_<atId>']
-     (vt-anestesia.jsx). Fármaco com itemId (selecionado do estoque,
+     Os fármacos da Ficha Anestésica vivem DENTRO do atendimento
+     (at.anestesia — Rodada Integridade p72); a chave solta
+     data['anestesia_<atId>'] é o legado, lido como reserva para
+     fichas ainda não migradas (a migração acontece ao salvar a ficha
+     pelo prontuário). Fármaco com itemId (selecionado do estoque,
      padrão p20) e doseMl > 0 entra no fechamento como insumo de um
      item sintético 'Medicação': custo = dose × custo por unidade de
      uso (p10 — frasco de 10 mL, uso em mL) e a baixa sai do mecanismo
@@ -626,7 +629,9 @@
   function farmacosSedacao(at, data) {
     if (!at || !at.id) return [];
     var d = data || (global.VtStore && global.VtStore.getData ? (global.VtStore.getData() || {}) : {});
-    var rec = d['anestesia_' + at.id] || null;
+    // p72: fonte primária = a ficha dentro do atendimento; a chave
+    // solta é só o legado de fichas ainda não migradas.
+    var rec = (at.anestesia && typeof at.anestesia === 'object') ? at.anestesia : (d['anestesia_' + at.id] || null);
     var farms = (rec && rec.farmacos) || [];
     var out = [];
     farms.forEach(function (f) {
@@ -1128,6 +1133,10 @@
       resultadoAntesTaxa: decFech.resultadoAntesTaxa,
       sobraLiquida: round2(decFech.resultadoAntesTaxa - taxaVal),
       lancamentoIds: novosTx.map(function (t) { return t.id; }), em: nowISO(),
+      // Rodada Integridade (p72): IDs dos movimentos de estoque DESTE
+      // fechamento — a reabertura (reabrirAtendimento) estorna
+      // exatamente estes movimentos, sem adivinhar por data/atId.
+      estoqueMovIds: (baixa.moves || []).map(function (m) { return m && m.id; }).filter(Boolean),
     };
 
     var updatedAt = Object.assign({}, at, {
@@ -1177,6 +1186,11 @@
         origem: 'fechamento',
       });
     }
+    // p72: o fechamento passa a conhecer TODOS os lançamentos que
+    // criou (receitas + a taxa de cartão, quando houve) — é a lista
+    // que a reabertura remove. lancamentoIds segue só com as receitas
+    // (consumidores antigos leem assim).
+    fechamento.txIds = txFinais.map(function (t) { return t.id; });
     data.fin = Object.assign({}, fin, { tx: txFinais.concat(fin.tx || []) });
 
     // Orçamento aprovado: 1 registro em d.orcamentos[] (dedup por atId).
@@ -1202,6 +1216,146 @@
       lancamentos: novosTx, custoEstoque: baixa.custo, faltantesEstoque: baixa.faltantes,
       custoDeslocamento: custoDesl, custoAluguel: alu ? alu.valor : 0,
       decomposicao: decomposicaoFechamento(updatedAt, data),
+    };
+  }
+
+  /* ---------- reabrirAtendimento (Rodada Integridade, p72) ----------
+     O caminho NOMEADO para corrigir um atendimento já finalizado:
+     reverte TODOS os efeitos do fechamento, de forma rastreável, e
+     devolve o atendimento ao estado editável — fechar de novo depois
+     refaz os efeitos pelo finalizarAtendimento (idempotente).
+     Muta o snapshot `data` no mesmo contrato do fechamento
+     (atendimentos, fin.tx, inventory, inventoryMoves, orcamentos,
+     agendaAppts); quem chama persiste com UM setData.
+     Reversões:
+       - Financeiro: os lançamentos do fechamento (fechamento.txIds;
+         legado: lancamentoIds + a taxa com origem 'fechamento') são
+         REMOVIDOS. Recusa se QUALQUER receita vinculada já estiver
+         paga/recebida — dinheiro baixado não se desfaz por aqui
+         (o caminho é o estorno/ajuste no Financeiro).
+       - Estoque: cada movimento da baixa (fechamento.estoqueMovIds;
+         legado: movimentos 'Saída' com este atId na janela do
+         fechamento, ainda não estornados) ganha um CONTRAMOVIMENTO
+         'Entrada' com estornoDe=<id original> e o original é marcado
+         estornado:true — nada é apagado do histórico de movimentos.
+         Saldo volta só de item que não é soCusto (a baixa dele
+         também não debitou).
+       - Orçamentos: o registro criado pelo fechamento (dedup por
+         atId) é removido.
+       - Agenda: o evento ligado (at._agId) marcado 'Realizado' pelo
+         fechamento volta a 'Pendente'.
+       - Atendimento: status volta a 'em_andamento', value volta ao
+         valor da consulta (fechamento.valorConsulta), itens ficam
+         (seguem editáveis e são a fonte do próximo fechamento) e o
+         histórico da reabertura fica em at.reaberturas[].
+     Retorna { erro } em caso de recusa, ou
+     { at, fechamentoAnterior, txRemovidas, estoqueEstornado }. */
+  function reabrirAtendimento(at, data, opts) {
+    opts = opts || {};
+    if (!at || !at.id) return { erro: 'Atendimento sem identificação — nada foi alterado.' };
+    if (!data) return { erro: 'Snapshot obrigatório — nada foi alterado.' };
+    var stored = (data.atendimentos || []).find(function (a) { return a.id === at.id; }) || at;
+    var fech = (stored.fechamento && stored.fechamento.atId === stored.id) ? stored.fechamento : null;
+    if (!fech) return { erro: 'Este atendimento não tem fechamento registrado — nada há para reabrir.' };
+
+    // 1) Lançamentos vinculados ao fechamento.
+    var fin = data.fin || {};
+    var txs = (fin.tx || []).slice();
+    var idsFech = (fech.txIds && fech.txIds.length) ? fech.txIds : (fech.lancamentoIds || []);
+    var vinculadas = txs.filter(function (t) {
+      if (!t) return false;
+      if (idsFech.indexOf(t.id) >= 0) return true;
+      // Legado (fechamento sem txIds): a taxa do fechamento não está
+      // em lancamentoIds — entra pelo vínculo atId+origem.
+      return t.atId === at.id && t.kind === 'custo' && t.origem === 'fechamento';
+    });
+    // Receita com este atId fora da lista do fechamento também é
+    // efeito financeiro deste atendimento fechado: entra na conta.
+    txs.forEach(function (t) {
+      if (t && t.atId === at.id && t.kind === 'receita' && vinculadas.indexOf(t) < 0) vinculadas.push(t);
+    });
+    var receitaPaga = vinculadas.filter(function (t) { return t.kind === 'receita' && txPago(t); });
+    if (receitaPaga.length) {
+      return { erro: 'Este fechamento já foi recebido (pago) no Financeiro — a reabertura não desfaz dinheiro baixado. Para corrigir, use o estorno/ajuste no Financeiro.' };
+    }
+
+    // 2) Movimentos de estoque da baixa.
+    var moves = (data.inventoryMoves || []).slice();
+    var inv = (data.inventory || []).slice();
+    var alvoIds = (fech.estoqueMovIds && fech.estoqueMovIds.length) ? fech.estoqueMovIds : null;
+    var emMs = fech.em ? Date.parse(fech.em) : NaN;
+    var alvo = moves.filter(function (m) {
+      if (!m || m.estornado) return false;
+      if (alvoIds) return alvoIds.indexOf(m.id) >= 0;
+      // Legado: baixa do fechamento = 'Saída' com este atId, criada
+      // na mesma operação (janela de 10 min antes do carimbo do
+      // fechamento até 1 min depois — a baixa precede o carimbo).
+      if (m.atId !== at.id || m.tipo !== 'Saída') return false;
+      if (isNaN(emMs)) return false;
+      return (m.ts || 0) >= emMs - 10 * 60 * 1000 && (m.ts || 0) <= emMs + 60 * 1000;
+    });
+    var vet = opts.vet || (global.vtCurrentVet ? global.vtCurrentVet() : 'Equipe');
+    var now = new Date();
+    var dateStr = now.toLocaleDateString('pt-BR') + ' ' +
+      now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    var contras = [];
+    alvo.forEach(function (m) {
+      var qty = Number(m.qty) || Math.abs(Number(m.delta) || 0);
+      if (qty <= 0) return;
+      var idx = -1;
+      for (var k = 0; k < inv.length; k++) { if (inv[k].id === m.itemId) { idx = k; break; } }
+      if (idx >= 0 && !inv[idx].soCusto) {
+        inv[idx] = Object.assign({}, inv[idx], { qty: (Number(inv[idx].qty) || 0) + qty });
+      }
+      m.estornado = true;
+      m.estornadoEm = nowISO();
+      contras.push({
+        id: uid('MV'), atId: at.id, itemId: m.itemId, itemName: m.itemName,
+        unit: m.unit, tipo: 'Entrada', qty: qty, delta: qty, custo: m.custo || 0,
+        data: dateStr, ts: now.getTime(), isoDate: todayISO(),
+        responsavel: vet, obs: 'Reabertura de atendimento — estorno da baixa do fechamento',
+        motivo: 'Reabertura', estornoDe: m.id,
+      });
+    });
+
+    // 3) Aplica as remoções no snapshot.
+    data.fin = Object.assign({}, fin, { tx: txs.filter(function (t) { return vinculadas.indexOf(t) < 0; }) });
+    data.inventory = inv;
+    data.inventoryMoves = contras.concat(moves);
+    if (Array.isArray(data.orcamentos)) {
+      data.orcamentos = data.orcamentos.filter(function (o) { return !o || o.atId !== at.id; });
+    }
+    if (stored._agId && Array.isArray(data.agendaAppts)) {
+      data.agendaAppts = data.agendaAppts.map(function (ev) {
+        return (ev && ev.id === stored._agId && ev.status === 'Realizado')
+          ? Object.assign({}, ev, { status: 'Pendente' }) : ev;
+      });
+    }
+
+    // 4) O atendimento reaberto.
+    var reaberto = Object.assign({}, stored);
+    delete reaberto.fechamento;
+    reaberto.status = 'em_andamento';
+    /* Os itens do fechamento viram a fonte editável: montarItens/
+       buildChargeItems só leem at.itens sem fechamento quando
+       _itensEditados está marcado — sem a marca, a reabertura
+       perderia os itens (e os insumos) e o refechamento não
+       baixaria o estoque de novo. */
+    reaberto._itensEditados = true;
+    if (fech.valorConsulta != null) reaberto.value = fech.valorConsulta;
+    reaberto.reaberturas = (stored.reaberturas || []).concat([{
+      em: nowISO(), por: vet, totalAnterior: fech.total,
+      formaAnterior: fech.forma || null,
+      lancamentosRemovidos: vinculadas.map(function (t) { return t.id; }),
+      estoqueEstornado: alvo.map(function (m) { return m.id; }),
+    }]);
+    data.atendimentos = (data.atendimentos || []).map(function (a) { return a.id === at.id ? reaberto : a; });
+    if (!data.atendimentos.some(function (a) { return a.id === at.id; })) data.atendimentos.unshift(reaberto);
+
+    return {
+      at: reaberto, fechamentoAnterior: fech,
+      txRemovidas: vinculadas.map(function (t) { return t.id; }),
+      estoqueEstornado: alvo.map(function (m) { return m.id; }),
     };
   }
 
@@ -1368,6 +1522,7 @@
     baixarEstoque: baixarEstoque,
     estornarMovimentoEstoque: estornarMovimentoEstoque,
     finalizarAtendimento: finalizarAtendimento,
+    reabrirAtendimento: reabrirAtendimento,
     jaFechado: jaFechado,
     fechamentoExistente: fechamentoExistente,
   };

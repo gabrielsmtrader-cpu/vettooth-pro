@@ -57,10 +57,19 @@ function AneChecklist({ items, checked, onChange, title, color }) {
    FichaAnestesica — componente principal
    Usado dentro do prontuário como aba extra
    ============================================================ */
-function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
+function FichaAnestesica({ atendimentoId, patientId, patient, readOnly, initial, onSave }) {
   const storeKey = `anestesia_${atendimentoId || patientId || 'new'}`;
 
+  /* Rodada Integridade (p72): a ficha vive DENTRO do atendimento
+     (at.anestesia) — o prontuário passa `initial` (a ficha salva) e
+     `onSave` (o patch/autosave do atendimento). A chave solta
+     `anestesia_<atId>` é o LEGADO: lida como reserva na abertura e
+     aposentada (gravada como null) no primeiro salvamento integrado,
+     para a ficha não órfã ao excluir o atendimento nem ficar fora do
+     prontuário do paciente. Sem onSave (uso avulso), o comportamento
+     é o legado de sempre. */
   const load = () => {
+    if (initial && typeof initial === 'object') return initial;
     try {
       const d = window.VtStore && window.VtStore.getData();
       return (d && d[storeKey]) || null;
@@ -92,14 +101,53 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
     intercorrencias: '',
     // assinaturas
     assinado: false,
+    // p72: ASA nasce do ASA do paciente (fonte única — ver setAsa) e
+    // pesoKg fica vazio = usa o peso atual da ficha do paciente.
+    asa: (patient && patient.asa) || 'ASA I',
+    pesoKg: '',
   });
 
   const persist = (next) => {
     setData(next);
-    if (window.VtStore) window.VtStore.setData({ [storeKey]: next });
+    if (onSave) {
+      // Integrado: salva dentro do atendimento (autosave do
+      // prontuário) e aposenta a chave solta legada, se existir.
+      onSave(next);
+      try {
+        const d = window.VtStore && window.VtStore.getData();
+        if (d && d[storeKey]) window.VtStore.setData({ [storeKey]: null });
+      } catch { /* a ficha já está no atendimento; a limpeza é extra */ }
+    } else if (window.VtStore) {
+      window.VtStore.setData({ [storeKey]: next });
+    }
   };
 
   const s = k => v => persist({ ...data, [k]: v });
+
+  /* p72: ASA é UMA fonte só — mudar o ASA na ficha atualiza o ASA da
+     ficha do paciente (e vice-versa na abertura de ficha nova). */
+  const setAsa = (v) => {
+    persist({ ...data, asa: v });
+    try {
+      const pid = patientId || (patient && patient.id);
+      const d = window.VtStore && window.VtStore.getData();
+      if (d && pid && Array.isArray(d.patients)) {
+        const idx = d.patients.findIndex((x) => x.id === pid);
+        if (idx >= 0 && d.patients[idx].asa !== v) {
+          const list = d.patients.slice();
+          list[idx] = { ...list[idx], asa: v };
+          window.VtStore.setData({ patients: list });
+        }
+      }
+    } catch { /* o ASA fica gravado na ficha mesmo assim */ }
+  };
+
+  /* p72: dose por peso como no Receituário — peso usado é o pesoKg
+     da ficha quando preenchido; senão, o peso ATUAL do paciente
+     (window.rxKg, a mesma leitura do Receituário). */
+  const kgPaciente = (typeof window !== 'undefined' && window.rxKg && patient) ? window.rxKg(patient) : 0;
+  const kgUsado = (() => { const p = parseFloat(String(data.pesoKg == null ? '' : data.pesoKg).replace(',', '.')); return p > 0 ? p : kgPaciente; })();
+  const doseCalc = (doseTxt) => (typeof window !== 'undefined' && window.rxDoseCalc && kgUsado > 0) ? window.rxDoseCalc(doseTxt, kgUsado) : null;
 
   const setPreCheck = (i, v) => {
     const arr = [...data.preChecked];
@@ -196,7 +244,7 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
             </div>
           ))}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginTop: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 10 }}>
           <div>
             <div style={{ fontSize: 11, opacity: .7, marginBottom: 3 }}>Tipo de anestesia</div>
             <select value={data.tipoAne} onChange={e => s('tipoAne')(e.target.value)} disabled={readOnly}
@@ -206,10 +254,17 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: .7, marginBottom: 3 }}>Classificação ASA</div>
-            <select value={data.asa} onChange={e => s('asa')(e.target.value)} disabled={readOnly}
+            <select value={data.asa} onChange={e => setAsa(e.target.value)} disabled={readOnly}
               style={{ ...inputStyle, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.25)' }}>
               {ASAS.map(a => <option key={a} style={{ color: 'var(--ink)' }}>{a}</option>)}
             </select>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, opacity: .7, marginBottom: 3 }}>Peso p/ dose (kg)</div>
+            <input value={data.pesoKg || ''} onChange={e => s('pesoKg')(e.target.value)} readOnly={readOnly}
+              placeholder={kgPaciente > 0 ? (String(kgPaciente).replace('.', ',') + ' — da ficha do paciente') : 'Peso em kg'}
+              title="Peso usado no cálculo de dose (mg/kg). Vazio = peso atual da ficha do paciente."
+              style={{ ...inputStyle, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.25)' }} />
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: .7, marginBottom: 3 }}>Duração estimada</div>
@@ -288,7 +343,10 @@ function FichaAnestesica({ atendimentoId, patientId, patient, readOnly }) {
                     )}
                     {f.itemId && <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block', marginTop: 2 }}>✓ estoque{(f.doseMl !== '' && f.doseMl != null && String(f.doseMl).trim()) ? ' · ' + f.doseMl + ' mL baixam no fechamento' : ' · informe a dose em mL'}</span>}
                   </td>
-                  <td style={{ padding: '6px 6px' }}><input value={f.dose} maxLength={40} onChange={e => setFarmaco(i, 'dose', e.target.value)} readOnly={readOnly} placeholder="Ex.: 4 mg/kg" style={{ ...inputStyle, width: 100 }} /></td>
+                  <td style={{ padding: '6px 6px' }}>
+                    <input value={f.dose} maxLength={40} onChange={e => setFarmaco(i, 'dose', e.target.value)} readOnly={readOnly} placeholder="Ex.: 4 mg/kg" style={{ ...inputStyle, width: 100 }} />
+                    {(() => { const c = doseCalc(f.dose); return c ? <span style={{ fontSize: 10.5, color: 'var(--teal)', display: 'block', marginTop: 2 }}>Dose p/ {String(kgUsado).replace('.', ',')} kg: {String(c.total).replace('.', ',')} {c.unit}</span> : null; })()}
+                  </td>
                   <td style={{ padding: '6px 6px' }}>
                     <select value={f.via} onChange={e => setFarmaco(i, 'via', e.target.value)} disabled={readOnly} style={{ ...inputStyle, width: 90 }}>
                       <option value="">—</option>

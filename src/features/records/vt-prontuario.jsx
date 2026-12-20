@@ -731,6 +731,11 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
      total exibido, na persistência e na confirmação. */
   const persistItems = (next) => {
     if (!patch) return;
+    /* Rodada Integridade (p72): atendimento FINALIZADO não edita em
+       silêncio — persistir itens sem desfazer o fechamento deixaria
+       at.itens divergente do Financeiro/estoque. A correção passa
+       pelo botão "Reabrir atendimento" (reabrirAtendimento). */
+    if (jaFinalizado) return;
     const norm = next.map((x) => ({ ...x, valorUnit: pmVal(x.valorUnit !== undefined ? x.valorUnit : x.valor), valor: pmVal(x.valor), custo: pmVal(x.custo), desconto: pmVal(x.desconto) }));
     patch({ itens: norm, _itensEditados: true });
   };
@@ -811,11 +816,46 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
   // Decomposição oficial de um atendimento JÁ finalizado (núcleo).
   const decFinal = jaFinalizado && window.vtFlow && window.vtFlow.decomposicaoFechamento ? window.vtFlow.decomposicaoFechamento(at) : null;
 
+  /* Rodada Integridade (p72): REABRIR ATENDIMENTO — o caminho
+     nomeado para corrigir um atendimento finalizado. O núcleo
+     (vtFlow.reabrirAtendimento) desfaz os efeitos do fechamento no
+     snapshot: remove os lançamentos pendentes do Financeiro, estorna
+     a baixa de estoque com contramovimentos (nada é apagado do
+     histórico) e devolve o evento da agenda a Pendente; o histórico
+     da reabertura fica em at.reaberturas[]. Fechamento já RECEBIDO
+     (pago) é recusado pelo núcleo — dinheiro baixado se corrige no
+     Financeiro. Depois de reabrir, os itens voltam a ser editáveis
+     e finalizar de novo refaz os efeitos. */
+  const [reabrindo, setReabrindo] = pUse(false);
+  const reabrir = async () => {
+    const F = window.vtFlow;
+    if (!F || !F.reabrirAtendimento) { window.vtToast('Reabertura indisponível: núcleo do app não carregado.', 'err'); return; }
+    const store = window.VtStore;
+    if (!store || !store.getData) { window.vtToast('Reabertura indisponível: armazenamento não carregado.', 'err'); return; }
+    if (window.vtConfirm) {
+      const ok = await window.vtConfirm('Reabrir desfaz os efeitos deste fechamento: os lançamentos pendentes saem do Financeiro, o estoque baixado volta (com contramovimento registrado no histórico) e o evento da agenda volta a Pendente. Depois você corrige os itens e finaliza de novo — o fechamento é refeito. Se o pagamento já foi recebido, a reabertura é recusada.', { title: 'Reabrir atendimento', confirmLabel: 'Reabrir atendimento' });
+      if (!ok) return;
+    }
+    setReabrindo(true);
+    try {
+      const d = store.getData();
+      const res = F.reabrirAtendimento(at, d, {});
+      if (res.erro) { window.vtToast(res.erro, 'err'); return; }
+      const gravou = store.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos, agendaAppts: d.agendaAppts });
+      if (gravou === false) { window.vtToast('Não foi possível salvar a reabertura — nada foi alterado na tela.', 'err'); return; }
+      // Espelha o atendimento reaberto no estado local: tirar o
+      // fechamento muda a chave do componente (F→A) e ele remonta
+      // com os itens editáveis.
+      patch({ fechamento: undefined, status: res.at.status, value: res.at.value, reaberturas: res.at.reaberturas });
+      window.vtToast('Atendimento reaberto: lançamentos removidos do Financeiro e estoque estornado. Corrija os itens e finalize de novo.', 'ok');
+    } finally { setReabrindo(false); }
+  };
+
   const confirmar = () => {
     // Rodada 2 (item 2): reabertura de atendimento já finalizado é só
     // leitura dos itens do fechamento — confirmar de novo não relança
     // (o núcleo também bloqueia por duplicata, defesa em profundidade).
-    if (jaFinalizado) { window.vtToast('Este atendimento já foi finalizado — os itens exibidos são os do fechamento original.', 'err'); return; }
+    if (jaFinalizado) { window.vtToast('Este atendimento já foi finalizado — os itens exibidos são os do fechamento original. Para corrigir, use "Reabrir atendimento".', 'err'); return; }
     if (totalCobrar <= 0) { window.vtToast('Informe o valor de pelo menos um item antes de finalizar.', 'err'); return; }
     // Normaliza o texto cru dos valores para número ANTES de fechar.
     const itemsNorm = items.map((x) => ({ ...x, valorUnit: pmVal(x.valorUnit !== undefined ? x.valorUnit : x.valor), valor: pmVal(x.valor), custo: pmVal(x.custo), desconto: pmVal(x.desconto) }));
@@ -861,6 +901,19 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
       {jaFinalizado && (
         <div className="vt-ai-note" style={{ marginBottom: 16, background: '#ecfdf5', borderColor: '#6ee7b7' }}>
           <VtIcon name="check" size={15} /> Atendimento já finalizado em {fmtDate(String(at.fechamento.em || '').slice(0, 10))} — os itens e o total abaixo são os do fechamento original ({money(at.fechamento.total)}). Nada será lançado novamente.
+          {/* p72: os itens ficam SOMENTE LEITURA; corrigir exige a
+              reabertura nomeada, que desfaz Financeiro e estoque. */}
+          <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button className="vt-btn-ghost" style={{ padding: '6px 14px', fontSize: 12.5 }} disabled={reabrindo} onClick={reabrir}>
+              {reabrindo ? 'Reabrindo…' : 'Reabrir atendimento'}
+            </button>
+            <span style={{ fontSize: 12 }}>Precisa corrigir itens ou valores? Reabra: os lançamentos pendentes saem do Financeiro e o estoque volta — depois finalize de novo. Fechamento já recebido (pago) não reabre por aqui.</span>
+          </div>
+          {(at.reaberturas || []).length > 0 && (
+            <div style={{ marginTop: 8, fontSize: 12 }}>
+              Reaberto {at.reaberturas.length}x — última em {fmtDate(String(at.reaberturas[at.reaberturas.length - 1].em || '').slice(0, 10))} por {at.reaberturas[at.reaberturas.length - 1].por || 'Equipe'} (fechamento anterior de {money(at.reaberturas[at.reaberturas.length - 1].totalAnterior)}).
+            </div>
+          )}
         </div>
       )}
 
@@ -903,16 +956,17 @@ function PrFinalizar({ at, patch, patient, vaccines, onFinalizar, onCommit }) {
                     {item.tipo}
                   </span>
                 </td>
-                <td><input value={item.nome} maxLength={80} onChange={(e) => updNome(item.id, e.target.value)} placeholder="Descrição" style={{ width: '100%' }} /></td>
+                <td><input value={item.nome} maxLength={80} disabled={jaFinalizado} onChange={(e) => updNome(item.id, e.target.value)} placeholder="Descrição" style={{ width: '100%' }} /></td>
                 <td>
-                  <input className="num" value={item.valor === null || item.valor === undefined ? '' : item.valor} onChange={(e) => updItem(item.id, e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} />
+                  <input className="num" value={item.valor === null || item.valor === undefined ? '' : item.valor} disabled={jaFinalizado} onChange={(e) => updItem(item.id, e.target.value)} placeholder="0,00" style={{ fontWeight: 700 }} />
                 </td>
-                <td><button className="pr-del-btn" onClick={() => delItem(item.id)}>✕</button></td>
+                <td>{!jaFinalizado && <button className="pr-del-btn" onClick={() => delItem(item.id)}>✕</button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <button className="pr-addrow" style={{ marginTop: 10 }} onClick={addLine}><VtIcon name="plus" size={14} /> Adicionar item</button>
+        {!jaFinalizado && <button className="pr-addrow" style={{ marginTop: 10 }} onClick={addLine}><VtIcon name="plus" size={14} /> Adicionar item</button>}
+        {jaFinalizado && <p className="vt-muted" style={{ fontSize: 12, marginTop: 10 }}>Itens do fechamento — somente leitura. Para alterar, use <b>Reabrir atendimento</b> acima.</p>}
       </div>
 
       {/* Rodada Deslocamento — custo de deslocamento do atendimento */}
@@ -1239,7 +1293,8 @@ function Prontuario({ patient, atendimento, weights, vaccines, onBack, onCommit,
         {tab === 'agendamento' && <PrAgendamento at={at} patch={patch} />}
         {tab === 'retornos' && <PrRetornos at={at} patch={patch} />}
         {tab === 'anestesia' && (window.FichaAnestesica
-          ? <window.FichaAnestesica atendimentoId={at.id} patientId={patient && patient.id} patient={patient} />
+          ? <window.FichaAnestesica atendimentoId={at.id} patientId={patient && patient.id} patient={patient}
+              initial={at.anestesia || null} onSave={(ficha) => patch({ anestesia: ficha })} />
           : <p style={{padding:20,color:'var(--muted)'}}>Módulo de anestesia não carregado.</p>
         )}
         {tab === 'atestados' && <PrAtestados at={at} patch={patch} patient={patient} />}
@@ -1641,6 +1696,35 @@ function buildHistory(patient, weights) {
       });
     });
   } catch (err) { /* histórico local indisponível — os demais eventos seguem */ }
+  /* Rodada Integridade (p72): a Ficha Anestésica de cada atendimento
+     vira evento do histórico clínico do paciente — antes a ficha
+     vivia numa chave solta do workspace e não aparecia em lugar
+     nenhum do prontuário. Fonte primária: at.anestesia (a ficha
+     dentro do atendimento); reserva: a chave legada
+     anestesia_<atId>, para fichas ainda não migradas. Sem `value`
+     de propósito: o valor já está no evento do atendimento e contar
+     de novo inflaria o "Total gasto pelo responsável" do Resumo. */
+  ats.forEach((a) => {
+    const ficha = (a.anestesia && typeof a.anestesia === 'object') ? a.anestesia : (d['anestesia_' + a.id] || null);
+    if (!ficha || typeof ficha !== 'object') return;
+    const farms = (ficha.farmacos || []).filter((f) => f && f.nome);
+    const temConteudo = farms.length > 0 || !!ficha.assinado || !!ficha.procedimento || !!ficha.intercorrencias
+      || (ficha.preChecked || []).some(Boolean) || (ficha.posChecked || []).some(Boolean);
+    if (!temConteudo) return;
+    const dtF = /^\d{4}-\d{2}-\d{2}/.test(ficha.data || '')
+      ? (String(ficha.data).slice(8, 10) + '/' + String(ficha.data).slice(5, 7) + '/' + String(ficha.data).slice(0, 4))
+      : a.date;
+    events.push({
+      date: dtF, title: 'Ficha Anestésica', desc: ficha.procedimento || ficha.tipoAne || 'Anestesia',
+      vet: (ficha.anestesista || a.vet || '').replace('M.V. ', ''), color: '#0f766e', cat: 'Procedimentos',
+      notes: [
+        ficha.asa ? String(ficha.asa) : null,
+        ficha.tipoAne || null,
+        farms.length ? (farms.length + ' fármaco(s)') : null,
+        ficha.assinado ? 'Assinada' : null,
+      ].filter(Boolean).join(' · ') || undefined,
+    });
+  });
   return events.sort((a, b) => parseBR(b.date) - parseBR(a.date));
 }
 

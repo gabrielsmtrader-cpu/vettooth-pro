@@ -937,35 +937,113 @@ function Placeholder({ nav }) {
 }
 
 /* ----------------------- App ----------------------- */
+/* ---- PIN com hash (Rodada Integridade, p72) ----
+   O PIN de Segurança NÃO é mais gravado em texto claro: o que vai
+   para o workspace (e portanto para o sync e para o arquivo de
+   backup) é 'v1$<salt>$<hash>' — hash iterado com salt aleatório
+   por PIN. É uma trava de TELA de um app local-first; o hash
+   elimina a leitura direta do PIN no backup/banco, que era o
+   vazamento real apontado na auditoria. Migração: o PIN legado em
+   texto claro (securityCfg.pin) continua destravando UMA vez e é
+   regravado com hash nesse desbloqueio (ver PinLockScreen). */
+function vtPinHashStr(s) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+function vtPinHash(pin) {
+  let salt = '';
+  for (let i = 0; i < 4; i++) salt += Math.floor(Math.random() * 65536).toString(16).padStart(4, '0');
+  let x = salt + ':' + String(pin);
+  for (let i = 0; i < 2000; i++) x = vtPinHashStr(x + ':' + salt + ':' + i);
+  return 'v1$' + salt + '$' + x;
+}
+function vtPinVerifyHash(pin, stored) {
+  const m = String(stored || '').match(/^v1\$([0-9a-f]+)\$([0-9a-f]+)$/);
+  if (!m) return false;
+  let x = m[1] + ':' + String(pin);
+  for (let i = 0; i < 2000; i++) x = vtPinHashStr(x + ':' + m[1] + ':' + i);
+  return x === m[2];
+}
+/* verifyCfg(cfg, pin) → { ok, legado }: legado=true quando o PIN
+   casou com o texto claro antigo — quem chama regrava com hash. */
+function vtPinVerifyCfg(cfg, pin) {
+  if (!cfg) return { ok: false, legado: false };
+  if (cfg.pinHash) return { ok: vtPinVerifyHash(pin, cfg.pinHash), legado: false };
+  if (cfg.pin) return { ok: String(pin) === String(cfg.pin), legado: true };
+  return { ok: false, legado: false };
+}
+function vtPinTemPin(cfg) { return !!(cfg && (cfg.pinHash || cfg.pin)); }
+window.vtPinCrypto = { hash: vtPinHash, verifyHash: vtPinVerifyHash, verifyCfg: vtPinVerifyCfg, temPin: vtPinTemPin };
+
 /* ---- PIN lock screen ---- */
 function PinLockScreen({ user, onUnlock, onLogout }) {
   const [digits, setDigits] = useState('');
   const [err, setErr] = useState(false);
-  const pin = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.securityCfg && d.securityCfg.pin) || ''; })();
+  const [espera, setEspera] = useState(0);
+  /* p72: limite de tentativas com espera, PERSISTIDO no navegador
+     (localStorage) — recarregar a página (F5) não zera a contagem
+     nem a espera. 5 erros → espera de 30s, que cresce a cada erro
+     (60s, 90s… até 5 min). Acerto limpa a guarda. */
+  const GUARD_KEY = 'vtPinGuardV1';
+  const lerGuarda = () => { try { return JSON.parse(localStorage.getItem(GUARD_KEY) || '{}') || {}; } catch { return {}; } };
+  const esperaRestante = () => { const g = lerGuarda(); return Math.max(0, Math.ceil(((g.waitUntil || 0) - Date.now()) / 1000)); };
+  useEffect(() => {
+    setEspera(esperaRestante());
+    const iv = setInterval(() => setEspera(esperaRestante()), 500);
+    return () => clearInterval(iv);
+  }, []);
   const enter = (d) => {
+    if (esperaRestante() > 0) return;
     const next = (digits + d).slice(0, 4);
     setDigits(next);
     setErr(false);
     if (next.length === 4) {
-      if (next === pin) { onUnlock(); }
-      else { setErr(true); setTimeout(() => setDigits(''), 500); }
+      const d2 = window.VtStore && window.VtStore.getData();
+      const cfg = (d2 && d2.securityCfg) || {};
+      const r = window.vtPinCrypto.verifyCfg(cfg, next);
+      if (r.ok) {
+        try { localStorage.removeItem(GUARD_KEY); } catch { /* guarda é extra */ }
+        // Migração na leitura: PIN legado em claro destrava uma vez
+        // e é regravado com hash (o campo pin é limpo).
+        if (r.legado) {
+          try { window.VtStore.setData({ securityCfg: { ...cfg, pin: '', pinHash: window.vtPinCrypto.hash(next) } }); } catch { /* segue destravado; a próxima trava migra */ }
+        }
+        onUnlock();
+      } else {
+        const g = lerGuarda();
+        const fails = (g.fails || 0) + 1;
+        const guarda = { fails };
+        if (fails >= 5) guarda.waitUntil = Date.now() + Math.min(300, 30 * (fails - 4)) * 1000;
+        try { localStorage.setItem(GUARD_KEY, JSON.stringify(guarda)); } catch { /* sem persistência, a espera vale só nesta tela */ }
+        setEspera(esperaRestante());
+        setErr(true);
+        setTimeout(() => setDigits(''), 500);
+      }
     }
   };
   const del = () => setDigits((p) => p.slice(0, -1));
   const dots = Array.from({ length: 4 }, (_, i) => digits.length > i);
+  const bloqueado = espera > 0;
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--ink, #0e2c4d)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 24 }}>
       <div style={{ color: '#fff', fontSize: 32, marginBottom: 4 }}>🔒</div>
       <div style={{ color: '#fff', fontWeight: 700, fontSize: 18 }}>{user.name || 'VetTooth Pro'}</div>
-      <div style={{ color: 'rgba(255,255,255,.55)', fontSize: 13 }}>Digite o PIN para desbloquear</div>
+      <div style={{ color: 'rgba(255,255,255,.55)', fontSize: 13 }}>{bloqueado ? `Muitas tentativas erradas — aguarde ${espera}s para tentar de novo` : 'Digite o PIN para desbloquear'}</div>
       <div style={{ display: 'flex', gap: 14, margin: '8px 0' }}>
         {dots.map((filled, i) => <div key={i} style={{ width: 16, height: 16, borderRadius: '50%', background: err ? '#f87171' : filled ? '#fff' : 'transparent', border: '2px solid ' + (err ? '#f87171' : 'rgba(255,255,255,.5)'), transition: 'background .15s' }} />)}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 72px)', gap: 12 }}>
         {[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map((k, i) => k === '' ? <div key={i} /> : (
-          <button key={i} onClick={() => k === '⌫' ? del() : enter(String(k))}
-            style={{ width: 72, height: 72, borderRadius: 16, border: '1.5px solid rgba(255,255,255,.2)', background: 'rgba(255,255,255,.08)', color: '#fff', fontSize: k === '⌫' ? 22 : 26, fontWeight: 600, cursor: 'pointer', transition: 'background .1s' }}
-            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,.18)'}
+          <button key={i} disabled={bloqueado} onClick={() => k === '⌫' ? del() : enter(String(k))}
+            style={{ width: 72, height: 72, borderRadius: 16, border: '1.5px solid rgba(255,255,255,.2)', background: 'rgba(255,255,255,.08)', color: '#fff', fontSize: k === '⌫' ? 22 : 26, fontWeight: 600, cursor: bloqueado ? 'not-allowed' : 'pointer', opacity: bloqueado ? .35 : 1, transition: 'background .1s' }}
+            onMouseEnter={(e) => { if (!bloqueado) e.currentTarget.style.background = 'rgba(255,255,255,.18)'; }}
             onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,.08)'}>
             {k}
           </button>
@@ -1049,7 +1127,17 @@ function App() {
   const [odontoEdit, setOdontoEdit] = useState(null); // { examId, initialData }
   const [focusIA, setFocusIA] = useState(null);
   const [dataVer, setDataVer] = useState(0);
-  const [pinLocked, setPinLocked] = useState(false);
+  /* p72: com PIN configurado, o app ABRE bloqueado quando a sessão
+     é restaurada na montagem (F5/recarregar não entra direto). O
+     login recém-feito NÃO trava: neste initializer `user` é o da
+     montagem; depois do login o estado já existe e segue livre. */
+  const [pinLocked, setPinLocked] = useState(() => {
+    try {
+      if (!user) return false;
+      const d = window.VtStore && window.VtStore.getData();
+      return !!(window.vtPinCrypto && window.vtPinCrypto.temPin(d && d.securityCfg));
+    } catch { return false; }
+  });
   /* p41: assistente de primeiro acesso — abre sobre o dashboard
      quando o workspace traz a marca de onboarding pendente
      (contas novas; contas antigas nunca têm a marca). */
@@ -1075,7 +1163,7 @@ function App() {
     const getTimeoutMs = () => {
       const d = window.VtStore && window.VtStore.getData();
       const cfg = d && d.securityCfg;
-      const pin = cfg && cfg.pin;
+      const pin = cfg && (cfg.pinHash || cfg.pin);
       if (!pin) return 0;
       const t = (cfg && cfg.timeout) || '30';
       if (t === 'never') return 0;
@@ -1184,7 +1272,7 @@ function App() {
     <div className="vt-app">
       {!isOdonto && <Sidebar active={active} setActive={setActive} />}
       <div className="vt-main">
-        {!isOdonto && <TopBar user={user} onLogout={logout} onAvatar={(a) => setUser((u) => ({ ...u, avatar: a }))} onProfileUpdate={(p) => setUser((u) => ({ ...u, ...p }))} nav={navSearch} onLock={() => { const d = window.VtStore && window.VtStore.getData(); if (d && d.securityCfg && d.securityCfg.pin) setPinLocked(true); else window.vtToast('Configure um PIN em Configurações → Segurança para usar o bloqueio.', 'err'); }} canAdmin={canAdminEff} onAdmin={abrirAdmin} />}
+        {!isOdonto && <TopBar user={user} onLogout={logout} onAvatar={(a) => setUser((u) => ({ ...u, avatar: a }))} onProfileUpdate={(p) => setUser((u) => ({ ...u, ...p }))} nav={navSearch} onLock={() => { const d = window.VtStore && window.VtStore.getData(); if (d && d.securityCfg && (d.securityCfg.pinHash || d.securityCfg.pin)) setPinLocked(true); else window.vtToast('Configure um PIN em Configurações → Segurança para usar o bloqueio.', 'err'); }} canAdmin={canAdminEff} onAdmin={abrirAdmin} />}
         {!isOdonto && rolePreview && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: '#fef3c7', color: '#92400e', borderBottom: '1px solid #f59e0b55', padding: '8px 16px', fontSize: 13.5, fontWeight: 600 }}>
             <span>👁 Você está visualizando como: {String(effRole).toUpperCase()} — prévia apenas visual; suas ações continuam na sua conta real{user && user.name ? ' (' + user.name.split(' ')[0] + ')' : ''}.</span>
