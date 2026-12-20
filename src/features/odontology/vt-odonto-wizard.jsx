@@ -354,34 +354,19 @@
 
   /* Monta o registro de paciente volante na mesma forma do
      NewPatientForm, com a marcação e o vínculo com a clínica. */
-  function wizVolanteBuildPatient(f, parc, endereco, existingId, existingIds, existingPatients) {
+  function wizVolanteBuildPatient(f, parc, endereco, existingId, existingIds) {
     let id = existingId || null;
-    let code = '';
     if (!id) {
-      // p51 — paciente volante novo entra na sequência da PRÓPRIA conta
-      const basePats = (existingPatients && existingPatients.length)
-        ? existingPatients
-        : (existingIds || []).map((x) => ({ id: x }));
-      const novoPac = window.vtNextPacienteId ? window.vtNextPacienteId(basePats) : null;
-      if (novoPac) { id = novoPac.id; code = novoPac.code; }
-      else {
-        let base = Date.now();
-        id = 'P-' + String(base).slice(-6);
-        let guard = 0;
-        while ((existingIds || []).indexOf(id) >= 0 && guard < 50) { base += 1; id = 'P-' + String(base).slice(-6); guard += 1; }
-      }
+      let base = Date.now();
+      id = 'P-' + String(base).slice(-6);
+      let guard = 0;
+      while ((existingIds || []).indexOf(id) >= 0 && guard < 50) { base += 1; id = 'P-' + String(base).slice(-6); guard += 1; }
     }
-    if (!code) {
-      // reconfirmação (existingId): preserva o code do registro existente;
-      // sem registro, deriva do id no padrão PAC- + mínimo 3 dígitos
-      const existente = (existingPatients || []).find((p) => p.id === id);
-      if (existente && window.vtPacienteCode) code = window.vtPacienteCode(existente);
-      else { const digits = String(id).replace(/\D/g, ''); code = 'PAC-' + digits.padStart(3, '0'); }
-    }
+    const digits = String(id).replace(/\D/g, '');
     const tutor = (f.tutor || '').trim();
     const fone = (f.telefone || '').trim();
     return {
-      id, code,
+      id, code: 'PAC-' + (digits.slice(-4).padStart(4, '0')),
       name: (f.nome || '').trim(), species: f.especie, breed: (f.raca || '').trim(),
       sex: '', neutered: false, birth: '', idade: (f.idade || '').trim(), age: (f.idade || '').trim(),
       weight: String(f.peso || '').trim(), color: '', chip: '', size: '—', rga: '',
@@ -523,10 +508,10 @@
       const d = (window.VtStore && window.VtStore.getData()) || {};
       const patients = d.patients || [];
       const existingId = wiz.volante && wiz.patientId ? wiz.patientId : null;
-      const rec = wizVolanteBuildPatient(vf, parc, endereco, existingId, patients.map((p) => p.id), patients);
+      const rec = wizVolanteBuildPatient(vf, parc, endereco, existingId, patients.map((p) => p.id));
       if (window.VtStore) {
         if (existingId && patients.some((p) => p.id === existingId)) {
-          window.VtStore.setData({ patients: patients.map((p) => (p.id === existingId ? { ...p, ...rec, id: existingId } : p)) });
+          window.VtStore.setData({ patients: patients.map((p) => (p.id === existingId ? { ...p, ...rec, id: existingId, status: p.status || 'Ativo' } : p)) }); // p50: rebuild preserva o status de quem já existe
         } else {
           window.VtStore.setData({ patients: [rec, ...patients] });
         }
@@ -610,6 +595,9 @@
     };
 
     const select = (p) => {
+      // p50: paciente não-ativo não inicia exame novo — a seleção é
+      // bloqueada com a mensagem; ver o histórico dele continua livre.
+      if (window.vtPatientBlockMsg) { const bm = window.vtPatientBlockMsg(p); if (bm) { window.vtToast(bm, 'err'); return; } }
       const sp = speciesLabel(p);
       const d2 = window.VtStore && window.VtStore.getData();
       const ow = ((d2 && d2.owners) || []).find(o => o.name === p.owner) || {};

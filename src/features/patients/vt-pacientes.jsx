@@ -10,6 +10,20 @@ function StatusPill({ status }) {
   const [c, bg] = map[status] || map['Ativo'];
   return <span className="vt-pill" style={{ color: c, background: bg }}>{status}</span>;
 }
+/* p50 — paciente NÃO-ATIVO não pode ser usado: óbito, arquivado ou
+   inativo ficam bloqueados para ações NOVAS (agendar, iniciar consulta,
+   novo atendimento, novo exame). Histórico continua abrindo normal.
+   Fonte única do bloqueio: vtPatientBlockMsg devolve a mensagem pronta
+   (com o caminho de volta — editar o cadastro e reativar/desarquivar)
+   ou '' quando o paciente pode ser usado. */
+window.vtPatientBlockMsg = function (p) {
+  if (!p) return '';
+  if (p.status === 'Óbito') return 'Paciente em óbito — não é possível agendar nem atender. Se foi um engano, edite o cadastro e altere o status.';
+  if (p.status === 'Arquivado') return 'Paciente arquivado — desarquive no cadastro (Editar) para voltar a atender.';
+  if (p.status === 'Inativo') return 'Paciente inativo — reative no cadastro (Editar) para voltar a atender.';
+  return '';
+};
+window.vtPatientBlocked = function (p) { return !!window.vtPatientBlockMsg(p); };
 function SpeciesTag({ sp }) {
   return <span className="vt-sp-tag">{sp}</span>;
 }
@@ -435,45 +449,6 @@ function vtParseDateKey(d) {
   const t = Date.parse(d || '');
   return isNaN(t) ? 0 : t;
 }
-/* ── p51 — Numeração PAC sequencial POR CONTA ──────────────────────
-   Até a p50 o número do paciente era um pedaço do relógio
-   ('P-' + últimos dígitos de Date.now()): o primeiro paciente de uma
-   conta nova nascia "0265" sem ter relação com a conta. Agora o número
-   é a sequência do próprio workspace: maior número já usado + 1,
-   começando em 1. Pacientes existentes NUNCA são renumerados. */
-// O número que identifica o paciente para o usuário: os dígitos do
-// code (PAC-…) quando ele existe; senão os dígitos do id (P-…).
-window.vtPacienteSeqDe = function (p) {
-  if (!p) return null;
-  const mc = /^PAC-(\d+)$/.exec(String(p.code || ''));
-  if (mc) return parseInt(mc[1], 10);
-  const mi = /^P-(\d+)$/.exec(String(p.id || ''));
-  if (mi) return parseInt(mi[1], 10);
-  return null;
-};
-// Próximo número da conta: devolve { seq, id, code } com id 'P-…'
-// único na lista (a guarda avança a sequência se o id já existir).
-window.vtNextPacienteId = function (patients) {
-  const list = Array.isArray(patients) ? patients : [];
-  let max = 0;
-  list.forEach((p) => { const s = window.vtPacienteSeqDe(p); if (s && s > max) max = s; });
-  let seq = max + 1;
-  const ids = {};
-  list.forEach((p) => { if (p && p.id) ids[p.id] = true; });
-  let id = 'P-' + String(seq).padStart(3, '0');
-  while (ids[id]) { seq += 1; id = 'P-' + String(seq).padStart(3, '0'); }
-  return { seq, id, code: 'PAC-' + String(seq).padStart(3, '0') };
-};
-// O código exibido do paciente (PAC- + número, mínimo 3 dígitos).
-// Esta função era referenciada por lista/ficha/PDF/busca desde sempre,
-// mas nunca tinha sido definida — as telas mostravam o id cru.
-window.vtPacienteCode = function (p) {
-  if (!p) return '';
-  if (/^PAC-\d+$/.test(String(p.code || ''))) return String(p.code);
-  const digits = String(p.id || '').replace(/\D/g, '');
-  if (!digits) return String(p.id || '');
-  return 'PAC-' + digits.padStart(3, '0');
-};
 /* Rodada Refinos: autor dos lançamentos clínicos = usuário logado
    (VtStore.currentUser — nome; fallback: e-mail). Usado pelo histórico
    de sinais vitais/peso e pelos resultados de exames da ficha, para
@@ -796,6 +771,13 @@ function OdontoOrfaosBanner({ patients, onLinked }) {
 function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos, openAtendimento, onEdit, onStatus, onAfterTransfer, onBackToAtendimento }) {
   const p = patient;
   const dead = p.status === 'Óbito';
+  // p50: portas de ação nova da ficha passam por este guard — paciente
+  // não-ativo é bloqueado aqui mesmo, com a mensagem e sem navegar.
+  const guardAcaoNova = (fn) => (...args) => {
+    const bm = window.vtPatientBlockMsg ? window.vtPatientBlockMsg(p) : '';
+    if (bm) { window.vtToast(bm, 'err'); return; }
+    if (fn) fn(...args);
+  };
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const ownerData = (() => {
     const d = window.VtStore && window.VtStore.getData();
@@ -969,7 +951,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const anexos = [...(((pFrescoCard && pFrescoCard.anexos) || [])).slice().reverse(), ...(last.anexos || [])];
   return (
     <div>
-      {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={onOpenOdonto} />}
+      {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={guardAcaoNova((pid) => onOpenOdonto && onOpenOdonto(pid))} />}
       <OdontoOrfaosBanner patients={((window.VtStore && window.VtStore.getData()) || {}).patients || []} onLinked={() => setVTick((t) => t + 1)} />
       {docHub && (() => { const dH2 = (window.VtStore && window.VtStore.getData()) || {}; const atH2 = (dH2.atendimentos || []).find((x) => x.id === docHub.atId); return atH2 ? <DocEditor tipo={docHub.tipo} patient={p} at={atH2} initialBody={docHub.body != null ? docHub.body : undefined} savedDoc={!!docHub.docId} onClose={() => setDocHub(null)} onSave={saveDocHub} /> : null; })()}
       <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}{onBackToAtendimento && <button onClick={onBackToAtendimento} style={{ marginLeft: 12 }}>↩ Voltar ao atendimento</button>}</div>
@@ -988,11 +970,13 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                 {(p.diseases || []).length > 0 && <span className="pf-pill amber">{p.diseases.join(', ')}</span>}
               </div>
             </div>
-            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : null}</div>{/* p51 — o "Novo atendimento" de cima saiu: fica só o botão de baixo, nas Ações Rápidas */}
+            <div className="pf-next">{proximaConsulta ? <span><VtIcon name="calendar" size={15} /> Próxima Consulta: {proximaConsulta}</span> : <button className="vt-btn-ghost" onClick={guardAcaoNova(() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id }))}><VtIcon name="plus" size={15} /> Novo atendimento</button>}</div>
           </div>
 
           {xfer && <TransferModal patient={p} onClose={() => setXfer(false)} onTransfer={doTransfer} />}
           {dead && <div className="vt-obito-banner"><b>Óbito registrado.</b> Agenda e novos procedimentos bloqueados. Histórico mantido para consulta.</div>}
+          {p.status === 'Arquivado' && <div className="vt-obito-banner"><b>Paciente arquivado.</b> Agenda e novos procedimentos bloqueados — desarquive no cadastro para voltar a atender. Histórico mantido para consulta.</div>}
+          {p.status === 'Inativo' && <div className="vt-obito-banner"><b>Paciente inativo.</b> Agenda e novos procedimentos bloqueados — reative no cadastro para voltar a atender. Histórico mantido para consulta.</div>}
 
           {/* ---- Banner de alerta clínico ---- */}
           {((p.allergies && p.allergies.length > 0) || (p.meds && p.meds.length > 0)) && (
@@ -1296,7 +1280,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                       nunca era selecionada (sem classe 'on') e nenhum
                       conteúdo renderizava para tab==='odonto' — ao
                       lado, Tratamentos selecionava e abria normal. */}
-                  <button className="vt-btn" style={{ background: 'var(--teal)', color: '#fff', marginBottom: 14 }} onClick={() => onOpenOdonto && onOpenOdonto(p.id)}>+ Novo Odontograma</button>
+                  <button className="vt-btn" style={{ background: 'var(--teal)', color: '#fff', marginBottom: 14 }} onClick={guardAcaoNova(() => onOpenOdonto && onOpenOdonto(p.id))}>+ Novo Odontograma</button>
                   {odoHist.length === 0 ? <p className="pf-empty">Nenhum odontograma registrado para este paciente.</p> : odoHist.map((entry, i) => (
                     <div key={entry.id || i} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                       <div>
@@ -1580,7 +1564,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
           <div className="vt-card pf-actions">
             <h3 className="pf-aside-title">Ações Rápidas</h3>
             <button className="pf-act teal" onClick={() => setOdoHistOpen(true)}><VtIcon name="tooth" size={16} /> Odontogramas</button>
-            <button className="pf-act navy" onClick={() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id })}><VtIcon name="plus" size={16} /> Novo atendimento</button>
+            <button className="pf-act navy" onClick={guardAcaoNova(() => openAtendimento(p.id, null, { module: 'pacientes', patientId: p.id }))}><VtIcon name="plus" size={16} /> Novo Procedimento</button>
             <button className="pf-act" style={{ background: 'linear-gradient(135deg,#6d28d9,#4f46e5)', color: '#fff' }} onClick={() => window.vtOpenIA && window.vtOpenIA(`Resumo completo e sugestão de conduta clínica para o paciente ${p.name} (${p.species}, ${p.breed}, ${p.sex}, ${p.weight||'?'}kg, responsável: ${p.owner}).`, p.id)}><VtIcon name="spark" size={16} /> Consultar VetIA</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, true)}><VtIcon name="receipt" size={16} /> Gerar PDF do Prontuário</button>
             <button className="pf-act navy" onClick={() => vtGerarFichaPDF(p, ownerData, history, false)}>✉ PDF para Responsável (sem notas internas)</button>
@@ -1678,6 +1662,10 @@ function NewPatientForm({ onBack, onSave, initial }) {
     cep: (initial.address || {}).cep || '', street: (initial.address || {}).street || '', district: (initial.address || {}).district || '',
     num: (initial.address || {}).num || '', complement: (initial.address || {}).complement || '', city: (initial.address || {}).city || '', state: (initial.address || {}).state || '',
   } : { status: 'Ativo', species: 'Cão', sex: 'Macho' });
+  // p50: paciente NOVO nasce sempre 'Ativo'. Óbito/Arquivado/Inativo só
+  // existem na edição de um paciente que já existe (initial com id) —
+  // o fluxo newFor (initial sem id) também é criação.
+  const isNovoPaciente = !initial || !initial.id;
   const [errs, setErrs] = vtUseState({});
   const [novaRaca, setNovaRaca] = vtUseState(false); // p25: diálogo inline de nova raça (sem prompt() nativo)
   const [novaRacaTxt, setNovaRacaTxt] = vtUseState('');
@@ -1766,20 +1754,15 @@ function NewPatientForm({ onBack, onSave, initial }) {
       window.vtToast('Verifique os campos destacados.', 'err');
       return;
     }
-    // p51 — paciente novo recebe o próximo número da PRÓPRIA conta
-    // (sequência do workspace via vtNextPacienteId), nunca o relógio.
-    const novoPac = !initial && window.vtNextPacienteId
-      ? window.vtNextPacienteId(((window.VtStore && window.VtStore.getData()) || {}).patients || [])
-      : null;
-    const id = initial ? initial.id : (novoPac ? novoPac.id : 'P-' + String(Date.now()).slice(-4));
+    const id = initial ? initial.id : 'P-' + String(Date.now()).slice(-4);
     const splitList = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
     const birth = f.birth || (f.idade ? window.vtIdadeToBirth(f.idade) : '');
     const patient = {
-      id, ...(initial ? (initial.code ? { code: initial.code } : {}) : (novoPac ? { code: novoPac.code } : {})), name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
+      id, name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
       neutered: f.neutered || false, birth: birth, idade: f.idade || '', idadeManual: !!f.idadeManual, weight: f.weight || '',
       color: f.color || '', chip: f.chip || '', size: f.size || '—', rga: f.rga || '',
       obs: f.obs || '', obsInterna: f.obsInterna || '',
-      asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', status: f.status, photo: f.photo || '#14a8a0',
+      asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', status: isNovoPaciente ? 'Ativo' : f.status, photo: f.photo || '#14a8a0',
       owner: f.owner.trim(), ownerBirth: f.ownerBirth || '',
       origemLead: f.origemLead || '',
       allergies: splitList(f.allergies), diseases: splitList(f.diseases), meds: splitList(f.meds),
@@ -1866,8 +1849,13 @@ function NewPatientForm({ onBack, onSave, initial }) {
           <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="24%" />
           <label className="vtf" style={{ width: '16%' }}>
             <span className="vtf-label">Status</span>
-            <span className="vtf-inputwrap"><select className="vtf-input" value={f.status} onChange={(e) => s('status')(e.target.value)}>
-              <option>Ativo</option><option>Inativo</option><option>Arquivado</option><option>Óbito</option></select></span>
+            {isNovoPaciente ? (
+              <span className="vtf-inputwrap"><select className="vtf-input" value="Ativo" disabled title="Paciente novo nasce sempre ativo. Óbito, arquivado ou inativo só na edição, depois do cadastro.">
+                <option>Ativo</option></select></span>
+            ) : (
+              <span className="vtf-inputwrap"><select className="vtf-input" value={f.status} onChange={(e) => s('status')(e.target.value)}>
+                <option>Ativo</option><option>Inativo</option><option>Arquivado</option><option>Óbito</option></select></span>
+            )}
           </label>
         </div>
 
@@ -2030,11 +2018,15 @@ function PacientesModule({ openOdonto, goAgenda, openAgendaNew, openAtendimento,
 
   const addPatient = (p) => {
     const exists = patients.some((x) => x.id === p.id);
-    const next = exists ? patients.map((x) => x.id === p.id ? p : x) : [p, ...patients];
+    // p50: defesa na gravação — paciente que está NASCENDO entra sempre
+    // como 'Ativo', venha o status que vier de quem chamou; a edição de
+    // paciente existente preserva o status recebido.
+    const registro = exists ? p : { ...p, status: 'Ativo' };
+    const next = exists ? patients.map((x) => x.id === p.id ? registro : x) : [registro, ...patients];
     setPatients(next);
     if (window.VtStore) window.VtStore.setData({ patients: next });
-    setView({ mode: 'profile', patient: p });
-    if (!exists) setPostSave(p);
+    setView({ mode: 'profile', patient: registro });
+    if (!exists) setPostSave(registro);
   };
   const setStatus = (p, status) => {
     const next = patients.map((x) => x.id === p.id ? { ...x, status } : x);

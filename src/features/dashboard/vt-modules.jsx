@@ -873,15 +873,13 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
     if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) { setErr(wErr); window.vtToast(wErr, 'err'); return; } }
     const d = (window.VtStore && window.VtStore.getData()) || {};
     const pats = d.patients || [];
-    // p51 — próximo número da PRÓPRIA conta (sequência do workspace)
-    const novoPac = window.vtNextPacienteId ? window.vtNextPacienteId(pats) : { id: 'P-' + String(Date.now()).slice(-4), code: '' };
     const ow = (d.owners || []).find((o) => o.name === ownerName) || {};
     const isHorse = f.species === 'Cavalo';
     const toList = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
     const patient = {
-      id: novoPac.id, code: novoPac.code, name: f.name.trim(), species: f.species, breed: f.breed || '—',
+      id: 'P-' + String(Date.now()).slice(-4), name: f.name.trim(), species: f.species, breed: f.breed || '—',
       sex: f.sex, neutered: !!f.neutered, birth: f.birth || '', weight: f.weight || '', color: f.color || '',
-      chip: f.chip || '', rga: f.rga || '', size: f.size || '—', obs: f.obs || '', obsInterna: f.obsInterna || '', status: f.status || 'Ativo',
+      chip: f.chip || '', rga: f.rga || '', size: f.size || '—', obs: f.obs || '', obsInterna: f.obsInterna || '', status: 'Ativo', // p50: modal rápido só cria — paciente nasce sempre 'Ativo'
       asa: f.asa || 'ASA I', risk: f.risk || 'Baixo', photo: f.photo || '#14a8a0', owner: ownerName,
       plan: f.plan || '—', planNum: f.planNum || '', planExp: f.planExp || '',
       allergies: toList(f.allergies), diseases: toList(f.diseases), meds: toList(f.meds),
@@ -1580,7 +1578,9 @@ function agRouteDayList(appts, gcalEvents, gcalOn, iso) {
    é fraco/ausente em navegadores móveis e webviews). */
 window.vtAgendaPacSugestoes = function (pacientes, termo) {
   const t = String(termo || '').trim().toLowerCase();
-  const list = (pacientes || []).filter((p) => p && p.name);
+  // p50: paciente não-ativo (óbito/arquivado/inativo) nem aparece como
+  // sugestão para agendar — exclusão já na escolha.
+  const list = (pacientes || []).filter((p) => p && p.name && !(window.vtPatientBlocked && window.vtPatientBlocked(p)));
   if (!t) return list.slice(0, 8);
   return list.filter((p) => String(p.name).toLowerCase().includes(t) || String(p.owner || '').toLowerCase().includes(t)).slice(0, 8);
 };
@@ -1630,6 +1630,18 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const persist = (list) => { setAppts(list); if (window.VtStore) window.VtStore.setData({ agendaAppts: list }); };
   const save = (ev) => {
     const isEdit = ev.id && appts.some((a) => a.id === ev.id);
+    // p50: defesa na gravação — CRIAR agendamento para paciente
+    // não-ativo (ou trocar o paciente de um existente para um
+    // não-ativo) é bloqueado; editar o restante de um evento já
+    // existente do mesmo paciente continua liberado.
+    if (window.vtPatientBlockMsg && ev.patient) {
+      const pacRec = (((window.VtStore && window.VtStore.getData()) || {}).patients || []).find((p) => p.name === ev.patient);
+      const pacOrig = isEdit ? (appts.find((a) => a.id === ev.id) || {}).patient : null;
+      if (pacRec && (!isEdit || pacOrig !== ev.patient)) {
+        const bm = window.vtPatientBlockMsg(pacRec);
+        if (bm) { window.vtToast(bm, 'err'); return; }
+      }
+    }
     const rec = isEdit ? ev : { ...ev, id: 'AP' + Date.now().toString(36) };
     const baseList = isEdit ? appts.map((a) => a.id === rec.id ? rec : a) : [...appts, rec];
     persist(baseList);
