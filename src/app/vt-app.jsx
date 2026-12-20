@@ -551,9 +551,17 @@ function vtHojeList(appts, ats, patients, today) {
   const isAgCancel = (st) => (st || '').toLowerCase() === 'cancelado';
   const list = (appts || []).filter((a) => (a.date || '') === today && !isAgCancel(a.status)).map((a) => ({ ...a, _fromAt: false }));
   const mirrored = new Set(list.map((a) => a._mirroredAtId).filter(Boolean));
+  /* p60: o atendimento ligado a um evento da agenda DE HOJE
+     (at._agId — ex.: o iniciado pelo "Iniciar Atendimento" da
+     Agenda) não entra como segundo item: a linha do dia é a do
+     EVENTO, que o fechamento marca 'Realizado' (vt-flow). Sem isto
+     o paciente aparecia duas vezes no Dashboard — "Realizado"
+     (atendimento) e "Aguardando" (evento ainda pendente). */
+  const agIdsHoje = new Set(list.map((a) => a.id).filter(Boolean));
   (ats || []).forEach((a) => {
     if (vtIsCancel(a.status)) return;
     if (a.id && mirrored.has(a.id)) return;
+    if (a._agId && agIdsHoje.has(a._agId)) return;
     if (vtAtISO(a) !== today) return;
     const p = (patients || []).find((pt) => pt.id === a.patientId);
     list.push({

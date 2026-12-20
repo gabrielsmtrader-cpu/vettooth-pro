@@ -133,6 +133,31 @@ function vtClassificaAtendimentos(atendList, agendaExtraList, txs, hojeBR, mesAt
 }
 /* ==== ITEM2-END ==== */
 
+/* ==== p60: herança de preço do agendamento ====
+   O atendimento que nasce de um agendamento carrega o valor DELE:
+   1º o valor lançado no evento (se > 0 — foi o combinado na
+   marcação); 2º o preço do tipo para a espécie do paciente
+   (vtConsultPriceFor — serviço da espécie → serviço-base → preço
+   legado do tipo; a mesma fonte do Novo Atendimento, p26). Antes as
+   conversões da Agenda nasciam com value vazio e a aba Finalizar
+   abria zerada quando ninguém abria a aba Consulta para escolher a
+   especialidade (caso Mimi do teste E2E de 20/12: agendamento de
+   R$ 180 finalizado em R$ 0,00). Se o usuário editar o valor no
+   atendimento, o editado vale — nada aqui sobrescreve atendimento
+   existente nem atendimento sem agendamento (walk-in). */
+function vtValorHerdadoDoAgendamento(valorEvento, typeLabel, species) {
+  const atual = (window.vtFlow && window.vtFlow.parseMoney) ? window.vtFlow.parseMoney(valorEvento) : 0;
+  if (atual > 0) return valorEvento;
+  const cts = window.vtConsults ? window.vtConsults() : [];
+  const ct = cts.find((c) => c && c.label === typeLabel);
+  if (ct && window.vtConsultPriceFor) {
+    const v = window.vtConsultPriceFor(ct, species || null);
+    if (v > 0) return v;
+  }
+  return valorEvento || '';
+}
+window.vtValorHerdadoDoAgendamento = vtValorHerdadoDoAgendamento;
+
 /* ============================================================
    BLOCO 4 — Finalizar Atendimento (fechamento clínico da consulta)
    ============================================================ */
@@ -166,7 +191,10 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
   const itemConsultaFech = itensFech ? itensFech.find((i) => i.tipo === 'Consulta') : null;
   const [consultaValor, setConsultaValor] = vtUseState(() => {
     if (itemConsultaFech) return money(parseMoney(itemConsultaFech.valor));
-    const v = parseMoney(at.value); return v ? money(v) : 'R$ 180,00';
+    /* p60: sem valor no atendimento, a consulta nasce em R$ 0,00 —
+       o fallback antigo inventava 'R$ 180,00' (preço fantasma, que
+       podia ser cobrado sem ninguém ter lançado valor nenhum). */
+    const v = parseMoney(at.value); return money(v);
   });
   const [procs, setProcs] = vtUseState(() => itensFech
     ? itensFech.filter((i) => i.tipo === 'Procedimento').map((i) => ({ nome: i.nome || '', valor: money(parseMoney(i.valor)) }))
@@ -627,7 +655,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
       patientId: card.patientId || null, patientName: card.patientName,
       type: card.type, date: card.date, time: card.time,
       vet: card.vet || '', vetColor: card.vetColor || '#2f6fed',
-      value: card.value || '', status: 'agendado', _agId: card._agId,
+      value: vtValorHerdadoDoAgendamento(card.value, card.type, p ? p.species : null), status: 'agendado', _agId: card._agId,
       // Rodada Custo Real: local/parceiraId/endereço do evento viram o
       // local do atendimento (prBlank deixa a base vencer o default
       // 'Clínica própria'); a duração agendada (dur em horas) vira
@@ -739,6 +767,17 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
         if (appt.endereco) base.endereco = appt.endereco;
         if (appt.dur) { const dm = Math.round((Number(appt.dur) || 0) * 60); if (dm > 0) base.duracaoMin = dm; }
         if (appt.date) { const parts = appt.date.split('-'); base.date = parts[2] + '/' + parts[1] + '/' + parts[0]; }
+        /* p60: o atendimento nasce carregando o que o agendamento já
+           sabe — o VÍNCULO com o evento (base._agId: é ele que faz o
+           fechamento marcar o evento como Realizado e o Dashboard
+           não duplicar o paciente), a HORA agendada (antes nascia
+           com a hora da abertura do prontuário — o "00:22" do
+           Dashboard no E2E) e o VALOR (o lançado no evento; sem ele,
+           o preço do tipo para a espécie do paciente). */
+        if (appt.id) base._agId = appt.id;
+        if (appt.start != null && appt.start !== '') { const hhFoco = fmtHL(appt.start); if (hhFoco) base.time = hhFoco; }
+        const vHerdadoFoco = vtValorHerdadoDoAgendamento(appt.value, appt.kind, p.species);
+        if (vHerdadoFoco) base.value = vHerdadoFoco;
         /* Rodada Trava Correção (p34): o foco da Agenda também NÃO
            trava mais o modelo (a p33 travava quando o tipo do evento
            resolvia para modelo específico). O tipo entra na base como
@@ -872,7 +911,7 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
             setTab('realizados');
             return false;
           }
-          if (store) store.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+          if (store) store.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos, agendaAppts: d.agendaAppts });
           /* Rodada Atendimento & Prontuário (p36, Parte C): conferir a
              PERSISTÊNCIA antes de comemorar. Se a gravação falhou
              (armazenamento cheio — ex.: anexo grande no atendimento),
@@ -887,10 +926,17 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
             window.vtToast('A finalização NÃO foi salva' + (maior ? ' — o armazenamento local está cheio; o anexo "' + maior.nome + '" é o maior deste atendimento' : ' — o armazenamento local está cheio') + '. Remova ou reduza o anexo e finalize de novo.', 'err');
             return false;
           }
+          if (Array.isArray(d.agendaAppts)) setAgenda(d.agendaAppts);
           commit(res.at);
           setView({ mode: 'list' });
           setTab('realizados');
-          window.vtToast('Atendimento finalizado! ' + money(res.fechamento.total) + ' enviado para Finanças.', 'ok');
+          /* p60: o toast diz o destino do dinheiro — antes pago e
+             não pago recebiam a mesma frase ("enviado para
+             Finanças"), sem deixar claro se foi recebido ou ficou
+             pendente (achado do E2E de 20/12). */
+          window.vtToast(info.pago
+            ? 'Atendimento finalizado! ' + money(res.fechamento.total) + ' recebido — lançado no Financeiro.'
+            : 'Atendimento finalizado! ' + money(res.fechamento.total) + ' lançado como a receber no Financeiro.', 'ok');
           return true;
         } else {
           commit(at); setDarBaixa(at);
@@ -928,7 +974,8 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     const total = items.reduce((s, it) => s + (Number(it.valor) || 0), 0);
     if (!total) { window.vtToast('Atendimento sem valor para cobrar.', 'err'); return; }
     const res = F.finalizarAtendimento(a, d, { items, pago: false, forma: null, modo: 'agregado' });
-    if (window.VtStore) window.VtStore.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+    if (window.VtStore) window.VtStore.setData({ atendimentos: d.atendimentos, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos, agendaAppts: d.agendaAppts });
+    if (Array.isArray(d.agendaAppts)) setAgenda(d.agendaAppts);
     setAtend(atend.map((x) => x.id === a.id ? res.at : x));
     window.vtToast('Cobrança lançada em Financeiro › Receitas.', 'ok');
   };
@@ -1038,7 +1085,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     setDarBaixa(null);
     setView({ mode: 'list' });
     setTab('realizados');
-    window.vtToast('Atendimento finalizado! Valor: ' + money(res.fechamento.total) + ' enviado para Finanças.', 'ok');
+    /* p60: mesmo acerto do onFinalizar — o toast diferencia
+       recebido de a receber (antes era a frase única "enviado para
+       Finanças" nos dois casos). */
+    window.vtToast(info.pago
+      ? 'Atendimento finalizado! Valor: ' + money(res.fechamento.total) + ' recebido — lançado no Financeiro.'
+      : 'Atendimento finalizado! Valor: ' + money(res.fechamento.total) + ' lançado como a receber no Financeiro.', 'ok');
   };
   // PACOTE A — confirmar agendamento (atualiza status no atendimento e/ou no agendaAppts → 'Confirmado')
   const confirmarAt = (a) => {
@@ -1108,7 +1160,8 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     }
     const nextAt = atend.map((x) => x.id === a.id ? res.at : x);
     setAtend(nextAt);
-    if (store) store.setData({ atendimentos: nextAt, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos });
+    if (Array.isArray(d.agendaAppts)) setAgenda(d.agendaAppts);
+    if (store) store.setData({ atendimentos: nextAt, fin: d.fin, inventory: d.inventory, inventoryMoves: d.inventoryMoves, orcamentos: d.orcamentos, agendaAppts: d.agendaAppts });
     setFinalizar(null);
     window.vtToast(val ? `Atendimento concluído. Receita ${paid ? 'paga' : 'pendente'} lançada no Financeiro.` : 'Atendimento concluído.', 'ok');
   };

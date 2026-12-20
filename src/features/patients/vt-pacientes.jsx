@@ -935,8 +935,28 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   const lastOdoDesc = lastOdo ? ((lastOdo.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || lastOdo.summary || 'Exame odontológico') : '';
   const proximaConsulta = (() => {
     const d = window.VtStore && window.VtStore.getData();
-    const ag = ((d && d.agendaAppts) || []).filter((a) => a.patient === p.name && a.status !== 'Cancelado').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    const fut = ag.find((a) => (a.date || '') >= new Date().toISOString().slice(0, 10));
+    /* p60: próxima consulta = agendamento FUTURO (data + hora) e NÃO
+       concluído. Antes o filtro só excluía 'Cancelado' e comparava
+       só a DATA: o evento de hoje de manhã, já realizado, seguia
+       exibido como "Próxima Consulta" o dia inteiro (achado do E2E
+       de 20/12). Concluído = status 'Realizado' no evento OU
+       atendimento finalizado ligado a ele (_agId / _mirroredAtId) —
+       o cruzamento cobre também os eventos antigos que a
+       finalização de antes não marcava. */
+    const atPorId = {};
+    ((d && d.atendimentos) || []).forEach((a) => { if (a && a.id) atPorId[a.id] = a; });
+    const concluido = (ev) => {
+      if (!ev) return false;
+      if (ev.status === 'Realizado' || ev.status === 'Cancelado') return true;
+      if (ev._mirroredAtId && atPorId[ev._mirroredAtId] && atPorId[ev._mirroredAtId].status === 'finalizado') return true;
+      return Object.keys(atPorId).some((id) => atPorId[id]._agId === ev.id && atPorId[id].status === 'finalizado');
+    };
+    const ag = ((d && d.agendaAppts) || []).filter((a) => a && a.patient === p.name && !concluido(a))
+      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || ((Number(a.start) || 0) - (Number(b.start) || 0)));
+    const agora = new Date();
+    const hojeISO = agora.toISOString().slice(0, 10);
+    const horaAtual = agora.getHours() + agora.getMinutes() / 60;
+    const fut = ag.find((a) => (a.date || '') > hojeISO || ((a.date || '') === hojeISO && (Number(a.start) || 0) > horaAtual));
     if (!fut) return null;
     const dt = new Date(fut.date + 'T00:00:00');
     return `${dt.getDate()}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()} - ${fmtH ? fmtH(fut.start) : fut.start}`;

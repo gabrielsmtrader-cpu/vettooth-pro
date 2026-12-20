@@ -2126,9 +2126,31 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
   const CT = window.vtConsults();
   const pacientes = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.patients) || []; })();
   const parceiras = window.vtParceiras ? window.vtParceiras() : [];
+  /* p60: preço do tipo para a espécie do paciente (vtConsultPriceFor
+     — serviço da espécie → serviço-base → preço legado do tipo; a
+     mesma fonte do Novo Atendimento, p26), já no texto do campo. É
+     o que faltava neste modal: nada preenchia o "Valor do
+     agendamento", que nascia vazio ("R$ 0,00") mesmo com o tipo
+     configurado — e o zero atravessava atendimento e Finalizar
+     (achados 1 e 2 do E2E de 20/12). */
+  const precoDoTipo = (kindLabel, patientName) => {
+    const ct = CT.find((t) => t.label === kindLabel);
+    if (!ct || !window.vtConsultPriceFor) return '';
+    const pat = (pacientes || []).find((p) => p.name === patientName) || null;
+    const v = window.vtConsultPriceFor(ct, pat ? pat.species : null);
+    return (v && v > 0 && window.vtParcMoneyTxt) ? window.vtParcMoneyTxt(v) : '';
+  };
   const TYPE_COLOR = { teal: '#14a8a0', navy: '#16395f', red: '#e0533c', amber: '#e2912a', green: '#1fa971', purple: '#8b5cf6' };
   const colorForType = (label) => { const i = CT.findIndex((t) => t.label === label); return ['teal', 'navy', 'amber', 'purple', 'red', 'green'][i % 6] || 'teal'; };
-  const [f, setF] = vtUseState({ ...ev, color: ev.color || colorForType(ev.kind), local: ev.local || 'Clínica própria', endereco: ev.endereco || ((ev.local && ev.local !== 'Clínica própria') ? (agParceiraAddr(ev.local) || agAddrOf(ev) || '') : ''), alerta: ev.alerta || '1 dia', date: ev.date || agISO(new Date()), parceiraId: ev.parceiraId || ((ev.local && ev.local.indexOf('Parceira: ') === 0) ? ((parceiras.find((x) => ('Parceira: ' + x.nome) === ev.local) || {}).id || '') : ''), value: (ev.value != null && ev.value !== '') ? (typeof ev.value === 'number' ? ((window.vtParcMoneyTxt && window.vtParcMoneyTxt(ev.value)) || String(ev.value)) : ev.value) : (ev.valor != null ? ev.valor : '') });
+  const [f, setF] = vtUseState(() => {
+    const ini = { ...ev, color: ev.color || colorForType(ev.kind), local: ev.local || 'Clínica própria', endereco: ev.endereco || ((ev.local && ev.local !== 'Clínica própria') ? (agParceiraAddr(ev.local) || agAddrOf(ev) || '') : ''), alerta: ev.alerta || '1 dia', date: ev.date || agISO(new Date()), parceiraId: ev.parceiraId || ((ev.local && ev.local.indexOf('Parceira: ') === 0) ? ((parceiras.find((x) => ('Parceira: ' + x.nome) === ev.local) || {}).id || '') : ''), value: (ev.value != null && ev.value !== '') ? (typeof ev.value === 'number' ? ((window.vtParcMoneyTxt && window.vtParcMoneyTxt(ev.value)) || String(ev.value)) : ev.value) : (ev.valor != null ? ev.valor : '') };
+    /* p60: agendamento NOVO que já abre com paciente e tipo (ex.:
+       "agendar" vindo do cadastro do paciente) nasce com o valor do
+       tipo × espécie. Na EDIÇÃO (ev.id), o valor gravado é
+       preservado — quem recalcula é a troca de tipo/paciente. */
+    if (!ev.id && !ini.value && ini.patient && ini.kind) { const pv = precoDoTipo(ini.kind, ini.patient); if (pv) ini.value = pv; }
+    return ini;
+  });
   const [pacOpen, setPacOpen] = vtUseState(false); // p25: sugestões do paciente (lista customizada, sem datalist)
   const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
   const sugestoes = window.vtAgendaPacSugestoes ? window.vtAgendaPacSugestoes(pacientes, f.patient) : [];
@@ -2153,7 +2175,15 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
     const msg = f.gcalId ? 'Excluir este agendamento? Ele também será removido do Google Calendar. Esta ação não pode ser desfeita.' : 'Excluir este agendamento? Esta ação não pode ser desfeita.';
     if (await window.vtConfirm(msg, { title: 'Excluir agendamento', confirmLabel: 'Excluir' })) onDelete(f.id);
   };
-  const setKind = (label) => setF((p) => ({ ...p, kind: label, color: colorForType(label) }));
+  /* p60: trocar o tipo recalcula o valor (tipo × espécie do
+     paciente já escolhido) — mesmo comportamento do Novo
+     Atendimento (p26). Sem preço resolvido, o valor atual fica. */
+  const setKind = (label) => setF((p) => { const pv = precoDoTipo(label, p.patient); return { ...p, kind: label, color: colorForType(label), ...(pv ? { value: pv } : {}) }; });
+  /* p60: escolher o paciente na CRIAÇÃO já precifica pelo tipo
+     vigente × espécie dele (na edição, o valor gravado é
+     preservado até o tipo ser trocado — mesmo desenho do Novo
+     Atendimento). */
+  const pickPatient = (pac) => { setF((prev) => { const pv = !ev.id ? precoDoTipo(prev.kind, pac.name) : ''; return { ...prev, patient: pac.name, ...(pv ? { value: pv } : {}) }; }); setPacOpen(false); };
   const exists = !!(ev.id);
   /* p46: mínimo do campo Data — criar só de hoje em diante; ao editar
      um registro de data passada, a data original dele é o mínimo (o
@@ -2171,7 +2201,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
             {pacOpen && sugestoes.length > 0 && (
               <span className="vtf-suggest">
                 {sugestoes.map((p) => (
-                  <button key={p.id} type="button" className="vtf-suggest-item" onMouseDown={(e) => { e.preventDefault(); s('patient')(p.name); setPacOpen(false); }}>
+                  <button key={p.id} type="button" className="vtf-suggest-item" onMouseDown={(e) => { e.preventDefault(); pickPatient(p); }}>
                     <b>{p.name}</b><i>{[p.species, p.owner].filter(Boolean).join(' · ')}</i>
                   </button>
                 ))}

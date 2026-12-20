@@ -1025,6 +1025,21 @@
     for (var i = 0; i < lista.length; i++) { if (lista[i].id === at.id) { idx = i; break; } }
     if (idx >= 0) lista[idx] = updatedAt; else lista.unshift(updatedAt);
     data.atendimentos = lista;
+    /* Rodada Preço/Fluxo (p60): o agendamento ligado ao atendimento
+       (at._agId — gravado nas conversões da Agenda) vira 'Realizado'
+       no MESMO fechamento. Antes só o caminho "Baixa completa" da
+       lista de Atendimentos marcava o evento, num bloco local; a
+       finalização pelo prontuário (aba Finalizar), a rápida e o
+       "Cobrar" deixavam o evento 'Pendente' para sempre — e o
+       paciente aparecia duplicado no Dashboard (atendimento
+       "Realizado" + evento "Aguardando"). Quem persiste é o
+       chamador, junto das demais chaves do snapshot. */
+    if (at._agId && Array.isArray(data.agendaAppts)) {
+      data.agendaAppts = data.agendaAppts.map(function (ev) {
+        return (ev && ev.id === at._agId && ev.status !== 'Realizado')
+          ? Object.assign({}, ev, { status: 'Realizado' }) : ev;
+      });
+    }
     // Taxa recebida no fechamento: custo separado em fin.tx, com atId
     // (a baixa manual lança a dela sem atId; aqui o vínculo fica
     // explícito). Só com pago — pendente, a baixa futura lança a real.
