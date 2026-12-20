@@ -421,8 +421,12 @@ window.VtStore = (function () {
       crmv_uf: u.crmvUF || '',
       phone: u.phone || '',
       specialty: u.specialty || '',
-      role: normRole(u.role),
-      status: normAccStatus(u.status),
+      // p48: role/status são dados do SERVIDOR e NÃO entram neste
+      // upsert. Num insert, valem os defaults das colunas ('user' /
+      // 'ativo' — o cadastro novo nasce assim); num conflito sobre
+      // um registro que já existe, os campos omitidos são
+      // preservados — nenhum fluxo de escrita do app rebaixa ou
+      // apaga a role/status que o servidor (seed/painel) gravou.
       updated_at: new Date().toISOString(),
     };
     if (u.cpfCnpj) payload.cpf_cnpj = u.cpfCnpj;
@@ -499,17 +503,7 @@ window.VtStore = (function () {
        e é o gatilho do onboarding — contas que já existiam nunca a
        recebem, logo nunca veem o assistente nem o filtro de
        especialidades do atendimento. */
-    /* p46: conta nova nasce SEM tipos de atendimento — consultTypes: []
-       gravado no workspace que nasce. Sem o campo, window.vtConsults()
-       cai no fallback window.VtData.consultTypes (catálogo embutido no
-       código, mutável na sessão por vtSaveConsults) e o usuário novo
-       "herda" tipos que nunca cadastrou; com o campo presente, mesmo
-       vazio, a lista é a dele e só cresce pelo que ele configurar
-       (onboarding passo 3 / Configurações › Tipos de consulta). O
-       carimbo fica SÓ aqui: emptyData()/login()/getData() servem a
-       contas existentes e não podem marcar um workspace legado como
-       "configurado vazio". */
-    db.data[key] = Object.assign(emptyData(), { consultTypes: [], onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
+    db.data[key] = Object.assign(emptyData(), { onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
     saveDB(db);
     setSession(key);
     try {
@@ -682,6 +676,41 @@ window.VtStore = (function () {
     if (!key) return null;
     const db = loadDB();
     return db.users[key] ? publicUser(db.users[key]) : null;
+  }
+
+  /* p48: role/status são dados do SERVIDOR — a restauração de
+     sessão (currentUser) lê só o registro local, que pode ser
+     anterior à role existir (ou a um seed/mudança feita no
+     painel). Sem reler o servidor, o aparelho fica com a cópia
+     velha e o botão Admin some mesmo com o servidor certo.
+     Esta função relê SÓ role/status do registro do servidor e os
+     funde no registro local, sem tocar em nenhum outro campo —
+     em especial a senha local, que é a que vale no login offline.
+     Retorna { user } com o registro fresco, { blocked: true } se
+     o servidor diz que a conta foi bloqueada (a sessão cai, como
+     no login), ou null quando não há o que atualizar (sem sessão,
+     sem servidor, offline ou registro remoto inexistente). */
+  async function refreshSessionRole() {
+    if (window.VtAuthV2On && window.VtAuthV2On()) return null;
+    const key = localStorage.getItem(SESSION_KEY);
+    if (!key) return null;
+    await waitRemoteDB();
+    if (!hasRemoteDB()) return null;
+    let remote;
+    try { remote = await remoteGetUser(key); } catch (e) { return null; }
+    if (!remote) return null;
+    const role = normRole(remote.role);
+    const status = normAccStatus(remote.status);
+    if (status === 'bloqueado') { clearSession(); return { blocked: true }; }
+    const db = loadDB();
+    const u = db.users[key];
+    if (!u) return null;
+    if (u.role !== role || u.status !== status) {
+      u.role = role;
+      u.status = status;
+      saveDB(db);
+    }
+    return { user: publicUser(u) };
   }
 
   /* p41: dados do cadastro do usuário logado para o pré-preenchimento
@@ -1028,5 +1057,5 @@ window.VtStore = (function () {
     clearSession();
   }
 
-  return { register, validateSignup, login, loginGoogle, logout, currentUser, signupProfile, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, validateSignup, login, loginGoogle, logout, currentUser, refreshSessionRole, signupProfile, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, roleOf, canAccessAdmin, canManageUsers, previewRolesFor, effectiveRole, adminListUsers, adminUpdateUser, adminSystemStatus, assinaturaResumo, tempoDeCasa, _loadDB: loadDB, _normalizeData: normalizeData };
 })();

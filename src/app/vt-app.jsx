@@ -1046,6 +1046,26 @@ function App() {
     return () => { events.forEach((ev) => document.removeEventListener(ev, reset)); clearTimeout(inactivityTimer.current); delete window.vtLockScreen; };
   }, [user]);
 
+  // p48: ao abrir o app (sessão restaurada ou login recém-feito),
+  // relê role/status do SERVIDOR e funde no estado. A sessão
+  // restaurada usa só o registro local — se ele é anterior à role
+  // (ou a uma mudança no painel), o botão Admin não aparecia
+  // mesmo com o servidor certo. Conta bloqueada no servidor
+  // derruba a sessão, como no login.
+  React.useEffect(() => {
+    if (!user) return;
+    let vivo = true;
+    const store = window.VtStore;
+    if (store && store.refreshSessionRole) {
+      store.refreshSessionRole().then((r) => {
+        if (!vivo || !r) return;
+        if (r.blocked) { store.logout(); setRolePreview(null); setAdminOpen(false); setUser(null); return; }
+        if (r.user) setUser(r.user);
+      }).catch(() => {});
+    }
+    return () => { vivo = false; };
+  }, [user && user.email]);
+
   if (!user) return <AuthScreen onAuthed={(u) => { setUser(u); setActive('dashboard'); }} />;
 
   if (pinLocked) return <PinLockScreen user={user} onUnlock={() => setPinLocked(false)} onLogout={() => { window.VtStore.logout(); setUser(null); setPinLocked(false); }} />;
