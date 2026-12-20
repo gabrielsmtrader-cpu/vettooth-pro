@@ -2,9 +2,16 @@
    VetTooth Pro — Integração Google Calendar (login real)
    Google Identity Services (GIS) token flow + Calendar API v3 via fetch.
    Client ID  → localStorage 'vtGoogleClientId' (fallback: VtStore / window.GOOGLE_CLIENT_ID)
-   Sessão     → localStorage 'vtGcalSession' {token, exp, email, consented, calColor, calName};
-                a chave legada 'vtGcalToken' (só o access token) é migrada na
-                leitura e continua atualizada em paralelo.
+   Sessão     → localStorage POR CONTA do app (p65): 'vtGcalSession:<e-mail>'
+                {token, exp, email, consented, calColor, calName} e a chave
+                paralela 'vtGcalToken:<e-mail>'. O estado em memória é
+                revinculado à conta logada a cada chamada pública
+                (bindAccount): conta sem conexão própria não carrega evento
+                de ninguém, e trocar de conta descarta o estado da anterior.
+                As chaves legadas SEM dono ('vtGcalSession'/'vtGcalToken',
+                pré-p65) são reivindicadas uma única vez — pela conta dona
+                do aparelho (regra da p49) ou pela conta cujo e-mail é o
+                e-mail da conexão — e removidas ao migrar.
    Renovação  → o GIS não emite refresh token: o token é renovado em silêncio
                 (requestAccessToken com prompt:'') enquanto a sessão do Google
                 estiver viva no navegador e a concessão de pé. Um 401 descarta
@@ -45,37 +52,119 @@
   let calColor = '';     // backgroundColor do calendário principal
   let calName = '';      // summary do calendário principal
   let calMetaLoaded = false;
+  let boundEmail = null; // conta do app dona do estado em memória (null = nunca vinculado; '' = sem conta logada)
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+  // p65: grava SOMENTE nas chaves escopadas da conta vinculada — sem
+  // conta logada, nada é persistido (o estado fica só em memória)
   function saveSession() {
-    lsSet(LS_SESS, JSON.stringify({
+    if (!boundEmail) return;
+    lsSet(LS_SESS + ':' + boundEmail, JSON.stringify({
       token: accessToken || '', exp: tokenExp || 0, email: userEmail || '',
       consented: !!consented, calColor: calColor || '', calName: calName || '',
     }));
-    if (accessToken) lsSet(LS_TOK, accessToken); else lsDel(LS_TOK);
+    if (accessToken) lsSet(LS_TOK + ':' + boundEmail, accessToken); else lsDel(LS_TOK + ':' + boundEmail);
   }
 
-  // restaura a sessão salva; migra o formato legado (só a string do token):
-  // token legado entra com exp=0 (validade desconhecida) e consented=true —
-  // no primeiro 401 ele é renovado em silêncio, não desconectado
-  (function loadSession() {
+  function normEmail(v) { return String(v || '').trim().toLowerCase(); }
+
+  // e-mail da conta do app logada agora ('' = ninguém). A chave
+  // 'vettooth:session' é a que o próprio login grava e a que o
+  // VtStore.currentUser() lê; sem ela (auth v2), vale o currentUser.
+  // O vt-gcal carrega ANTES do vt-auth no HTML, então o VtStore pode
+  // ainda não existir nas primeiras chamadas — a chave resolve
+  function currentAccountEmail() {
+    const sk = normEmail(lsGet('vettooth:session'));
+    if (sk) return sk;
+    try {
+      const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || null;
+      if (u && u.email) return normEmail(u.email);
+    } catch (e) {}
+    return '';
+  }
+
+  // DONO DO APARELHO — a mesma regra auditada da p49
+  // (vtOdontoDonoAparelho): a primeira conta estabelecida neste
+  // navegador cujo espelho local (vettooth:db:v1) tem pacientes; sem
+  // nenhuma com pacientes, a primeira conta estabelecida; sem espelho
+  // legível, '' (ninguém — a migração falha fechada)
+  function deviceOwnerEmail() {
+    try {
+      const raw = lsGet('vettooth:db:v1');
+      if (!raw) return '';
+      const db = JSON.parse(raw);
+      if (!db || typeof db !== 'object' || Array.isArray(db)) return '';
+      const data = (db.data && typeof db.data === 'object' && !Array.isArray(db.data)) ? db.data : {};
+      const keys = Object.keys(data);
+      for (let i = 0; i < keys.length; i++) {
+        const ws = data[keys[i]];
+        if (ws && Array.isArray(ws.patients) && ws.patients.length) return normEmail(keys[i]);
+      }
+      if (keys.length) return normEmail(keys[0]);
+      const users = (db.users && typeof db.users === 'object' && !Array.isArray(db.users)) ? db.users : {};
+      const ukeys = Object.keys(users);
+      return ukeys.length ? normEmail(ukeys[0]) : '';
+    } catch (e) { return ''; }
+  }
+
+  function applySession(s) {
+    accessToken = s.token || null;
+    tokenExp = s.exp || 0;
+    userEmail = s.email || '';
+    consented = !!s.consented;
+    calColor = s.calColor || '';
+    calName = s.calName || '';
+    calMetaLoaded = false;
+  }
+
+  // carrega a sessão DA CONTA indicada: primeiro as chaves escopadas
+  // dela (a paralela só com o token entra com exp=0 e consented=true,
+  // como o legado da p19 — no primeiro 401 renova em silêncio); sem
+  // sessão própria, tenta reivindicar o legado sem dono (pré-p65):
+  // só o dono do aparelho ou a conta cujo e-mail é o e-mail da
+  // conexão podem — é a migração que mantém a agenda de quem já tinha
+  // conectado funcionando sem reconectar, sem entregar a conexão a
+  // outra conta. Ao reivindicar, o legado é REMOVIDO das chaves sem
+  // dono; para quem não pode reivindicar, ele fica estacionado e
+  // invisível
+  function loadSessionFor(email) {
     let s = null;
-    try { s = JSON.parse(lsGet(LS_SESS) || 'null'); } catch (e) { s = null; }
-    if (s && (s.token || s.consented)) {
-      accessToken = s.token || null;
-      tokenExp = s.exp || 0;
-      userEmail = s.email || '';
-      consented = !!s.consented;
-      calColor = s.calColor || '';
-      calName = s.calName || '';
-    } else {
-      const legacy = lsGet(LS_TOK);
-      if (legacy) { accessToken = legacy; tokenExp = 0; consented = true; saveSession(); }
-    }
-  })();
+    try { s = JSON.parse(lsGet(LS_SESS + ':' + email) || 'null'); } catch (e) { s = null; }
+    if (s && (s.token || s.consented)) { applySession(s); return; }
+    const scopedTok = lsGet(LS_TOK + ':' + email);
+    if (scopedTok) { accessToken = scopedTok; tokenExp = 0; consented = true; saveSession(); return; }
+    let leg = null;
+    try { leg = JSON.parse(lsGet(LS_SESS) || 'null'); } catch (e) { leg = null; }
+    const legTok = lsGet(LS_TOK);
+    const hasLeg = !!((leg && (leg.token || leg.consented)) || legTok);
+    if (!hasLeg) return;
+    const claimByEmail = !!(leg && leg.email && normEmail(leg.email) === email);
+    if (!claimByEmail && deviceOwnerEmail() !== email) return;
+    if (leg && (leg.token || leg.consented)) applySession(leg);
+    else { accessToken = legTok; tokenExp = 0; consented = true; }
+    saveSession();               // grava nas chaves escopadas da conta
+    lsDel(LS_SESS); lsDel(LS_TOK); // e o legado sem dono deixa de existir
+  }
+
+  // (re)vincula o estado em memória à conta logada: troca de conta (ou
+  // logout) DESCARTA token/e-mail/concessão/cores da anterior antes de
+  // carregar a sessão da nova — nada da conta anterior fica acessível
+  // à próxima, nem em memória. Roda no carregamento do módulo e no
+  // início de cada função pública: a conta pode trocar sem a página
+  // recarregar
+  function bindAccount() {
+    const email = currentAccountEmail();
+    if (email === boundEmail) return;
+    accessToken = null; tokenExp = 0; userEmail = ''; consented = false;
+    calColor = ''; calName = ''; calMetaLoaded = false;
+    boundEmail = email;
+    if (email) loadSessionFor(email);
+  }
+
+  bindAccount();
 
   // Client ID: localStorage tem prioridade; depois window e VtStore (compatibilidade)
   function clientId() {
@@ -86,9 +175,9 @@
 
   function configured() { return !!clientId(); }
   function tokenValid() { return !!accessToken && (tokenExp === 0 || tokenExp - Date.now() > RENEW_MARGIN); }
-  function isConnected() { return tokenValid(); }
-  function hasConsent() { return !!consented; }
-  function getEmail() { return userEmail; }
+  function isConnected() { bindAccount(); return tokenValid(); }
+  function hasConsent() { bindAccount(); return !!consented; }
+  function getEmail() { bindAccount(); return userEmail; }
 
   function gis() { return (window.google && window.google.accounts && window.google.accounts.oauth2) || null; }
 
@@ -101,12 +190,17 @@
       if (!cid) { reject(new Error('NO_CLIENT_ID')); return; }
       const g = gis();
       if (!g) { reject(new Error('Google Identity Services não carregado.')); return; }
+      // p65: o token é pedido PARA a conta vinculada neste instante;
+      // se a conta do app trocar antes da resposta do GIS, o token
+      // NÃO é gravado para ninguém (nem para a conta nova)
+      const forEmail = boundEmail;
       let settled = false;
       const client = g.initTokenClient({
         client_id: cid,
         scope: SCOPE,
         callback: (resp) => {
           if (settled) return; settled = true;
+          if (currentAccountEmail() !== forEmail) { reject(new Error('A conta do aplicativo mudou durante a conexão com o Google.')); return; }
           if (resp && resp.access_token) {
             accessToken = resp.access_token;
             tokenExp = Date.now() + ((Number(resp.expires_in) || 3600) * 1000);
@@ -127,6 +221,7 @@
   // concessão → renovação silenciosa. Falha NÃO apaga o estado (a interface
   // oferece "Reconectar" com um clique). Nunca revoga.
   function ensureSession() {
+    bindAccount();
     if (!configured()) return Promise.resolve(false);
     if (tokenValid()) return Promise.resolve(true);
     if (!consented) return Promise.resolve(false);
@@ -136,16 +231,19 @@
   // conexão por clique: com concessão prévia tenta o silencioso antes do
   // consentimento; sem concessão, vai direto ao consentimento (como antes)
   function connect() {
+    bindAccount();
     const attempt = consented ? requestToken(true).catch(() => requestToken(false)) : requestToken(false);
     return attempt.then(() => fetchEmail());
   }
 
   // logout explícito do usuário: revoga o token e limpa tudo
   function disconnect() {
+    bindAccount();
     const t = accessToken;
+    const email = boundEmail;
     accessToken = null; tokenExp = 0; userEmail = ''; consented = false;
     calColor = ''; calName = ''; calMetaLoaded = false;
-    lsDel(LS_SESS); lsDel(LS_TOK);
+    if (email) { lsDel(LS_SESS + ':' + email); lsDel(LS_TOK + ':' + email); }
     const g = gis();
     if (t && g) { try { g.revoke(t, () => {}); } catch (e) {} }
   }
@@ -194,6 +292,7 @@
   // resolver a cor dos eventos importados. Falha devolve '' sem derrubar
   // a sessão (a renovação é responsabilidade do rawFetch/ensureSession)
   function fetchEmail() {
+    bindAccount();
     if (!accessToken) return Promise.resolve('');
     return apiJson(API + '/calendars/primary').then((r) => {
       if (r) {
@@ -229,6 +328,7 @@
 
   // lista eventos entre dois ISO (YYYY-MM-DD), inclusivo
   function listRange(startISO, endISO) {
+    bindAccount();
     const timeMin = new Date(startISO + 'T00:00:00').toISOString();
     const end = new Date(endISO + 'T00:00:00'); end.setDate(end.getDate() + 1);
     const params = new URLSearchParams({ timeMin, timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '100', fields: 'items(id,summary,description,location,start,end,colorId)' });
@@ -272,17 +372,20 @@
 
   // cria evento no Google Calendar a partir de um agendamento interno
   function createEvent(ev) {
+    bindAccount();
     return apiJson(API + '/calendars/primary/events', { method: 'POST', body: JSON.stringify(eventBody(ev)) });
   }
 
   // atualiza um evento existente (ev.gcalId obrigatório; sem id, cria)
   function updateEvent(ev) {
+    bindAccount();
     if (!ev.gcalId) return createEvent(ev);
     return apiJson(API + '/calendars/primary/events/' + encodeURIComponent(ev.gcalId), { method: 'PATCH', body: JSON.stringify(eventBody(ev)) });
   }
 
   // remove um evento do Google Calendar (410 = já removido, tolerado)
   function deleteEvent(gcalId) {
+    bindAccount();
     if (!gcalId) return Promise.resolve();
     return rawFetch(API + '/calendars/primary/events/' + encodeURIComponent(gcalId), { method: 'DELETE' })
       .then((res) => { if (!res.ok && res.status !== 410) throw new Error('HTTP ' + res.status); return true; });
