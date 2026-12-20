@@ -1460,7 +1460,18 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
       if (!url) throw Error('Captura indisponível');
       const saved = gxSaveStore(name, url, { drawing: base.toDataURL('image/png'), toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) } });
       setLastCapture(url); setShowAttach(true); setChart((c) => ({ ...c, chartSnapshot: url }));
-      ogToast(saved ? 'Gráfico salvo no histórico do paciente.' : 'Prévia gerada. Entre na sua conta para salvar no histórico.', saved ? undefined : 'err');
+      /* p62 (achado 1 do E2E 20/12) — "Adicionar/Salvar" agora salva
+         O EXAME, não só o desenho: dentro do wizard, avisa o pai por
+         postMessage com o gráfico atual e o wizard grava o exame no
+         histórico do paciente pela mesma persistência do passo
+         Faturamento (antes o botão só arquivava a imagem e o exame
+         se perdia ao sair). Fora do wizard (app avulso), segue só o
+         arquivamento do gráfico, como sempre. */
+      const embedded = window.parent !== window;
+      if (embedded) {
+        try { window.parent.postMessage({ type: 'vettooth:equichart-save-exam', chart: { ...chart, chartSnapshot: url } }, location.origin); } catch (e) {}
+      }
+      ogToast(saved ? (embedded ? 'Gráfico arquivado — salvando o exame no histórico do paciente…' : 'Gráfico salvo no histórico do paciente.') : 'Prévia gerada. Entre na sua conta para salvar no histórico.', saved ? undefined : 'err');
     } catch (error) {
       ogToast('Não foi possível gerar a imagem do odontograma. Suas edições continuam na tela; tente novamente.', 'err');
     }
@@ -1531,7 +1542,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
               <window.ToothPanel
                 tooth={selectedTooth}
                 marks={chart.marks[selectedTooth.id] || []}
-                status={(chart.status && chart.status[selectedTooth.id]) || 'normal'}
+                status={chart.status ? chart.status[selectedTooth.id] : undefined}
                 note={(chart.notes && chart.notes[selectedTooth.id]) || ''}
                 severity={(chart.severity || {})[selectedTooth.id] || 0}
                 onClose={onClosePanel}

@@ -246,7 +246,14 @@
 
   function WizHeader({ step, onClose, date, setDate, images, onOpenModal, onGoStep, patientSelected, patientName, ownerName }) {
     const totalImgs = (images || []).length;
-    const pageTitle = STEP_PAGE_TITLES[step] || 'Odontograma';
+    /* p62 (achado 4 do E2E 20/12) — o exame tem UM nome só:
+       Odontograma (é assim nas fichas, nas abas e no histórico).
+       O cabeçalho abria no passo 2 anunciando "Avaliação Inicial"
+       como se fosse o nome do exame; agora o título é o nome do
+       exame e o título da etapa vira qualificador (some quando a
+       etapa já é o próprio Odontograma). */
+    const stepTitle = STEP_PAGE_TITLES[step] || 'Odontograma';
+    const pageTitle = stepTitle === 'Odontograma' ? 'Odontograma' : `Odontograma · ${stepTitle}`;
     return (
       <div style={{ flexShrink: 0 }}>
         {/* Linha 1 — Header navy */}
@@ -420,6 +427,35 @@
     const tax = Number(entry.taxRate !== undefined && entry.taxRate !== null ? entry.taxRate : b.taxRate) || 0;
     const subtotal = treat + callout;
     return Math.round((subtotal + subtotal * tax / 100) * 100) / 100;
+  }
+
+  /* p62 (achado 3 do E2E 20/12) — valor HERDADO da consulta: o
+     Faturamento do exame abria em R$ 0,00 quando não havia
+     tratamentos do passo 4 nem valor digitado, mesmo com a consulta
+     odontológica configurada para a espécie do paciente. A fonte
+     única do preço é o Catálogo, pela mesma régua do atendimento
+     (window.vtConsultPriceFor sobre o tipo do modelo 'odonto':
+     serviço da espécie → serviço-base → price legado do tipo). */
+  function vtWizValorConsultaHerdado(w) {
+    try {
+      if (!w || !window.vtConsults || !window.vtConsultPriceFor) return 0;
+      const types = window.vtConsults() || [];
+      const ct = types.find((x) => x && x.model === 'odonto');
+      if (!ct) return 0;
+      return Number(window.vtConsultPriceFor(ct, w.species)) || 0;
+    } catch (e) { return 0; }
+  }
+  /* Base das "Cobranças de Tratamento" — UMA conta só para o passo 5
+     (laudo), o passo 6 (Faturamento) e o exame salvo: valor digitado
+     vence; tratamentos do passo 4 em seguida; sem nenhum dos dois,
+     o valor configurado da consulta para a espécie — nunca R$ 0,00
+     silencioso havendo preço configurado (princípio do Finalizar). */
+  function vtWizBaseCobranca(w) {
+    const findingsTotal = Object.values((w && w.findings) || {}).filter((f) => f.checked).reduce((s, f) => s + (parseFloat(f.price) || 0), 0);
+    if (w && w.charges !== '' && w.charges !== undefined && w.charges !== null) return { total: Number(w.charges) || 0, origem: 'digitado', findingsTotal };
+    if (findingsTotal > 0) return { total: findingsTotal, origem: 'tratamentos', findingsTotal };
+    const herdado = vtWizValorConsultaHerdado(w);
+    return { total: herdado, origem: herdado > 0 ? 'consulta' : 'zero', findingsTotal };
   }
 
   function vtVolanteReceberSync(data, patient, entry) {
@@ -2021,9 +2057,10 @@
             <SecDiv label={semValores ? 'Próximo Retorno' : 'Faturamento e Próximo Retorno'} />
             {(() => {
               const findingsTotal = Object.values(wiz.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
-              /* Mesma conta do Passo 6: charges preenchido substitui o total
-                 dos tratamentos; imposto sobre o subtotal. */
-              const treatCharge = (wiz.charges !== '' && wiz.charges !== undefined && wiz.charges !== null) ? (Number(wiz.charges) || 0) : findingsTotal;
+              /* Mesma conta do Passo 6 (vtWizBaseCobranca, p62):
+                 digitado > tratamentos > valor da consulta da
+                 espécie; imposto sobre o subtotal. */
+              const treatCharge = vtWizBaseCobranca(wiz).total;
               const callout = Number(wiz.callout) || 0;
               const tax = Number(wiz.taxRate) || 0;
               const subtotal = treatCharge + callout;
@@ -2183,9 +2220,11 @@
   const CB_SLOTS = ['Nenhum', '1 Semana', '2 Meses', '3 Meses', '6 Meses', '9 Meses', '1 Ano', '18 Meses', '24 Meses'];
 
   function Step6Faturamento({ wiz, setW, onSave, onClose, onPrev, onPreview }) {
-    const findingsTotal = Object.values(wiz.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
-    /* Treatment Charges: use wiz.charges as override; if empty, default to findingsTotal */
-    const treatCharge = wiz.charges !== '' && wiz.charges !== undefined ? Number(wiz.charges) : findingsTotal;
+    const baseCob = vtWizBaseCobranca(wiz);
+    const findingsTotal = baseCob.findingsTotal;
+    /* Treatment Charges (p62, achado 3): digitado > tratamentos do
+       passo 4 > valor da consulta configurado p/ a espécie. */
+    const treatCharge = baseCob.total;
     const callout     = Number(wiz.callout) || 0;
     const tax         = Number(wiz.taxRate) || 0;
     const subtotal    = treatCharge + callout;
@@ -2222,9 +2261,9 @@
 
           <MoneyField
             label="Cobranças de Tratamento"
-            desc={findingsTotal > 0 ? `Total dos tratamentos registrados (R$ ${findingsTotal.toFixed(2)}). Digite para substituir.` : 'Total dos tratamentos registrados. Digite um valor para substituir.'}
+            desc={baseCob.origem === 'consulta' ? `Valor da consulta odontológica configurado para esta espécie (R$ ${treatCharge.toFixed(2)}). Digite para substituir.` : findingsTotal > 0 ? `Total dos tratamentos registrados (R$ ${findingsTotal.toFixed(2)}). Digite para substituir.` : 'Total dos tratamentos registrados. Digite um valor para substituir.'}
             fieldKey="charges"
-            placeholder={findingsTotal > 0 ? findingsTotal.toFixed(2) : '0.00'} />
+            placeholder={treatCharge > 0 ? treatCharge.toFixed(2) : '0.00'} />
 
           <MoneyField
             label="Chamada / Visita"
@@ -2397,7 +2436,11 @@
   }
 
   function OdontogramaWizard({ onClose, initialData, examId, initialPatientId }) {
-    const wizSavedRef = useRef(false);
+    /* p62 — "salvo" agora é a assinatura do conteúdo no último
+       salvamento (savedSigRef), não um booleano; wizRef dá ao
+       ouvinte de mensagens do gráfico acesso ao estado atual. */
+    const savedSigRef = useRef(null);
+    const wizRef = useRef(null);
     const today = new Date().toISOString().slice(0, 10);
     const [step, setStep] = useState(initialData ? 5 : initialPatientId ? 2 : 1);
     const [date, setDate] = useState(initialData ? (initialData.date || today) : today);
@@ -2415,6 +2458,7 @@
     });
     const setW = (patch) => setWizRaw(p => ({ ...p, ...patch }));
     const wizWithDate = { ...wiz, date };
+    wizRef.current = wizWithDate;
 
     /* p30 — reabrir um exame volante já salvo reconcilia o
        lançamento a receber dele: exames salvos antes da ponte
@@ -2462,70 +2506,86 @@
     const goPrev = async () => { if (step === 3) await captureStep3(); setStep(s => Math.max(s - 1, 1)); };
     const goStep = async (n) => { if (n !== 3 && step === 3) await captureStep3(); if (n === 1 || wiz.patientId) setStep(n); };
 
-    const saveExam = () => {
-      if (!wiz.patientId) { window.vtToast && window.vtToast('Selecione um paciente antes de salvar.', 'err'); return; }
+    /* p62 (achado 1 do E2E 20/12) — persistência ÚNICA do exame: a
+       mesma gravação que o passo Faturamento sempre usou, agora
+       chamada também pelo botão "Adicionar/Salvar" do gráfico.
+       Recebe o estado a gravar, devolve o entry salvo (ou null:
+       sem paciente / armazenamento cheio) e NÃO fecha o wizard —
+       quem chama decide (o Faturamento fecha; o gráfico, não). */
+    const persistExam = (state) => {
+      const w = state || wizWithDate;
+      if (!w.patientId) { window.vtToast && window.vtToast('Selecione um paciente antes de salvar.', 'err'); return null; }
       const odontoCfg = window.vtOdontoCfg ? window.vtOdontoCfg() : {};
-      const examNum = wiz.examNum || odontoCfg.odonto_num_next || odontoCfg.odonto_num_start || 1;
-      const checkedFlags = Object.entries(wiz.anomalias).filter(([, v]) => v.checked).map(([k, v]) => ({ flag: k, note: v.note }));
-      const findingsTotal = Object.values(wiz.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
-      const treatments = Object.entries(wiz.findings||{}).filter(([,v])=>v.checked).map(([k,v]) => {
+      const examNum = w.examNum || odontoCfg.odonto_num_next || odontoCfg.odonto_num_start || 1;
+      const checkedFlags = Object.entries(w.anomalias).filter(([, v]) => v.checked).map(([k, v]) => ({ flag: k, note: v.note }));
+      const findingsTotal = Object.values(w.findings||{}).filter(f=>f.checked).reduce((s,f)=>s+(parseFloat(f.price)||0),0);
+      const treatments = Object.entries(w.findings||{}).filter(([,v])=>v.checked).map(([k,v]) => {
         const [cat, id] = k.split(':');
         const dxCfg = window.vtOdontoDxCfg ? window.vtOdontoDxCfg() : {};
-        const isHorse = /equi|caval/i.test(wiz.species||''); const isGato = /gato|felin/i.test(wiz.species||'');
+        const isHorse = /equi|caval/i.test(w.species||''); const isGato = /gato|felin/i.test(w.species||'');
         const spKey = isHorse?'equino':isGato?'gatos':'caes';
         const item = ((dxCfg[spKey]||{})[cat]||[]).find(i=>i.id===id);
         return { name: item?item.name:id, price: v.price||0, note: v.note||'' };
       });
       const entry = {
-        id: wiz.examId || ('WZ-' + Date.now().toString(36)),
+        id: w.examId || ('WZ-' + Date.now().toString(36)),
         examNum,
-        date: date,
-        vet: wiz.sedVetNome || (window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe'),
-        species: wiz.species,
-        patientName: wiz.patientName,
-        ownerName: wiz.ownerName,
-        ownerPhone: wiz.ownerPhone, ownerEmail: wiz.ownerEmail, ownerAddress: wiz.ownerAddress,
-        breed: wiz.breed, age: wiz.age, sex: wiz.sex, color: wiz.color, weight: wiz.weight,
-        condScore: wiz.condScore,
-        lastTreatment: wiz.lastTreatment,
-        clinicalNotes: wiz.clinicalNotes,
-        initialInformation: wiz.initialInformation || '',
-        sedacao: { vet: wiz.sedVet, tipo: wiz.sedTipo, dose: wiz.sedDose, via: wiz.sedVia, obs: wiz.sedObs, consultorio: wiz.sedVetConsultorio, rows: wiz.sedRows },
+        date: w.date,
+        vet: w.sedVetNome || (window.vtCurrentVet ? window.vtCurrentVet() : 'Equipe'),
+        species: w.species,
+        patientName: w.patientName,
+        ownerName: w.ownerName,
+        ownerPhone: w.ownerPhone, ownerEmail: w.ownerEmail, ownerAddress: w.ownerAddress,
+        breed: w.breed, age: w.age, sex: w.sex, color: w.color, weight: w.weight,
+        condScore: w.condScore,
+        lastTreatment: w.lastTreatment,
+        clinicalNotes: w.clinicalNotes,
+        initialInformation: w.initialInformation || '',
+        sedacao: { vet: w.sedVet, tipo: w.sedTipo, dose: w.sedDose, via: w.sedVia, obs: w.sedObs, consultorio: w.sedVetConsultorio, rows: w.sedRows },
         anomalias: checkedFlags,
-        findings: wiz.findings,
+        findings: w.findings,
         treatments,
         findingsTotal,
-        anomaliasObs: wiz.anomaliasObs,
-        chartNotes: wiz.chartNotes,
-        chartImage: wiz.chartImage,
-        equiChart: wiz.equiChart || {},
-        signatureData: wiz.signatureData || '',
-        images: wiz.images || [],
-        billing: { charges: wiz.charges, callout: wiz.callout, taxRate: wiz.taxRate, paid: wiz.paid, paidType: wiz.paidType, refNum: wiz.refNum },
-        callback: { period: CB_SLOTS[wiz.callbackDays] || 'Nenhum', obs: wiz.callbackObs },
-        sedAtiva: wiz.sedAtiva, sedVetConsultorio: wiz.sedVetConsultorio, sedVetNome: wiz.sedVetNome, sedRows: wiz.sedRows,
-        callbackDays: wiz.callbackDays, callbackObs: wiz.callbackObs,
-        charges: wiz.charges, callout: wiz.callout, taxRate: wiz.taxRate, paid: wiz.paid, paidType: wiz.paidType, refNum: wiz.refNum,
-        anomaliasObs: wiz.anomaliasObs,
+        anomaliasObs: w.anomaliasObs,
+        chartNotes: w.chartNotes,
+        chartImage: w.chartImage,
+        equiChart: w.equiChart || {},
+        signatureData: w.signatureData || '',
+        images: w.images || [],
+        billing: { charges: w.charges, callout: w.callout, taxRate: w.taxRate, paid: w.paid, paidType: w.paidType, refNum: w.refNum },
+        callback: { period: CB_SLOTS[w.callbackDays] || 'Nenhum', obs: w.callbackObs },
+        sedAtiva: w.sedAtiva, sedVetConsultorio: w.sedVetConsultorio, sedVetNome: w.sedVetNome, sedRows: w.sedRows,
+        callbackDays: w.callbackDays, callbackObs: w.callbackObs,
+        charges: w.charges, callout: w.callout, taxRate: w.taxRate, paid: w.paid, paidType: w.paidType, refNum: w.refNum,
+        anomaliasObs: w.anomaliasObs,
         /* p39 — o exame carrega o id real do paciente (a chave
            continua sendo a fonte; o campo facilita a recuperação
            de órfãos e a conferência do vínculo). */
-        patientId: wiz.patientId,
+        patientId: w.patientId,
         /* p43 — carimbo da CONTA logada que salvou o exame (NÃO é o
            ownerEmail do entry, que é o e-mail do tutor): a varredura
            de órfãos só mostra exame carimbado para a própria conta. */
         accountEmail: vtOdontoContaEmail(),
         /* p29 — identidade do volante gravada no exame: reabrir o
            laudo restaura a clínica e a escolha de valores. */
-        volante: !!wiz.volante,
-        parceiraId: wiz.parceiraId || '', parceiraNome: wiz.parceiraNome || '', parceiraEndereco: wiz.parceiraEndereco || '',
-        laudoValores: wiz.laudoValores !== false,
+        volante: !!w.volante,
+        parceiraId: w.parceiraId || '', parceiraNome: w.parceiraNome || '', parceiraEndereco: w.parceiraEndereco || '',
+        laudoValores: w.laudoValores !== false,
         source: 'wizard',
       };
-      const key = `vt-odonto-hist:${wiz.patientId}`;
+      /* p62 (achado 3) — sem valor digitado e sem tratamentos do
+         passo 4, o exame grava o valor HERDADO da consulta
+         configurada para a espécie: o total do exame salvo nunca
+         nasce R$ 0,00 havendo preço configurado, e o valor fica
+         congelado no registro (não muda se o Catálogo mudar). */
+      if (entry.charges === '' || entry.charges === undefined || entry.charges === null) {
+        const baseCob = vtWizBaseCobranca(w);
+        if (baseCob.origem === 'consulta') { entry.charges = baseCob.total; entry.billing = { ...entry.billing, charges: baseCob.total }; }
+      }
+      const key = `vt-odonto-hist:${w.patientId}`;
       const hist = JSON.parse(localStorage.getItem(key) || '[]');
-      if (wiz.examId) {
-        const idx = hist.findIndex(h => h.id === wiz.examId);
+      if (w.examId) {
+        const idx = hist.findIndex(h => h.id === w.examId);
         if (idx >= 0) hist[idx] = entry; else hist.unshift(entry);
       } else {
         hist.unshift(entry);
@@ -2537,28 +2597,92 @@
          o exame NÃO foi salvo — avisar e NÃO fechar, em vez de
          confirmar um salvamento que não aconteceu. */
       try { localStorage.setItem(key, JSON.stringify(hist)); }
-      catch (err) { window.vtToast && window.vtToast('Não foi possível salvar o exame neste aparelho (armazenamento cheio). O exame continua aberto — nada foi fechado.', 'err'); return; }
-      wizSavedRef.current = true;
+      catch (err) { window.vtToast && window.vtToast('Não foi possível salvar o exame neste aparelho (armazenamento cheio). O exame continua aberto — nada foi fechado.', 'err'); return null; }
+      savedSigRef.current = vtWizSignature(w);
       /* p30 — ponte volante: o valor do exame volante vira Contas a
          Receber com a clínica parceira como pagadora (idempotente
          por exame; ver vtVolanteReceberSync). */
-      if (entry.volante) vtVolanteReceberAplicar(wiz.patientId, entry);
-      window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: wiz.patientId } }));
+      if (entry.volante) vtVolanteReceberAplicar(w.patientId, entry);
+      window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: w.patientId } }));
       window.vtToast && window.vtToast('Exame salvo com sucesso!', 'ok');
-      onClose && onClose();
+      return entry;
     };
 
+
+    /* Salvar do passo Faturamento (comportamento de sempre):
+       grava e fecha. */
+    const saveExam = () => {
+      const entry = persistExam(wizWithDate);
+      if (entry) { onClose && onClose(); }
+    };
+
+    /* p62 (achado 1) — salvar A PEDIDO DO GRÁFICO: o botão
+       "Adicionar/Salvar" do passo 3 (iframe do EquiChart) avisa por
+       postMessage e o exame é gravado AQUI, pela mesma persistExam
+       do Faturamento — entra no histórico do paciente na hora, SEM
+       fechar o wizard. O gráfico mais recente vem na própria
+       mensagem (com o snapshot); sem ele, é puxado do iframe pelo
+       mesmo caminho do captureStep3. examId/examNum voltam ao
+       estado: salvar de novo (aqui ou no Faturamento) ATUALIZA o
+       mesmo exame — nunca duplica. */
+    const saveExamFromChart = async (payload) => {
+      const base = wizRef.current || wizWithDate;
+      let state = { ...base };
+      if (payload && typeof payload === 'object') {
+        state = { ...state, equiChart: payload, chartImage: payload.chartSnapshot || state.chartImage };
+      } else {
+        const frame = document.querySelector('iframe[data-equi-chart="true"]');
+        if (frame && frame.contentWindow) {
+          let snap = null;
+          try { snap = frame.contentWindow.vtEquiChartSnapshot ? frame.contentWindow.vtEquiChartSnapshot() : null; } catch (e) { snap = null; }
+          if (snap) state = { ...state, equiChart: snap };
+          try {
+            const url = frame.contentWindow.vtEquiChartCapture ? await frame.contentWindow.vtEquiChartCapture() : null;
+            if (url) state = { ...state, chartImage: url };
+            else if (snap && snap.chartSnapshot) state = { ...state, chartImage: snap.chartSnapshot };
+          } catch (e) {
+            if (snap && snap.chartSnapshot) state = { ...state, chartImage: snap.chartSnapshot };
+          }
+        }
+      }
+      const entry = persistExam(state);
+      if (entry) setW({ examId: entry.id, examNum: entry.examNum, equiChart: state.equiChart || {}, chartImage: state.chartImage || '' });
+      return entry;
+    };
+
+    useEffect(() => {
+      const receive = (event) => {
+        if (event.origin !== location.origin) return;
+        const frame = document.querySelector('iframe[data-equi-chart="true"]');
+        if (!frame || event.source !== frame.contentWindow) return;
+        if (!event.data || event.data.type !== 'vettooth:equichart-save-exam') return;
+        saveExamFromChart(event.data.chart);
+      };
+      window.addEventListener('message', receive);
+      return () => window.removeEventListener('message', receive);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    /* p62 — exame REABERTO já nasce "salvo": a assinatura inicial é
+       a do conteúdo carregado; abrir e fechar sem editar não pede
+       confirmação, e salvar de novo atualiza o mesmo exame. */
+    useEffect(() => {
+      if (initialData && savedSigRef.current === null) savedSigRef.current = vtWizSignature(wizRef.current || wizWithDate);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     /* p39 — sair do wizard com conteúdo NÃO salvo descartava o exame
-       em silêncio (o estado vive só na memória até o saveExam do
-       passo 6). Agora a saída pede confirmação explícita; exame
-       salvo (saveExam) ou wizard vazio/sem paciente saem direto. */
+       em silêncio (o estado vive só na memória até salvar). A saída
+       pede confirmação explícita; p62: "não salvo" agora é medido
+       pela ASSINATURA — conteúdo idêntico ao do último salvamento
+       (ou ao exame reaberto) sai direto, sem modal. */
     const closeWizardGuard = async () => {
-      if (wiz.patientId && !wizSavedRef.current && vtWizTemConteudo(wiz)) {
+      if (wiz.patientId && vtWizTemConteudo(wizWithDate) && vtWizSignature(wizWithDate) !== savedSigRef.current) {
         if (window.vtConfirm) {
-          const ok = await window.vtConfirm('Este odontograma ainda NÃO foi salvo. Sair agora descarta o exame — ele não fica em nenhum histórico. Para salvar, vá ao passo Faturamento e conclua.', { title: 'Exame não salvo', confirmLabel: 'Sair sem salvar' });
+          const ok = await window.vtConfirm('Este odontograma ainda NÃO foi salvo. Sair agora descarta as alterações — elas não ficam em nenhum histórico. Para salvar, use o botão Adicionar/Salvar no gráfico ou conclua no passo Faturamento.', { title: 'Exame não salvo', confirmLabel: 'Sair sem salvar' });
           if (!ok) return;
         } else {
-          window.vtToast && window.vtToast('Exame ainda não salvo — conclua no passo Faturamento para gravar.', 'err');
+          window.vtToast && window.vtToast('Exame ainda não salvo — salve pelo botão Adicionar/Salvar do gráfico ou conclua no passo Faturamento.', 'err');
           return;
         }
       }
@@ -2624,6 +2748,37 @@
     if (w.chartImage || (w.images || []).length) return true;
     if ((w.clinicalNotes || '').trim() || (w.chartNotes || '').trim() || (w.initialInformation || '').trim()) return true;
     return false;
+  }
+
+  /* p62 (achado 1 do E2E 20/12) — ASSINATURA do conteúdo que o
+     salvamento grava. Comparar a assinatura atual com a do último
+     salvamento diz se existe algo NÃO salvo: exame salvo e intocado
+     sai sem modal; editar depois de salvar muda a assinatura e o
+     aviso de descarte volta (o booleano antigo não distinguia os
+     dois casos). Do gráfico, entram só os campos canônicos (os que
+     a mensagem equichart-change carrega): o snapshot completo do
+     iframe tem campos a mais e a mesma assinatura precisa valer
+     para as duas formas do estado. */
+  function vtWizSignature(w) {
+    if (!w) return '';
+    const eq = w.equiChart || {};
+    const pick = {
+      findings: w.findings || {}, anomalias: w.anomalias || {},
+      eqMarks: eq.marks || {}, eqStatus: eq.status || {}, eqNotes: eq.notes || {},
+      eqSeverity: eq.severity || {}, eqFills: eq.toothFills || {}, eqGmarks: eq.gmarks || [],
+      eqDrawing: eq.drawing || null, eqClinical: eq.clinicalByTooth || {}, eqViewEdits: eq.viewEdits || {},
+      eqPhotos: eq.photos || [],
+      chartImage: w.chartImage || '', images: w.images || [],
+      clinicalNotes: w.clinicalNotes || '', chartNotes: w.chartNotes || '', initialInformation: w.initialInformation || '',
+      condScore: w.condScore == null ? null : w.condScore, lastTreatment: w.lastTreatment || '',
+      sedAtiva: !!w.sedAtiva, sedRows: w.sedRows || [], sedVet: w.sedVet || '', sedTipo: w.sedTipo || '',
+      sedDose: w.sedDose || '', sedVia: w.sedVia || '', sedObs: w.sedObs || '',
+      charges: w.charges == null ? '' : String(w.charges), callout: w.callout == null ? '' : String(w.callout),
+      taxRate: w.taxRate == null ? '' : String(w.taxRate),
+      paid: !!w.paid, paidType: w.paidType || '', callbackDays: w.callbackDays || 0, callbackObs: w.callbackObs || '',
+      signatureData: w.signatureData || '', date: w.date || '',
+    };
+    try { return JSON.stringify(pick); } catch (e) { return ''; }
   }
 
   /* ─── Rodada Aviso de Órfãos — Escopo por Conta (p43) ─────

@@ -166,9 +166,29 @@ function App() {
 
   const toggleFinding = (id, fid) => commit((c) => {
     const cur = c.marks[id] || [];
-    const next = cur.includes(fid) ? cur.filter((m) => m !== fid) : [...cur, fid];
+    const adding = !cur.includes(fid);
+    const next = adding ? [...cur, fid] : cur.filter((m) => m !== fid);
     const marks = { ...c.marks }; if (next.length) marks[id] = next; else delete marks[id];
-    return { ...c, marks };
+    /* p62 (achado 2 do E2E 20/12) — achado e Condição não podem se
+       contradizer: ao ADICIONAR um achado com condição
+       correspondente (os ids de FINDINGS são os de STATUSES: Cárie,
+       Fratura, Gengivite…), a condição do dente vira o achado
+       enquanto ela ainda é o padrão 'Normal' — escolha manual do
+       usuário nunca é sobrescrita. Ao REMOVER, se a condição era
+       esse achado e não sobra outro com condição, volta a
+       'Normal'. 'Bolsa' não tem condição correspondente no
+       catálogo: nenhum status é inventado para ela. */
+    let status = c.status;
+    const statusIds = ((window.EquiData && window.EquiData.STATUSES) || []).map((s) => s.id);
+    if (statusIds.indexOf(fid) >= 0) {
+      const curStatus = (status && status[id]) || 'normal';
+      if (adding && curStatus === 'normal') status = { ...(status || {}), [id]: fid };
+      else if (!adding && curStatus === fid) {
+        const resto = next.find((m) => statusIds.indexOf(m) >= 0);
+        status = { ...(status || {}), [id]: resto || 'normal' };
+      }
+    }
+    return status === c.status ? { ...c, marks } : { ...c, marks, status };
   });
   const setStatus = (id, st) => commit((c) => ({ ...c, status: { ...c.status, [id]: st } }));
   const setNote = (id, txt) => setChart((c) => ({ ...c, notes: { ...c.notes, [id]: txt } }));
@@ -285,7 +305,7 @@ function App() {
           <ToothPanel
             tooth={selectedTooth}
             marks={selectedTooth ? (chart.marks[selectedTooth.id] || []) : []}
-            status={selectedTooth ? (chart.status[selectedTooth.id] || 'normal') : 'normal'}
+            status={selectedTooth ? chart.status[selectedTooth.id] : 'normal'}
             note={selectedTooth ? (chart.notes[selectedTooth.id] || '') : ''}
             severity={selectedTooth ? ((chart.severity || {})[selectedTooth.id] || 0) : 0}
             onClose={() => setSelectedId(null)}

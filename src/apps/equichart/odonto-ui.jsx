@@ -36,7 +36,13 @@ function ToothPanel({ tooth, marks, status, note, severity, onClose, onStatus, o
   }
   const D = window.EquiData;
   const sev = severity || 0;
-  const cur = status || 'normal';
+  /* p62 (achado 2 do E2E 20/12) — condição EFETIVA: o status gravado
+     manda (inclusive o 'Normal' escolhido à mão). SEM status gravado
+     (dente ainda não tocado na Condição, ou exame antigo), a
+     condição exibida é o primeiro achado com condição
+     correspondente — nunca afirmar 'Normal' (borda verde) sobre um
+     dente com Cárie marcada. */
+  const cur = status || (marks || []).find((m) => D.STATUSES.some((s) => s.id === m)) || 'normal';
   return (
     <div className="od-panel">
       <div className="od-panel-head">
