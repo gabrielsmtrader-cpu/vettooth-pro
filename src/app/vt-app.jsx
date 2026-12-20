@@ -45,7 +45,13 @@ const NAV = [
 function Sidebar({ active, setActive }) {
   const d = (window.VtStore && window.VtStore.getData()) || {};
   const today = vtLocalISO();
-  const agToday = (d.agendaAppts || []).filter((a) => a.date === today && !/cancelado|faltou/i.test(a.status || '')).length;
+  /* p76 (defeito 4 da verificação ao vivo): o selo contava só os
+     eventos da agenda, enquanto o "Hoje" do Dashboard conta a
+     lista unificada (eventos + atendimentos do dia, sem duplicar
+     espelhados) — os dois números batiam de frente na mesma tela
+     ("Agenda 4" × "Hoje 6"). O selo usa a MESMA vtHojeList do
+     Dashboard (declarada neste arquivo). */
+  const agToday = vtHojeList(d.agendaAppts || [], d.atendimentos || [], d.patients || [], today).length;
   const lowStock = (d.inventory || []).filter((i) => !vtIsDespesaEstoque(i) && !vtIsSoCustoEstoque(i) && Number(i.qty != null ? i.qty : i.stock) <= Number(i.min || 0)).length;
   const badges = { agenda: agToday, insumos: lowStock };
   return (
@@ -455,7 +461,12 @@ function vtTxISO(t) {
    baixa de um pendente antigo nunca aparecia como recebida. */
 function vtTxPagoISO(t) {
   const s = (t && (t.paidAt || t.date)) || '';
-  const m = String(s).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  /* p76: a regex era ANCORADA (^...$) e divergia da canônica de
+     vt-flow.js (txISOData, sem âncora): um paidAt BR com sufixo
+     (ex.: "20/12/2026 14:32") caía no slice(0,10) cru e sumia do
+     "Recebido hoje" aqui, mas contava nas Finanças. Mesma
+     normalização nas duas pontas agora. */
+  const m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s).slice(0, 10);
 }
 function vtIsReceita(t) { return t.kind === 'receita' || t.type === 'entrada'; }
@@ -669,8 +680,19 @@ function Dashboard({ setActive }) {
   const kpi = window.vtKpiResolve({ tx: txAll, ats, patients, ym: mPrefix, start: mPrefix + '-01', end: today });
   const fatMes = kpi.fatMes, custoMes = kpi.custoMes;
   const fatMesPago = kpi.fatMesPago, fatMesPendente = kpi.fatMesPendente;
-  const recebHoje = txAll.filter((t) => vtIsReceita(t) && vtTxPagoISO(t) === today && (t.status === 'pago' || t.status === 'recebido')).reduce((s, t) => s + vtTxVal(t), 0);
-  const aReceber = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
+  /* p76 (defeito 4): "Recebido hoje" lê a data de pagamento pela
+     função CANÔNICA (VtFlow.txDataPagamento — a mesma das
+     Finanças/Relatórios), com a cópia local só como reserva; e o
+     "pendente" do Dashboard é a MESMA partição que a tela A
+     Receber mostra na visão corrente (vtSplitReceber: pendentes
+     do mês corrente e futuros; mês virado vai para o Histórico e
+     para o alerta de dívidas) — antes somava pendentes de TODAS
+     as datas e divergia do card de Faturamento e da própria tela
+     A Receber na mesma sessão. */
+  const txPagoISO = (t) => (window.VtFlow && window.VtFlow.txDataPagamento) ? window.VtFlow.txDataPagamento(t) : vtTxPagoISO(t);
+  const recebHoje = txAll.filter((t) => vtIsReceita(t) && txPagoISO(t) === today && (t.status === 'pago' || t.status === 'recebido')).reduce((s, t) => s + vtTxVal(t), 0);
+  const pendentesAll = txAll.filter((t) => vtIsReceita(t) && t.status === 'pendente');
+  const aReceber = (window.vtSplitReceber ? window.vtSplitReceber(pendentesAll, today).atuais : pendentesAll).reduce((s, t) => s + vtTxVal(t), 0);
   const ticket = kpi.ticket;
 
   // dívidas em aberto (Rodada Financeiro Anual, Parte B):

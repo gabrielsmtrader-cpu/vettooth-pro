@@ -130,6 +130,7 @@ function ReceitasTab({ fin, save }) {
   const [fMethod, setFMethod] = vtUseState('todas');
   const [fStatus, setFStatus] = vtUseState('todos');
   const [modal, setModal] = vtUseState(null);
+  const [estornoTx, setEstornoTx] = vtUseState(null);
   const list = fin.tx.filter((t) => t.kind === 'receita')
     .filter((t) => inPeriod(t.paidAt || t.date, period))
     .filter((t) => fMethod === 'todas' || t.method === fMethod)
@@ -154,10 +155,16 @@ function ReceitasTab({ fin, save }) {
     save({ ...fin, tx: fin.tx.filter((x) => x.id !== t.id) });
   };
   /* Estorno (p67): reverte o recebimento com rastro
-     (window.vtEstornarFin, em vt-financeiro.jsx). */
-  const estornar = (t) => {
-    const motivo = window.prompt('Estornar o recebimento de "' + (t.desc || '') + '" (' + finBRL(t.value || 0) + ')? O lançamento volta a PENDENTE e a taxa/splits da baixa são removidos, com o motivo registrado no histórico do lançamento.\n\nMotivo do estorno (opcional):', '');
-    if (motivo === null) return;
+     (window.vtEstornarFin, em vt-financeiro.jsx).
+     p76 (defeito 2 da verificação ao vivo): o motivo era pedido com
+     window.prompt() — o clique parecia MORTO (o diálogo nativo é
+     facilmente dispensado/bloqueado e cancelar saía em silêncio,
+     sem modal, sem toast, sem mudança). Agora é um modal do
+     próprio app (EstornoModal, abaixo), no mesmo padrão visual
+     dos demais modais da aba; o núcleo vtEstornarFin é o mesmo. */
+  const estornar = (t) => { setEstornoTx(t); };
+  const confirmarEstorno = (t, motivo) => {
+    setEstornoTx(null);
     if (!window.vtEstornarFin) { window.vtToast && window.vtToast('Módulo financeiro v1 não carregado.', 'err'); return; }
     const res = window.vtEstornarFin(fin, save, t.id, motivo);
     window.vtToast && window.vtToast(res.ok ? 'Recebimento estornado: o lançamento voltou a pendente.' : (res.error || 'Não foi possível estornar.'), res.ok ? 'ok' : 'err');
@@ -192,6 +199,29 @@ function ReceitasTab({ fin, save }) {
         </div>
       </div>
       {modal && <ReceitaModal data={modal} onClose={() => setModal(null)} onSave={saveTx} />}
+      {estornoTx && <EstornoModal tx={estornoTx} onClose={() => setEstornoTx(null)} onConfirm={(motivo) => confirmarEstorno(estornoTx, motivo)} />}
+    </div>
+  );
+}
+/* p76: modal do estorno (substitui o window.prompt que fazia o
+   botão parecer morto). Motivo opcional, registrado no histórico
+   do lançamento pelo núcleo vtEstornarFin. */
+function EstornoModal({ tx, onClose, onConfirm }) {
+  const [motivo, setMotivo] = vtUseState('');
+  return (
+    <div className="fin-modal-bg" onClick={onClose}>
+      <div className="fin-modal" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
+        <h3 style={{ margin: '0 0 8px' }}>Estornar recebimento</h3>
+        <p style={{ margin: '0 0 6px' }}><b>{tx.desc || 'Lançamento'}</b> · {finBRL(tx.value || 0)}{tx.patient ? ' · ' + tx.patient : ''}</p>
+        <p className="vt-muted" style={{ margin: '0 0 12px', fontSize: 13 }}>O lançamento volta a <b>PENDENTE</b> e a taxa/splits da baixa são removidos, com o motivo registrado no histórico do lançamento.</p>
+        <label className="vtf"><span className="vtf-label">Motivo do estorno (opcional)</span>
+          <span className="vtf-inputwrap"><input className="vtf-input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: recebimento lançado em duplicidade" maxLength={200} autoFocus /></span>
+        </label>
+        <div className="fin-modal-actions" style={{ marginTop: 14 }}>
+          <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="vt-btn-primary" onClick={() => onConfirm(motivo.trim())}>Estornar recebimento</button>
+        </div>
+      </div>
     </div>
   );
 }

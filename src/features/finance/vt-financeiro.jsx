@@ -174,10 +174,15 @@ window.vtPrintRecibo = function (t) {
   setTimeout(() => { w.print(); }, 500);
 };
 
-const finToday = () => new Date().toISOString().slice(0, 10);
+/* p76 (defeito 4): era new Date().toISOString() (UTC) — a baixa
+   feita entre 21h e 23h59 de Brasília era gravada com a data de
+   AMANHÃ e sumia do "Recebido hoje" (e caía no dia errado nos
+   relatórios). Agora é a data LOCAL, como o restante do app
+   (vtLocalISO). finDaysAgo idem, para não misturar fusos. */
+const finToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const finBRL = (n) => window.vtMoney(n);
 function finUID() { return 'T' + Date.now().toString(36) + Math.floor(Math.random() * 1000); }
-function finDaysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
+function finDaysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 /* Parse de valor ÚNICO (rodada 2, item 7): delega ao núcleo
    (window.vtFlow.parseMoney / window.vtParseMoney), que trata
    '180,00', 'R$ 180,00', '1.234,56' e '180.00' como número em reais.

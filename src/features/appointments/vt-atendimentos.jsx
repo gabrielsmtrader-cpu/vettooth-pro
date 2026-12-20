@@ -196,10 +196,19 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
        podia ser cobrado sem ninguém ter lançado valor nenhum). */
     const v = parseMoney(at.value); return money(v);
   });
+  /* p76 (defeito 3 da verificação ao vivo): o modal NÃO pré-carregava
+     os procedimentos/medicamentos JÁ registrados no atendimento —
+     abria com as listas vazias e o que estava no prontuário sumia
+     do fechamento (o medicamento nem virava item). Agora as linhas
+     nascem do atendimento (ou dos itens do fechamento, na
+     reabertura), carregando os insumos/vínculos da linha para a
+     baixa de estoque do núcleo enxergar. */
   const [procs, setProcs] = vtUseState(() => itensFech
-    ? itensFech.filter((i) => i.tipo === 'Procedimento').map((i) => ({ nome: i.nome || '', valor: money(parseMoney(i.valor)) }))
-    : []);
-  const [meds, setMeds] = vtUseState([]);
+    ? itensFech.filter((i) => i.tipo === 'Procedimento').map((i) => ({ nome: i.nome || '', valor: money(parseMoney(i.valor)), insumos: i.insumos || [], svcId: i.refId || null }))
+    : (at.procedimentos || []).filter((p) => p && p.nome).map((p) => ({ nome: p.nome, valor: money(parseMoney(p.valor)), insumos: p.insumos || [], svcId: p.svcId || p.refId || null })));
+  const [meds, setMeds] = vtUseState(() => itensFech
+    ? itensFech.filter((i) => i.tipo === 'Medicamento').map((i) => ({ nome: i.nome || '', qtd: Number(i.qtd) || 1, unit: money(parseMoney(i.valor) / (Number(i.qtd) || 1)), insumos: i.insumos || [], itemId: null, svcId: i.refId || null }))
+    : (at.medicamentos || []).filter((m) => m && m.nome).map((m) => ({ nome: m.nome, qtd: Number(m.qtd) || 1, unit: money(parseMoney(m.valor)), insumos: m.insumos || [], itemId: m.itemId || null, svcId: m.svcId || m.refId || null })));
   // Rodada 2 (item 5): data do recebimento, junto do checkbox e da forma.
   const [dataPagto, setDataPagto] = vtUseState(() => window.PR ? window.PR.todayBR() : '');
   const [forma, setForma] = vtUseState('Pix');
@@ -241,8 +250,13 @@ function FinalizarConsultaModal({ at, patient, defaultWhats, onClose, onConfirm 
     onConfirm({
       data, hora, prof, forma, pago, paidAt, enviarWhats: whats, whatsNum,
       consulta: { on: consultaOn, valor: subConsulta },
-      procedimentos: procs.filter((p) => (p.nome || '').trim()).map((p) => ({ nome: p.nome.trim(), valor: parseMoney(p.valor) })),
-      medicamentos: meds.filter((m) => (m.nome || '').trim()).map((m) => ({ nome: m.nome.trim(), qtd: Number(m.qtd) || 0, unit: parseMoney(m.unit), total: (Number(m.qtd) || 0) * parseMoney(m.unit) })),
+      /* p76: as linhas carregam os insumos/vínculos (insumos,
+         itemId, svcId) e o medicamento sai no formato que o núcleo
+         lê (valor = preço UNITÁRIO; antes saía {unit,total} e o
+         montarItens lia m.valor = undefined → item de R$ 0 e sem
+         baixa). */
+      procedimentos: procs.filter((p) => (p.nome || '').trim()).map((p) => ({ nome: p.nome.trim(), valor: parseMoney(p.valor), insumos: p.insumos || [], svcId: p.svcId || null })),
+      medicamentos: meds.filter((m) => (m.nome || '').trim()).map((m) => ({ nome: m.nome.trim(), qtd: Number(m.qtd) || 0, unit: parseMoney(m.unit), total: (Number(m.qtd) || 0) * parseMoney(m.unit), valor: parseMoney(m.unit), insumos: m.insumos || [], itemId: m.itemId || null, svcId: m.svcId || null })),
       deslocamento: { ...deslObj, custo: custoDesl },
       subConsulta, subProc, subMed, total,
     });
@@ -438,7 +452,20 @@ function NovoAtendimentoModal({ patients, initial, onClose, onSave }) {
 
 /* Modal de finalização: valor final, pagamento, observações → cria receita no Financeiro */
 function FinalizarAtendimentoModal({ at, onClose, onConfirm }) {
-  const [value, setValue] = vtUseState(at.value || '');
+  /* p76: o "Valor final" nasce do TOTAL DOS ITENS do atendimento
+     (montarItens do núcleo: consulta + procedimentos +
+     medicamentos registrados), não só de at.value (que é o preço
+     da consulta) — senão o modal já abria cobrando a menos e o
+     delta da reconciliação zerava o medicamento no fechamento. */
+  const totalItens = (() => {
+    const F = window.vtFlow;
+    if (!F || !F.montarItens) return null;
+    try {
+      const d = (window.VtStore && window.VtStore.getData()) || {};
+      return F.montarItens(at, { serviceCatalog: d.serviceCatalog || [] }).reduce((s, it) => s + (Number(it.valor) || 0), 0);
+    } catch (e) { return null; }
+  })();
+  const [value, setValue] = vtUseState(totalItens != null && totalItens > 0 ? window.vtMoney(totalItens) : (at.value || ''));
   const [method, setMethod] = vtUseState('Pix');
   const [pago, setPago] = vtUseState(true);
   // Rodada 2 (item 5): data do recebimento junto do checkbox + forma.
@@ -1010,7 +1037,12 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     if (!F) { window.vtToast('vt-flow.js não carregado — finalização abortada para não duplicar.', 'err'); return; }
     const vetObj = window.vtVets().find((v) => v.name === info.prof) || {};
     const procList = [];
-    if (info.consulta.on) procList.push({ nome: 'Consulta', valor: info.consulta.valor, custo: 0, tempo: '' });
+    /* p76 (defeito 3): a consulta NÃO entra mais como linha de
+       procedimento — o núcleo (montarItens) já monta o item de
+       Consulta a partir de at.value, e a linha sintética antiga
+       cobrava a consulta DUAS vezes (fechamento de R$ 360 numa
+       consulta de R$ 180, provado no harness). O valor da consulta
+       do modal vai em atComInfo.value (abaixo). */
     // Item 4 — custo real na baixa completa: o modal só informa
     // nome+valor dos procedimentos (texto livre, sem id), então o
     // custo é buscado no Catálogo de Serviços (window.vtServiceCatalog,
@@ -1023,9 +1055,11 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     // segue 0 (não inventa custo). A consulta continua com custo 0:
     // o catálogo de serviços não tem custo cadastrado para ela
     // (preço de consulta vive em vtConsults, sem campo de custo).
-    // insumos do catálogo NÃO são copiados de propósito: este caminho
-    // nunca baixou estoque, e passar a baixar seria mudança de
-    // comportamento fora do escopo — só o custo/identidade entram.
+    // p76: os INSUMOS agora são copiados (da linha registrada ou,
+    // na falta, do kit do serviço do catálogo) — a decisão antiga
+    // de "este caminho nunca baixou estoque" é justamente o
+    // defeito 3: os dois caminhos de finalização executam o MESMO
+    // núcleo, com os insumos dos itens.
     const normNomeSvc = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const catalogoSvc = (window.vtServiceCatalog ? window.vtServiceCatalog() : []) || [];
     const svcDoNome = (nome) => {
@@ -1036,13 +1070,21 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     };
     info.procedimentos.forEach((p) => {
       const svc = svcDoNome(p.nome);
-      procList.push({ nome: p.nome, valor: p.valor, custo: svc ? (Number(svc.custo) || 0) : 0, tempo: '', svcId: svc ? (svc.id || null) : null });
+      const svcId = p.svcId || (svc ? (svc.id || null) : null);
+      const svcKit = svc || catalogoSvc.find((c) => c && c.id === svcId);
+      const insumos = (p.insumos && p.insumos.length) ? p.insumos : (svcKit && Array.isArray(svcKit.insumos) ? svcKit.insumos : []);
+      procList.push({ nome: p.nome, valor: p.valor, custo: svc ? (Number(svc.custo) || 0) : 0, tempo: '', svcId, insumos });
     });
     // O modal informa procedimentos/medicamentos; o núcleo (vt-flow.js)
     // monta os itens, baixa o estoque e cria o lançamento — respeitando
     // pago/forma (antes marcava sempre pendente mesmo com forma escolhida).
     const atComInfo = {
       ...a, date: info.data, time: info.hora,
+      /* p76: o valor da consulta confirmado no modal substitui
+         at.value — é dele que o núcleo monta o item de Consulta
+         (uma vez só). Consulta desmarcada → 0 (o financeiro
+         ignora item de valor 0). */
+      value: info.consulta && info.consulta.on ? info.consulta.valor : 0,
       vet: info.prof ? 'M.V. ' + info.prof : a.vet, vetColor: vetObj.color || a.vetColor,
       procedimentos: procList, medicamentos: info.medicamentos,
       // Rodada Deslocamento: campos lançados no modal vão para o
@@ -1150,8 +1192,36 @@ function AtendimentosModule({ openPatient, openOdonto, focus, clearFocus }) {
     const val = F.parseMoney(info.value);
     const d = (store && store.getData()) || {};
     const atObs = { ...a, notes: info.obs ? ((a.notes ? a.notes + ' · ' : '') + info.obs) : a.notes };
-    const item = { id: 'it-' + Date.now().toString(36), atId: a.id, patientId: a.patientId, tipo: a.type || 'Consulta', refId: null, nome: a.type || 'Atendimento', qtd: 1, valorUnit: val, desconto: 0, valor: val, custo: 0, insumos: [], status: 'realizado' };
-    const res = F.finalizarAtendimento(atObs, d, { items: [item], pago: !!info.pago, forma: info.method, paidAt: info.paidAt || null, modo: 'agregado' });
+    /* p76 (defeito 3 da verificação ao vivo): este caminho montava
+       UM item sintético com insumos: [] e jogava fora tudo o que
+       estava registrado no atendimento — finalizar pela lista não
+       baixava estoque e o medicamento sumia do fechamento. Agora
+       os itens são os do NÚCLEO (F.montarItens, os mesmos do
+       fechamento por dentro do atendimento: itens gravados/
+       editados, procedimentos e medicamentos com seus insumos) e
+       o valor final editado neste modal é reconciliado como
+       DELTA sobre os itens (primeiro no item de Consulta, depois
+       nos maiores), sem tocar nos insumos de nenhum item. */
+    let items = [];
+    try { items = F.montarItens(atObs, { serviceCatalog: d.serviceCatalog || [] }) || []; } catch (e) { items = []; }
+    if (!items.length) {
+      items = [{ id: 'it-' + Date.now().toString(36), atId: a.id, patientId: a.patientId, tipo: a.type || 'Consulta', refId: null, nome: a.type || 'Atendimento', qtd: 1, valorUnit: val, desconto: 0, valor: val, custo: 0, insumos: [], status: 'realizado' }];
+    } else {
+      const soma = items.reduce((s, it) => s + (Number(it.valor) || 0), 0);
+      let delta = Math.round((val - soma) * 100) / 100;
+      if (delta !== 0) {
+        const ordem = items.slice().sort((x, y) => ((y.tipo === 'Consulta' ? 1 : 0) - (x.tipo === 'Consulta' ? 1 : 0)) || ((Number(y.valor) || 0) - (Number(x.valor) || 0)));
+        for (const it of ordem) {
+          if (delta === 0) break;
+          const atual = Number(it.valor) || 0;
+          const novo = Math.max(0, Math.round((atual + delta) * 100) / 100);
+          delta = Math.round((delta - (novo - atual)) * 100) / 100;
+          it.valor = novo;
+          it.valorUnit = it.qtd ? Math.round((novo / it.qtd) * 100) / 100 : novo;
+        }
+      }
+    }
+    const res = F.finalizarAtendimento(atObs, d, { items, pago: !!info.pago, forma: info.method, paidAt: info.paidAt || null, modo: 'agregado' });
     const paid = !!info.pago;
     if (res.duplicado) {
       window.vtToast('Este atendimento já foi finalizado — nenhum lançamento duplicado.', 'err');

@@ -1458,7 +1458,12 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
     try {
       const url = window.vtEquiChartCapture && await window.vtEquiChartCapture();
       if (!url) throw Error('Captura indisponível');
-      const saved = gxSaveStore(name, url, { drawing: base.toDataURL('image/png'), toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) } });
+      /* p76 (defeito 1 da verificação ao vivo): o payload arquivado
+         NÃO levava marks/status — o conteúdo clínico do gráfico
+         (ex.: Cárie no 203) — então "Gráficos Anteriores" listava o
+         exame mas o recarregava VAZIO. Agora as marcações por dente
+         viajam junto e o loadEntry as restaura. */
+      const saved = gxSaveStore(name, url, { drawing: base.toDataURL('image/png'), toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) }, marks: JSON.parse(JSON.stringify(chart.marks || {})), status: { ...(chart.status || {}) } });
       setLastCapture(url); setShowAttach(true); setChart((c) => ({ ...c, chartSnapshot: url }));
       /* p62 (achado 1 do E2E 20/12) — "Adicionar/Salvar" agora salva
          O EXAME, não só o desenho: dentro do wizard, avisa o pai por
@@ -1481,7 +1486,7 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
     pushUndo();
     actionsRef.current.push({ t: 'clear', gmarks: [...(chart.gmarks || [])], toothFills: { ...(chart.toothFills || {}) }, clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) } });
     setCanUndo(true);
-    setChart((c) => ({ ...c, drawing: entry.data.drawing || null, toothFills: { ...(entry.data.toothFills || {}) }, gmarks: [...(entry.data.gmarks || [])], clinicalByTooth:{ ...(entry.data.clinicalByTooth || {}) }, viewEdits:{ ...(entry.data.viewEdits || {}) } }));
+    setChart((c) => ({ ...c, drawing: entry.data.drawing || null, toothFills: { ...(entry.data.toothFills || {}) }, gmarks: [...(entry.data.gmarks || [])], clinicalByTooth:{ ...(entry.data.clinicalByTooth || {}) }, viewEdits:{ ...(entry.data.viewEdits || {}) }, marks: JSON.parse(JSON.stringify(entry.data.marks || {})), status: { ...(entry.data.status || {}) } }));
   };
   const loadPrevious = () => { const s = gxLoadStore(name); if (s.current) { loadEntry({ url: s.current, data: s.currentData }); ogToast('Gráfico anterior carregado.'); } else ogToast('Nenhum gráfico salvo para este paciente.', 'err'); };
   const setPreExam = (field, v) => setChart((c) => ({ ...c, preExam: ogExamSet(c.preExam, field, v), preExamDone: true }));

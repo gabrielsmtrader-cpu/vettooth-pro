@@ -1575,7 +1575,31 @@
     /* p29: laudo do volante sai SEM valores por padrão (é o laudo que
        a clínica parceira recebe); a chave no painel liga os valores. */
     const semValores = wiz.laudoValores === false;
+    /* p76 (defeito 1 da verificação ao vivo): o laudo montava os
+       achados SÓ dos passos de checklist (findings/anomalias) e
+       ignorava o que foi marcado no GRÁFICO (passo 3) — o exame
+       salvo com "Cárie no 203" reabria com "Nenhum achado
+       registrado", embora a marcação estivesse gravada em
+       equiChart.marks. Agora os achados do gráfico entram na
+       lista, por dente, com o nome do catálogo do gráfico
+       (OD_CONDS + complementos dos ids que só o gráfico tem). */
+    const chartAchados = (() => {
+      const ec = wiz.equiChart || {};
+      const extra = { extraido: 'Extraído', restauracao: 'Restauração', bolsa: 'Bolsa periodontal', outros: 'Outros' };
+      const label = (fid) => (window.OD_COND_MAP && window.OD_COND_MAP[fid] && window.OD_COND_MAP[fid].label) || extra[fid] || fid;
+      const out = []; const seen = new Set();
+      const push = (tooth, fid) => {
+        if (!fid || fid === 'normal') return;
+        const name = label(fid) + ' — dente ' + tooth;
+        if (seen.has(name)) return; seen.add(name);
+        out.push([name, { checked: true, note: (ec.notes && ec.notes[tooth]) || '' }]);
+      };
+      Object.entries(ec.marks || {}).forEach(([tooth, fids]) => (fids || []).forEach((fid) => push(tooth, fid)));
+      Object.entries(ec.status || {}).forEach(([tooth, st]) => { if (st && !((ec.marks || {})[tooth] || []).includes(st)) push(tooth, st); });
+      return out;
+    })();
     const checkedAnomalias = [
+      ...chartAchados,
       ...Object.entries(wiz.findings || {}).filter(([,v]) => v && v.checked).map(([k,v]) => {
         const [cat, id] = k.split(':');
         const dxCfg = window.vtOdontoDxCfg ? window.vtOdontoDxCfg() : {};

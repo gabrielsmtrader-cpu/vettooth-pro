@@ -1950,14 +1950,20 @@ function NewPatientForm({ onBack, onSave, initial }) {
     }
     // p51 — paciente novo recebe o próximo número da PRÓPRIA conta
     // (sequência do workspace via vtNextPacienteId), nunca o relógio.
-    const novoPac = !initial && window.vtNextPacienteId
+    // p76 (defeito 5 da verificação ao vivo): o canal newFor
+    // (Propriedades → "Novo animal") entrega um objeto-semente SEM
+    // id — é CRIAÇÃO (isNovoPaciente, linha 1829), mas o save tratava
+    // qualquer `initial` truthy como edição: id saía undefined, sem
+    // code (→ "PAC-0000" em toda a tela) e o registro nascia órfão.
+    // Criação usa a MESMA régua da p51, venha ela de onde vier.
+    const novoPac = isNovoPaciente && window.vtNextPacienteId
       ? window.vtNextPacienteId(((window.VtStore && window.VtStore.getData()) || {}).patients || [])
       : null;
-    const id = initial ? initial.id : (novoPac ? novoPac.id : 'P-' + String(Date.now()).slice(-4));
+    const id = !isNovoPaciente ? initial.id : (novoPac ? novoPac.id : 'P-' + String(Date.now()).slice(-4));
     const splitList = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
     const birth = f.birth || (f.idade ? window.vtIdadeToBirth(f.idade) : '');
     const patient = {
-      id, ...(initial ? (initial.code ? { code: initial.code } : {}) : (novoPac ? { code: novoPac.code } : {})), name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
+      id, ...(!isNovoPaciente && initial.code ? { code: initial.code } : (novoPac ? { code: novoPac.code } : {})), name: f.name.trim(), species: f.species, breed: f.breed || '—', sex: f.sex,
       neutered: f.neutered || false, birth: birth, idade: f.idade || '', idadeManual: !!f.idadeManual, weight: f.weight || '',
       color: f.color || '', chip: f.chip || '', size: f.size || '—', rga: f.rga || '',
       obs: f.obs || '', obsInterna: f.obsInterna || '',
@@ -1977,7 +1983,10 @@ function NewPatientForm({ onBack, onSave, initial }) {
     // p66 (A1/S1): na EDIÇÃO, o que vai para a base é a FUSÃO do
     // registro existente com os campos do formulário — nada que a
     // tela não conhece se perde (vitals, anexos, examResults…).
-    const patientFinal = initial ? vtMergePatientSave(initial, patient, ((window.VtStore && window.VtStore.getData()) || {}).owners) : patient;
+    // p76: a fusão da p66 é só para EDIÇÃO de registro existente —
+    // criação (inclusive a semente newFor, sem id) salva o paciente
+    // novo direto, já com id e code da sequência.
+    const patientFinal = !isNovoPaciente ? vtMergePatientSave(initial, patient, ((window.VtStore && window.VtStore.getData()) || {}).owners) : patient;
     window.vtToast(`Paciente ${patientFinal.name} salvo com sucesso.`, 'ok');
     onSave(patientFinal);
   };
@@ -1985,7 +1994,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
   return (
     <div>
       <button className="vt-back" onClick={onBack}><VtIcon name="chevron" size={16} /> Pacientes</button>
-      <div className="vt-page-head"><h1>{initial ? 'Editar paciente' : 'Novo paciente'} {initial && <span className="vt-pac-code" style={{ fontSize: 15, fontWeight: 700, color: 'var(--muted)' }}>{window.vtPacienteCode ? window.vtPacienteCode(initial) : initial.id}</span>}</h1><p>{initial ? 'Campos com máscara e validação automática' : 'Um código PAC será gerado automaticamente ao salvar · Campos com máscara e validação'}</p></div>
+      <div className="vt-page-head"><h1>{isNovoPaciente ? 'Novo paciente' : 'Editar paciente'} {!isNovoPaciente && initial && <span className="vt-pac-code" style={{ fontSize: 15, fontWeight: 700, color: 'var(--muted)' }}>{window.vtPacienteCode ? window.vtPacienteCode(initial) : initial.id}</span>}</h1><p>{isNovoPaciente ? 'Um código PAC será gerado automaticamente ao salvar · Campos com máscara e validação' : 'Campos com máscara e validação automática'}</p></div>
       <div className="vt-card vt-sec vt-form">
         <div className="vt-form-sec">Foto & identificação</div>
         <div className="vt-form-row" style={{ alignItems: 'center' }}>
