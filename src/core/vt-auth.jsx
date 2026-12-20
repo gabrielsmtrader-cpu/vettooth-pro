@@ -499,7 +499,17 @@ window.VtStore = (function () {
        e é o gatilho do onboarding — contas que já existiam nunca a
        recebem, logo nunca veem o assistente nem o filtro de
        especialidades do atendimento. */
-    db.data[key] = Object.assign(emptyData(), { onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
+    /* p46: conta nova nasce SEM tipos de atendimento — consultTypes: []
+       gravado no workspace que nasce. Sem o campo, window.vtConsults()
+       cai no fallback window.VtData.consultTypes (catálogo embutido no
+       código, mutável na sessão por vtSaveConsults) e o usuário novo
+       "herda" tipos que nunca cadastrou; com o campo presente, mesmo
+       vazio, a lista é a dele e só cresce pelo que ele configurar
+       (onboarding passo 3 / Configurações › Tipos de consulta). O
+       carimbo fica SÓ aqui: emptyData()/login()/getData() servem a
+       contas existentes e não podem marcar um workspace legado como
+       "configurado vazio". */
+    db.data[key] = Object.assign(emptyData(), { consultTypes: [], onboardingCfg: { pending: true, done: false, specialties: null, createdAt: Date.now() } });
     saveDB(db);
     setSession(key);
     try {

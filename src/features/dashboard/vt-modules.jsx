@@ -1515,6 +1515,22 @@ const AG_DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const AG_DOW_FULL = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const AG_MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 function agISO(d) { return d.toISOString().slice(0, 10); }
+/* p46 — trava de data do agendamento: criar só de hoje em diante.
+   Editar um registro antigo MANTENDO a data original dele é livre
+   (senão nenhum histórico poderia ser corrigido); mover para uma
+   data passada diferente da original é recusado. `todayISO` é o
+   critério de "hoje" que a própria Agenda já usa (agISO(new Date())).
+   Data vazia não bloqueia (o formulário sempre tem data). */
+window.vtAgDateBlocked = function (date, originalDate, todayISO) {
+  if (!date || !todayISO) return false;
+  if (date >= todayISO) return false;
+  return date !== (originalDate || '');
+};
+/* p46 (adendo 2) — régua de horas da grade (dia E semana, o mesmo
+   AgendaGrid): o dia inteiro, 0h→24h, uma faixa por hora. Fixa por
+   ordem do Gabriel: agendamento fora do horário comercial (ex.: 19h,
+   20h, 7h) tem que APARECER na grade e ser clicável nela. */
+window.vtAgHours = function () { return Array.from({ length: 24 }, (_, i) => i); };
 function agStartOfWeek(d) { const x = new Date(d); x.setDate(x.getDate() - x.getDay()); x.setHours(0, 0, 0, 0); return x; }
 function agAddDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function fmtH(h) { const hh = Math.floor(h); const mm = Math.round((h - hh) * 60); return `${String(hh).padStart(2, '0')}:${mm ? String(mm).padStart(2, '0') : '00'}`; }
@@ -1671,8 +1687,6 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const setStatus = (id, status) => { const next = appts.map((a) => a.id === id ? { ...a, status } : a); persist(next); setSel((s) => s && s.id === id ? { ...s, status } : s); };
   const agCfg = window.vtAgendaCfg ? window.vtAgendaCfg() : (window.VT_AGENDA_CFG_DEFAULT || {});
   const agSlotHours = Math.max(0.25, (agCfg.slotMin || 30) / 60);
-  const agStartH = parseInt((agCfg.startTime || '08:00').split(':')[0], 10);
-  const agEndH   = parseInt((agCfg.endTime   || '18:00').split(':')[0], 10);
   const agHolidays = agCfg.holidays || [];
   const agDays = agCfg.days || { seg: true, ter: true, qua: true, qui: true, sex: true, sab: false, dom: false };
   const isHoliday = (iso) => agHolidays.some((h) => (typeof h === 'string' ? h : h.date) === iso);
@@ -1681,7 +1695,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
   const agLunchEndH   = agCfg.useLunch ? parseInt((agCfg.lunchEnd   || '13:00').split(':')[0], 10) : -1;
   const isWorkday = (iso) => { const d = new Date(iso + 'T12:00:00'); const keys = ['dom','seg','ter','qua','qui','sex','sab']; return agDays[keys[d.getDay()]] !== false && !isHoliday(iso); };
 
-  const blank = (date, start) => ({ patient: '', kind: CT[0].label, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', parceiraId: '', value: '', alerta: '1 dia', status: 'Pendente', obs: '' });
+  const blank = (date, start) => ({ patient: '', kind: CT.length ? CT[0].label : '' /* p46: sem tipos cadastrados, nasce vazio — o formulário cobra o cadastro dos tipos do próprio usuário */, vet: 'M.V. ' + window.vtVets()[0].name, date: agISO(date), start, dur: agSlotHours, color: '', local: 'Clínica própria', endereco: '', parceiraId: '', value: '', alerta: '1 dia', status: 'Pendente', obs: '' });
 
   const vets = window.vtVets();
   const anyEsp = Object.values(fEsp).some(Boolean), anyVet = Object.values(fVet).some(Boolean), anySt = Object.values(fSt).some(Boolean);
@@ -1700,7 +1714,7 @@ function AgendaModule({ focusNewPatient, clearAgendaFocus, onIniciarAtendimento 
     return [...local, ...gc].sort((a, b) => a.start - b.start);
   };
 
-  const hours = Array.from({ length: agEndH - agStartH }, (_, i) => i + agStartH);
+  const hours = window.vtAgHours(); /* p46: grade do dia inteiro (0h→24h) — não depende mais de startTime/endTime da agendaCfg */
   const goToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); setCursor(d); };
   const rotaDia = () => { setRouteOpen(true); };
   /* ---- Google Calendar ---- */
@@ -2087,6 +2101,11 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
   };
   const setKind = (label) => setF((p) => ({ ...p, kind: label, color: colorForType(label) }));
   const exists = !!(ev.id);
+  /* p46: mínimo do campo Data — criar só de hoje em diante; ao editar
+     um registro de data passada, a data original dele é o mínimo (o
+     campo não nasce inválido e manter a data é sempre possível). */
+  const todayISO = agISO(new Date());
+  const minDate = (exists && ev.date && ev.date < todayISO) ? ev.date : todayISO;
   const HHALF = []; for (let h = 0; h < 24; h++) { HHALF.push(h); HHALF.push(h + 0.5); }
   return (
     <div className="fin-modal-bg" onClick={onClose}>
@@ -2107,7 +2126,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
           </span></label>
         </div>
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Tipo</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.kind} onChange={(e) => setKind(e.target.value)}>{CT.map((t) => <option key={t.id}>{t.label}</option>)}</select></span></label>
+          <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Tipo</span><span className="vtf-inputwrap">{CT.length ? <select className="vtf-input" value={f.kind} onChange={(e) => setKind(e.target.value)}>{CT.map((t) => <option key={t.id}>{t.label}</option>)}</select> : <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: 'var(--muted)', padding: '7px 2px' }}>Nenhum tipo cadastrado ainda. Cadastre os seus em <b>Configurações › Tipos de consulta</b> — só os seus tipos aparecem aqui.</span>}</span></label>
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Veterinário</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.vet} onChange={(e) => s('vet')(e.target.value)}>{window.vtVets().map((v) => <option key={v.id}>{'M.V. ' + v.name}</option>)}</select></span></label>
         </div>
         <div className="vt-form-row">
@@ -2127,7 +2146,7 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
           </div>
         )}
         <div className="vt-form-row">
-          <label className="vtf" style={{ width: '36%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date} onChange={(e) => s('date')(e.target.value)} /></span></label>
+          <label className="vtf" style={{ width: '36%' }}><span className="vtf-label">Data</span><span className="vtf-inputwrap"><input type="date" className="vtf-input" value={f.date} min={minDate} onChange={(e) => s('date')(e.target.value)} /></span></label>
           <label className="vtf" style={{ width: '32%' }}><span className="vtf-label">Início</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.start} onChange={(e) => s('start')(Number(e.target.value))}>{HHALF.map((h) => <option key={h} value={h}>{fmtH(h)}</option>)}</select></span></label>
           <label className="vtf" style={{ width: '28%' }}><span className="vtf-label">Duração</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.dur} onChange={(e) => s('dur')(Number(e.target.value))}>{[0.5, 1, 1.5, 2, 2.5, 3, 4].map((d) => <option key={d} value={d}>{d}h</option>)}</select></span></label>
         </div>
@@ -2136,14 +2155,12 @@ function AgendaEventModal({ ev, onClose, onSave, onDelete }) {
             {['Sem alerta', '1 hora antes', '3 horas antes', '1 dia', '2 dias', '1 semana'].map((a) => <option key={a}>{a}</option>)}
           </select></span></label>
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Status</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.status || 'Pendente'} onChange={(e) => s('status')(e.target.value)}>{['Pendente', 'Confirmado', 'Em andamento', 'Cancelado', 'Realizado'].map((st) => <option key={st}>{st}</option>)}</select></span></label>
-          <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Cor (sobrescreve espécie)</span>
-            <span style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}><button onClick={() => s('color')('')} style={{ width: 24, height: 24, borderRadius: 7, background: '#fff', border: !f.color ? '2px solid var(--ink)' : '1px solid var(--line)', fontSize: 11 }}>auto</button>{Object.keys(AG_COLORS).map((c) => <button key={c} onClick={() => s('color')(c)} style={{ width: 24, height: 24, borderRadius: 7, background: AG_COLORS[c], border: f.color === c ? '2px solid var(--ink)' : '2px solid transparent' }} />)}</span></label>
         </div>
         <label className="vtf"><span className="vtf-label">Observações</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 52 }} value={f.obs || ''} onChange={(e) => s('obs')(e.target.value)} placeholder="Ex.: Paciente necessita de jejum de 12h." /></span></label>
         <div className="fin-modal-actions" style={{ marginTop: 16 }}>
           {exists && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={excluir}>Excluir</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o tutor.`, 'ok'); }}>Salvar</button>
+          <button className="vt-btn-primary" onClick={() => { if (!f.patient) { window.vtToast('Selecione o paciente.', 'err'); return; } if (!f.kind) { window.vtToast('Cadastre um tipo de atendimento em Configurações › Tipos de consulta antes de agendar.', 'err'); return; } if (window.vtAgDateBlocked(f.date, exists ? ev.date : '', todayISO)) { window.vtToast('Não é possível agendar em data passada. Escolha hoje ou uma data futura.', 'err'); return; } if (f.local !== 'Clínica própria' && !(f.endereco || '').trim()) { window.vtToast('Informe o endereço do atendimento (obrigatório para visitas externas).', 'err'); return; } onSave(f); if (f.alerta !== 'Sem alerta') window.vtToast(`Alerta de ${f.alerta} programado para o tutor.`, 'ok'); }}>Salvar</button>
         </div>
       </div>
     </div>
