@@ -73,6 +73,44 @@
     } catch { return false; }
   }
 
+  /* ── Blindagem de gravação local (p79) ────────────────────────
+     Falha ao gravar o workspace local NUNCA é engolida: as gravações
+     cruas (_setDataRaw/_setDataRawClinic) reportam a falha aqui. Fica
+     um estado consultável (window.vtLocalWriteGuard) + marcador
+     persistido, o usuário é avisado na tela (vtSyncStatus 'error',
+     que o SyncIndicator mostra, + vtToast) e TODO push fica travado
+     até uma gravação crua voltar a persistir. Sem isso, a adoção que
+     falhava por cota abria a conta vazia e o push seguinte subia o
+     local vazio por cima da cópia boa do servidor (provado na p78,
+     suítes s-descida3/s-descida4). A trava só libera com adoção
+     persistida — um setData comum NÃO libera, porque o local continua
+     sem os dados do servidor. */
+  const WRITEGUARD_KEY = 'vettooth:sync:writeGuard';
+  let _writeGuard = null; // { at, reason } da falha vigente nesta sessão
+  let _writeGuardToastAt = 0;
+  function _readWriteGuard() {
+    try { const s = localStorage.getItem(WRITEGUARD_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+  }
+  function _writeGuardActive() { return !!(_writeGuard || _readWriteGuard()); }
+  function _raiseWriteGuard(reason) {
+    _writeGuard = { at: new Date().toISOString(), reason: String(reason || 'erro de gravação local') };
+    try { localStorage.setItem(WRITEGUARD_KEY, JSON.stringify(_writeGuard)); } catch {}
+    document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'error' } }));
+    const agora = Date.now();
+    if (agora - _writeGuardToastAt > 10000 && typeof window.vtToast === 'function') {
+      _writeGuardToastAt = agora;
+      window.vtToast('Não foi possível gravar os dados neste aparelho: o armazenamento local está cheio. A sincronização foi pausada para proteger os dados da nuvem — libere espaço (ou remova anexos grandes) e recarregue o app.', 'err');
+    }
+    console.warn('[vtSync] Push travado: gravação local falhou —', _writeGuard.reason);
+  }
+  function _clearWriteGuard() {
+    if (!_writeGuard && !_readWriteGuard()) return;
+    _writeGuard = null;
+    try { localStorage.removeItem(WRITEGUARD_KEY); } catch {}
+  }
+  // Estado consultável da blindagem: null = gravando normal.
+  window.vtLocalWriteGuard = function () { return _writeGuard || _readWriteGuard(); };
+
   function _getEmail() {
     try { return localStorage.getItem('vettooth:session') || null; } catch { return null; }
   }
@@ -82,6 +120,18 @@
     if (!email || !window.vtDB || !window.VtStore) return;
     const db = window.VtStore._loadDB ? window.VtStore._loadDB() : null;
     if (!db || !db.data || !db.data[email]) return;
+
+    // Blindagem (p79): com a gravação local em falha, NUNCA subir o
+    // workspace — o que está em disco pode estar vazio/incompleto e
+    // apagaria a cópia boa do servidor. Fica pendente e o flush só
+    // acontece depois que uma adoção voltar a persistir (o que limpa
+    // a trava em _setDataRaw).
+    if (_writeGuardActive()) {
+      _markPending();
+      document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'error' } }));
+      console.warn('[vtSync] Push travado pela blindagem de gravação local (p79)');
+      return;
+    }
 
     if (!navigator.onLine) {
       _markPending();
@@ -163,7 +213,8 @@
         // Corrige automaticamente backups antigos que ficaram duplamente
         // serializados como texto dentro do JSONB.
         if (typeof data.payload === 'string') {
-          window.VtStore._setDataRaw(email, remotePayload);
+          // Blindagem (p79): adoção só vale se a gravação persistiu.
+          if (!window.VtStore._setDataRaw(email, remotePayload)) return false;
           _setRemoteAt(data.updated_at);
           _clearLocalEdit();
           setTimeout(_push, 500);
@@ -176,7 +227,8 @@
         const sbPats = (remotePayload.patients || []).length;
         const localPats = (local.patients || []).length;
         if (localPats === 0 && sbPats > 0) {
-          window.VtStore._setDataRaw(email, remotePayload);
+          // Blindagem (p79): adoção só vale se a gravação persistiu.
+          if (!window.VtStore._setDataRaw(email, remotePayload)) return false;
           _setRemoteAt(remoteAt);
           _clearLocalEdit();
           console.log('[vtSync] Dados restaurados do Supabase ✓', sbPats, 'pacientes');
@@ -187,7 +239,8 @@
         const remoteTs = _ts(remoteAt);
         const markerTs = _ts(_getRemoteAt());
         if (remoteTs !== null && (markerTs === null || remoteTs > markerTs) && !_isLocalDirty()) {
-          window.VtStore._setDataRaw(email, remotePayload);
+          // Blindagem (p79): adoção só vale se a gravação persistiu.
+          if (!window.VtStore._setDataRaw(email, remotePayload)) return false;
           _setRemoteAt(remoteAt);
           _clearLocalEdit();
           console.log('[vtSync] Dados atualizados do Supabase ✓ (remoto mais novo)');
@@ -246,6 +299,16 @@
     if (_pushingClinic) { _schedulePushClinic(); return; }
     const ws = window.VtAuth2.getWorkspace();
     if (!ws) return;
+
+    // Blindagem (p79): com a gravação local em falha, o push da clínica
+    // também fica travado — nunca subir um workspace que não persistiu.
+    if (_writeGuardActive()) {
+      const metaG = window.VtAuth2.getSyncMeta();
+      window.VtAuth2.setSyncMeta({ ...metaG, pending: true });
+      document.dispatchEvent(new CustomEvent('vtSyncStatus', { detail: { status: 'error' } }));
+      console.warn('[vtSync] Push da clínica travado pela blindagem de gravação local (p79)');
+      return;
+    }
 
     if (!navigator.onLine) {
       const metaOff = window.VtAuth2.getSyncMeta();
@@ -322,7 +385,10 @@
           _markClinicConflict({ clinicId, remoteVersion });
           return false;
         }
-        window.VtStore._setDataRawClinic(clinicId, remotePayload);
+        // Blindagem (p79): a versão remota só vira a versão local se a
+        // gravação persistiu — senão o próximo push subiria o workspace
+        // velho/vazio por cima dela com a versão "certa".
+        if (!window.VtStore._setDataRawClinic(clinicId, remotePayload)) return false;
         window.VtAuth2.setSyncMeta({ version: remoteVersion, updatedAt: data.updated_at || null, pending: false, conflict: false });
         console.log('[vtSync] Workspace da clínica atualizado do Supabase ✓ (versão ' + remoteVersion + ')');
         return true;
@@ -358,8 +424,20 @@
           entry.workspace = window.VtStore._normalizeData
             ? window.VtStore._normalizeData({ ...current, ...incoming })
             : { ...current, ...incoming };
-          localStorage.setItem(key, JSON.stringify(entry));
-        } catch (e) { console.warn('[vtSync] _setDataRawClinic error:', e.message); }
+          const str = JSON.stringify(entry);
+          localStorage.setItem(key, str);
+          // Blindagem (p79): mesmo padrão do legado — confirma relendo
+          // e reporta a falha em vez de engolir.
+          if (localStorage.getItem(key) !== str) {
+            throw new Error('gravação local não confirmada na releitura');
+          }
+          _clearWriteGuard();
+          return true;
+        } catch (e) {
+          console.warn('[vtSync] _setDataRawClinic error:', e.message);
+          _raiseWriteGuard('_setDataRawClinic: ' + ((e && e.message) || e));
+          return false;
+        }
       };
     }
 
@@ -469,8 +547,21 @@
           db.data[email] = window.VtStore._normalizeData
             ? window.VtStore._normalizeData({ ...current, ...incoming })
             : { ...current, ...incoming };
-          localStorage.setItem('vettooth:db:v1', JSON.stringify(db));
-        } catch (e) { console.warn('[vtSync] _setDataRaw error:', e.message); }
+          const str = JSON.stringify(db);
+          localStorage.setItem('vettooth:db:v1', str);
+          // Blindagem (p79): confirma a gravação relendo a chave — um
+          // setItem que não persiste (cota/modo restrito) sem lançar
+          // não pode contar como adoção.
+          if (localStorage.getItem('vettooth:db:v1') !== str) {
+            throw new Error('gravação local não confirmada na releitura');
+          }
+          _clearWriteGuard();
+          return true;
+        } catch (e) {
+          console.warn('[vtSync] _setDataRaw error:', e.message);
+          _raiseWriteGuard('_setDataRaw: ' + ((e && e.message) || e));
+          return false;
+        }
       };
 
       // Patcha setData para push automático
