@@ -131,7 +131,13 @@ function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(chart)); } catch (e) {}
+    /* p78 — a cópia local do gráfico corrente NÃO guarda o
+       chartSnapshot (a imagem composta em PNG cheio, ~294 mil
+       caracteres): ela é regenerável pela captura e o wizard
+       guarda a prévia no exame. Sem ela, a chave equichart:v2
+       fica com os dados do gráfico (marcações + drawing), que é
+       o que a reabertura precisa. */
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...chart, chartSnapshot: undefined })); } catch (e) {}
     if (embedded && window.parent !== window) {
       window.parent.postMessage({
         type: 'vettooth:equichart-change',

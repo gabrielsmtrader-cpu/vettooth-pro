@@ -2512,13 +2512,16 @@
           const url = equiFrame.contentWindow.vtEquiChartCapture
             ? await equiFrame.contentWindow.vtEquiChartCapture()
             : null;
-          if (url) { setW({ chartImage: url }); return; }
+          /* p78 — o estado guarda a PRÉVIA (JPEG ≤880px): é ela
+             que o persistExam grava no registro. A imagem cheia
+             só existiu no instante da captura. */
+          if (url) { setW({ chartImage: await vtOdontoPreviewDe(url) }); return; }
           throw new Error('Captura indisponível');
         } catch (e) {
           /* Reserva: a imagem gerada ao salvar dentro do próprio gráfico
              (chartSnapshot) e, em último caso, a imagem já capturada antes —
              a prévia nunca perde o gráfico por uma captura falhar. */
-          if (equiChart && equiChart.chartSnapshot) { setW({ chartImage: equiChart.chartSnapshot }); return; }
+          if (equiChart && equiChart.chartSnapshot) { setW({ chartImage: await vtOdontoPreviewDe(equiChart.chartSnapshot) }); return; }
           console.warn('[VetTooth] Não foi possível capturar o odontograma.', e);
           if (!wiz.chartImage) window.vtToast && window.vtToast('Edições preservadas, mas a imagem da prévia falhou. Volte ao odontograma e tente novamente.', 'err');
           return;
@@ -2684,6 +2687,10 @@
           }
         }
       }
+      /* p78 — qualquer imagem que chegue ao estado por este
+         caminho vira PRÉVIA antes de o persistExam gravar: o
+         payload do gráfico traz o chartSnapshot em PNG cheio. */
+      if (state.chartImage) state = { ...state, chartImage: await vtOdontoPreviewDe(state.chartImage) };
       const entry = persistExam(state);
       if (entry) setW({ examId: entry.id, examNum: entry.examNum, equiChart: state.equiChart || {}, chartImage: state.chartImage || '' });
       return entry;
@@ -2707,6 +2714,26 @@
        confirmação, e salvar de novo atualiza o mesmo exame. */
     useEffect(() => {
       if (initialData && savedSigRef.current === null) savedSigRef.current = vtWizSignature(wizRef.current || wizWithDate);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    /* p78 — exame reaberto com a imagem no formato antigo (PNG
+       cheio, pré-p78): converte para a prévia UMA vez, na
+       abertura, e a assinatura de "salvo" acompanha a conversão
+       (abrir e fechar sem editar continua saindo sem modal —
+       a conversão não é edição do usuário). */
+    useEffect(() => {
+      const img = (wizRef.current || {}).chartImage || '';
+      if (!img || img.indexOf('data:image/png') !== 0 || img.length <= 90000) return;
+      let vivo = true;
+      vtOdontoPreviewDe(img).then((prev) => {
+        if (!vivo || !prev || prev === img) return;
+        const base = wizRef.current || {};
+        const eqNovo = { ...(base.equiChart || {}), chartSnapshot: prev };
+        setW({ chartImage: prev, equiChart: eqNovo });
+        savedSigRef.current = vtWizSignature({ ...base, chartImage: prev, equiChart: eqNovo });
+      });
+      return () => { vivo = false; };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -2872,6 +2899,275 @@
     c.equiChart = vtOdontoEqParaGravar(eq);
     return c;
   }
+
+  /* ─── Rodada Cota do Exame (p78) ───────────────────────────
+     Investigação (harness com o app montado sob pressão real,
+     workspace dele do backup de 09/12 na mesma origem):
+     - a cota da origem é ~5,24 milhões de caracteres NESTE
+       Chrome de mesa; no Safari do iPhone o teto prático é
+       menor e a origem dele já nasce com o workspace inteiro
+       (2,63 milhões de caracteres no servidor, 26 pacientes).
+     - TODA gravação do app reescreve o JSON ÚNICO com TODAS as
+       contas do aparelho (vettooth:db:v1): salvar um exame de
+       ~2 mil caracteres de conteúdo clínico exigia ~650 mil de
+       folga (o registro de 295.925 — 99,3% imagem PNG — mais a
+       entrada do arquivo de gráficos, ~353 mil).
+     - com ~145 mil de folga o salvamento falha com o toast de
+       armazenamento cheio (reproduzido), e a descida do
+       workspace no login falha EM SILÊNCIO na mesma cota (a
+       gravação da adoção, dentro de _setDataRaw no vt-db.jsx,
+       estoura e o erro é engolido — ver RESUMO da rodada).
+     Correção na causa, sem tocar o desenho do gráfico:
+     1. A imagem composta (PNG) vira PRÉVIA JPEG (≤880px, q0.8)
+        em tudo que é GRAVADO: registro do exame e arquivo de
+        gráficos. O conteúdo clínico nunca dependeu dela (vive
+        nos dados estruturados + drawing); a prévia mede
+        60–81 mil caracteres na captura real (contra 293.878)
+        com números e marcações legíveis (calibrado no harness).
+        Na sessão, a imagem cheia segue viva para tela/PDF.
+     2. O arquivo de gráficos para de duplicar current/
+        currentData (a leitura deriva da lista — vt-odonto-steps).
+     3. Dieta (vtOdontoDieta): migração que aplica a prévia ao
+        que já está gravado (exames do workspace E das chaves
+        legadas, arquivo de gráficos), apaga drawing em branco,
+        some com a duplicata current/currentData e recomprime
+        as imagens gigantes de vitrine (logo da clínica, foto e
+        assinatura da equipe — 826 mil + 491 mil caracteres
+        medidos no workspace real dele) para no máximo 640px,
+        só trocando quando a nova é ≥30% menor. */
+
+  /* PNG de gráfico → prévia JPEG (≤880px, q0.8, fundo branco).
+     Devolve a URL original em qualquer falha ou quando ela já
+     é pequena/não é PNG — salvar nunca depende da conversão. */
+  function vtOdontoPreviewDe(url) {
+    return new Promise((resolve) => {
+      try {
+        if (!url || typeof url !== 'string' || url.indexOf('data:image/png') !== 0 || url.length <= 90000) { resolve(url); return; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const W = 880;
+            const sc = Math.min(1, W / (img.naturalWidth || W));
+            const c = document.createElement('canvas');
+            c.width = Math.round((img.naturalWidth || W) * sc);
+            c.height = Math.round((img.naturalHeight || W) * sc);
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            const out = c.toDataURL('image/jpeg', 0.8);
+            resolve(out && out.indexOf('data:image/jpeg') === 0 && out.length < url.length ? out : url);
+          } catch (e) { resolve(url); }
+        };
+        img.onerror = () => resolve(url);
+        img.src = url;
+      } catch (e) { resolve(url); }
+    });
+  }
+
+  /* Drawing (camada à mão livre, PNG com transparência): camada
+     VAZIA vira null (o PNG do canvas em branco mede ~59 mil) e
+     drawing enorme (>120 mil) é gravado à metade do tamanho. */
+  function vtOdontoDrawingPodado(drawing) {
+    return new Promise((resolve) => {
+      try {
+        if (!drawing || typeof drawing !== 'string' || drawing.indexOf('data:image/png') !== 0) { resolve(drawing || null); return; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const probe = document.createElement('canvas');
+            const pw = Math.min(64, img.naturalWidth || 64);
+            probe.width = pw; probe.height = Math.max(1, Math.round(pw * (img.naturalHeight || 1) / (img.naturalWidth || 1)));
+            const pctx = probe.getContext('2d');
+            pctx.drawImage(img, 0, 0, probe.width, probe.height);
+            const px = pctx.getImageData(0, 0, probe.width, probe.height).data;
+            let temTraco = false;
+            for (let i = 3; i < px.length; i += 4) { if (px[i] > 0) { temTraco = true; break; } }
+            if (!temTraco) { resolve(null); return; }
+            if (drawing.length <= 120000) { resolve(drawing); return; }
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round((img.naturalWidth || 2) / 2));
+            c.height = Math.max(1, Math.round((img.naturalHeight || 2) / 2));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const out = c.toDataURL('image/png');
+            resolve(out && out.length < drawing.length ? out : drawing);
+          } catch (e) { resolve(drawing); }
+        };
+        img.onerror = () => resolve(drawing);
+        img.src = drawing;
+      } catch (e) { resolve(drawing || null); }
+    });
+  }
+
+  /* Imagem de vitrine (logo/foto/assinatura) gigante: reduz para
+     no máximo maxDim px no lado maior — JPEG quando opaca, PNG
+     quando tem transparência — e só devolve a nova se ela for
+     pelo menos 30% menor. null = manter a original. */
+  function vtOdontoRecomprimirFoto(url, maxDim) {
+    return new Promise((resolve) => {
+      try {
+        if (!url || typeof url !== 'string' || url.indexOf('data:image/') !== 0 || url.length <= 150000) { resolve(null); return; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maior = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+            if (!maior) { resolve(null); return; }
+            const sc = Math.min(1, (maxDim || 640) / maior);
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round((img.naturalWidth || 1) * sc));
+            c.height = Math.max(1, Math.round((img.naturalHeight || 1) * sc));
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            let temAlpha = false;
+            try {
+              const px = ctx.getImageData(0, 0, c.width, c.height).data;
+              for (let i = 3; i < px.length; i += 16) { if (px[i] < 250) { temAlpha = true; break; } }
+            } catch (e) { temAlpha = false; }
+            let out;
+            if (temAlpha) { out = c.toDataURL('image/png'); }
+            else {
+              ctx.globalCompositeOperation = 'destination-over';
+              ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+              out = c.toDataURL('image/jpeg', 0.82);
+            }
+            resolve(out && out.length < url.length * 0.7 ? out : null);
+          } catch (e) { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  /* Versão enxuta (p78) de um exame JÁ gravado, para a dieta:
+     prévia no lugar do PNG cheio, drawing podado, sem snapshot
+     duplicado. Devolve null quando nada muda. */
+  async function vtOdontoDietaEntry(e) {
+    if (!e || typeof e !== 'object') return null;
+    let out = vtOdontoSlimEntry(e);
+    let mudou = out !== e;
+    if (typeof out.chartImage === 'string' && out.chartImage.indexOf('data:image/png') === 0 && out.chartImage.length > 90000) {
+      const prev = await vtOdontoPreviewDe(out.chartImage);
+      if (prev && prev !== out.chartImage) { if (!mudou) { out = { ...out }; } out.chartImage = prev; mudou = true; }
+    }
+    const eq = out.equiChart;
+    if (eq && typeof eq.drawing === 'string' && eq.drawing.indexOf('data:image/png') === 0 && eq.drawing.length > 4000) {
+      const pod = await vtOdontoDrawingPodado(eq.drawing);
+      if (pod !== eq.drawing) { if (!mudou) { out = { ...out }; } out.equiChart = { ...eq, drawing: pod }; mudou = true; }
+    }
+    return mudou ? out : null;
+  }
+
+  let vtDietaRodando78 = false;
+  /* Dieta de armazenamento (p78): aplica a forma enxuta ao que
+     já está gravado NESTE aparelho e neste workspace. Idempotente
+     (só escreve quando algo encolhe — e escrever menor nunca
+     estoura a cota que o valor maior já ocupava). O workspace é
+     podado no máximo 1× a cada 30 dias por conta (marcador em
+     odontoCfg.dieta78); as chaves legadas de exames são podadas
+     sempre que tiverem imagem grande (são locais, por aparelho).
+     Devolve um resumo { exames, graficos, vitrine, chavesLegadas }. */
+  async function vtOdontoDieta() {
+    if (vtDietaRodando78) return null;
+    if (!window.VtStore || !window.VtStore.getData || !window.VtStore.setData) return null;
+    vtDietaRodando78 = true;
+    const resumo = { exames: 0, graficos: 0, vitrine: 0, chavesLegadas: 0 };
+    try {
+      /* 1) chaves legadas de exames (por aparelho, inclui órfãs) */
+      try {
+        const chaves = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.indexOf('vt-odonto-hist:') === 0) chaves.push(k);
+        }
+        for (const k of chaves) {
+          const leg = vtOdontoLegacyHist(k.slice('vt-odonto-hist:'.length));
+          if (!leg.length) continue;
+          let mudou = false;
+          const nova = [];
+          for (const e of leg) { const d = await vtOdontoDietaEntry(e); nova.push(d || e); if (d) mudou = true; }
+          if (mudou) { try { localStorage.setItem(k, JSON.stringify(nova)); resumo.chavesLegadas++; } catch (err) {} }
+        }
+      } catch (e) {}
+
+      const d = window.VtStore.getData() || {};
+      const cfg = (d.odontoCfg && typeof d.odontoCfg === 'object') ? d.odontoCfg : {};
+      const ultima = Number(cfg.dieta78 || 0);
+      if (Date.now() - ultima < 30 * 24 * 3600 * 1000) return resumo;
+
+      /* 2) exames do workspace */
+      const allEx = (d.odontoExams && typeof d.odontoExams === 'object' && !Array.isArray(d.odontoExams)) ? d.odontoExams : {};
+      const novoEx = {}; let exMudou = false;
+      for (const pid of Object.keys(allEx)) {
+        const lista = Array.isArray(allEx[pid]) ? allEx[pid] : [];
+        const nova = [];
+        for (const e of lista) { const dd = await vtOdontoDietaEntry(e); nova.push(dd || e); if (dd) { resumo.exames++; exMudou = true; } }
+        novoEx[pid] = nova;
+      }
+      if (exMudou) window.VtStore.setData({ odontoExams: novoEx });
+
+      /* 3) arquivo de gráficos: prévia nas entradas, drawing
+         podado e fim da duplicata current/currentData */
+      const allGx = (d.odontoGraficos && typeof d.odontoGraficos === 'object' && !Array.isArray(d.odontoGraficos)) ? d.odontoGraficos : {};
+      const novoGx = {}; let gxMudou = false;
+      for (const nome of Object.keys(allGx)) {
+        const s = allGx[nome] || {};
+        const lista = Array.isArray(s.list) ? s.list : [];
+        const novaLista = [];
+        for (const it of lista) {
+          if (!it || typeof it !== 'object') { novaLista.push(it); continue; }
+          let ni = it; let m = false;
+          if (typeof it.url === 'string' && it.url.indexOf('data:image/png') === 0 && it.url.length > 90000) {
+            const prev = await vtOdontoPreviewDe(it.url);
+            if (prev && prev !== it.url) { ni = { ...ni, url: prev }; m = true; }
+          }
+          if (ni.data && typeof ni.data.drawing === 'string' && ni.data.drawing.indexOf('data:image/png') === 0 && ni.data.drawing.length > 4000) {
+            const pod = await vtOdontoDrawingPodado(ni.data.drawing);
+            if (pod !== ni.data.drawing) { ni = { ...ni, data: { ...ni.data, drawing: pod } }; m = true; }
+          }
+          if (m) resumo.graficos++;
+          novaLista.push(ni);
+        }
+        if (s.current !== undefined || s.currentData !== undefined) gxMudou = true;
+        novoGx[nome] = { list: novaLista };
+        if (novaLista.length !== lista.length) gxMudou = true;
+      }
+      if (gxMudou || resumo.graficos > 0) window.VtStore.setData({ odontoGraficos: novoGx });
+
+      /* 4) vitrine: logo da clínica, foto e assinatura da equipe */
+      const patch = {};
+      if (d.clinic && typeof d.clinic === 'object' && typeof d.clinic.logo === 'string') {
+        const nl = await vtOdontoRecomprimirFoto(d.clinic.logo, 640);
+        if (nl) { patch.clinic = { ...d.clinic, logo: nl }; resumo.vitrine++; }
+      }
+      if (Array.isArray(d.team)) {
+        let teamMudou = false;
+        const novaTeam = [];
+        for (const m of d.team) {
+          if (!m || typeof m !== 'object') { novaTeam.push(m); continue; }
+          let nm = m;
+          for (const campo of ['photo', 'sign']) {
+            if (typeof nm[campo] === 'string') {
+              const nv = await vtOdontoRecomprimirFoto(nm[campo], 640);
+              if (nv) { nm = { ...nm, [campo]: nv }; teamMudou = true; resumo.vitrine++; }
+            }
+          }
+          novaTeam.push(nm);
+        }
+        if (teamMudou) patch.team = novaTeam;
+      }
+      if (Object.keys(patch).length) window.VtStore.setData(patch);
+
+      /* marcador (junto com qualquer patch pendente, numa
+         gravação só quando dá) */
+      try { window.VtStore.setData({ odontoCfg: { ...cfg, dieta78: Date.now() } }); } catch (e) {}
+      if (resumo.exames || resumo.graficos || resumo.vitrine || resumo.chavesLegadas) {
+        try { console.log('[VetTooth] Dieta de armazenamento (p78):', JSON.stringify(resumo)); } catch (e) {}
+      }
+      return resumo;
+    } catch (e) { return resumo; }
+    finally { vtDietaRodando78 = false; }
+  }
+
 
   /* Grava a lista COMPLETA do paciente na fonte durável.
      1) Workspace (VtStore.setData): gravou → aposenta a chave
@@ -3208,7 +3504,7 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtOdontoWriteHist: vtOdontoWriteHist, vtOdontoMigrarLegado: vtOdontoMigrarLegado, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtOdontoWriteHist: vtOdontoWriteHist, vtOdontoMigrarLegado: vtOdontoMigrarLegado, vtOdontoDieta: vtOdontoDieta, vtOdontoPreviewDe: vtOdontoPreviewDe, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
 
   /* Gatilhos da migração p77 (idempotente — sem chave legada
      de paciente existente, a varredura não faz nada):
@@ -3219,7 +3515,11 @@
      Toda gravação de exame (persistExam/vincular) também
      aposenta a chave legada do paciente gravado. */
   try {
-    document.addEventListener('vtDataRestored', () => { vtOdontoMigrarLegado(); });
+    document.addEventListener('vtDataRestored', () => { vtOdontoMigrarLegado(); vtOdontoDieta(); });
     setTimeout(() => { vtOdontoMigrarLegado(); }, 4000);
+    /* p78 — a dieta roda um pouco depois da migração (a migração
+       traz os exames legados para o workspace; a dieta enxuga o
+       que estiver grande, onde estiver). */
+    setTimeout(() => { vtOdontoDieta(); }, 9000);
   } catch (e) {}
 })();

@@ -1124,8 +1124,100 @@ function GxToolIcon({ id }) {
   return <svg className="gx-tool-icon" width="27" height="27" viewBox="0 0 24 24" aria-hidden="true" {...strokeProps}>{icon}</svg>;
 }
 
+/* ─── Rodada Cota do Exame (p78) ────────────────────────────
+   A imagem composta do gráfico (PNG de ~171–308 mil caracteres)
+   NÃO é o exame: o conteúdo clínico vive nos dados estruturados
+   (marks/status/gmarks/toothFills/clinicalByTooth/viewEdits) e na
+   camada de desenho à mão (drawing). A imagem é só PRÉVIA —
+   para a miniatura, para o documento e para a tela — e prévia
+   não precisa de PNG em tamanho cheio: JPEG de até 880px de
+   largura (q0.8) mede 60–81 mil caracteres na captura real
+   (contra 293.878 do PNG) com números e marcações legíveis
+   (calibração no harness da rodada). gxPreviewDe converte;
+   qualquer falha devolve a imagem original — salvar nunca
+   depende da conversão. */
+function gxPreviewDe(url) {
+  return new Promise((resolve) => {
+    try {
+      if (!url || typeof url !== 'string' || url.indexOf('data:image/png') !== 0 || url.length <= 90000) { resolve(url); return; }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const W = 880;
+          const sc = Math.min(1, W / (img.naturalWidth || W));
+          const c = document.createElement('canvas');
+          c.width = Math.round((img.naturalWidth || W) * sc);
+          c.height = Math.round((img.naturalHeight || W) * sc);
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const out = c.toDataURL('image/jpeg', 0.8);
+          resolve(out && out.indexOf('data:image/jpeg') === 0 && out.length < url.length ? out : url);
+        } catch (e) { resolve(url); }
+      };
+      img.onerror = () => resolve(url);
+      img.src = url;
+    } catch (e) { resolve(url); }
+  });
+}
+
+/* O drawing (camada à mão livre) é a ÚNICA parte do gráfico que
+   não se remonta dos dados — fica em PNG com transparência.
+   Duas podas seguras: (1) camada VAZIA (nenhum traço — o PNG de
+   um canvas transparente de 1390×511 mede ~59 mil caracteres)
+   vira null; (2) só quando ele é enorme (>120 mil caracteres) a
+   cópia GRAVADA é reduzida à metade (a tela continua desenhando
+   ela esticada no mesmo tamanho; traço de anotação tolera a
+   redução, número e marcação NÃO passam por aqui). */
+function gxDrawingParaGravar(drawing) {
+  return new Promise((resolve) => {
+    try {
+      if (!drawing || typeof drawing !== 'string') { resolve(null); return; }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const probe = document.createElement('canvas');
+          const pw = Math.min(64, img.naturalWidth || 64);
+          probe.width = pw; probe.height = Math.max(1, Math.round(pw * (img.naturalHeight || 1) / (img.naturalWidth || 1)));
+          const pctx = probe.getContext('2d');
+          pctx.drawImage(img, 0, 0, probe.width, probe.height);
+          const px = pctx.getImageData(0, 0, probe.width, probe.height).data;
+          let temTraco = false;
+          for (let i = 3; i < px.length; i += 4) { if (px[i] > 0) { temTraco = true; break; } }
+          if (!temTraco) { resolve(null); return; }
+          if (drawing.length <= 120000) { resolve(drawing); return; }
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round((img.naturalWidth || 2) / 2));
+          c.height = Math.max(1, Math.round((img.naturalHeight || 2) / 2));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const out = c.toDataURL('image/png');
+          resolve(out && out.length < drawing.length ? out : drawing);
+        } catch (e) { resolve(drawing); }
+      };
+      img.onerror = () => resolve(drawing);
+      img.src = drawing;
+    } catch (e) { resolve(drawing || null); }
+  });
+}
+
+/* p78 — a leitura aceita os dois formatos do arquivo de
+   gráficos: o legado (current/currentData + list) e o novo (só
+   list — current e currentData ERAM a mesma imagem e os mesmos
+   dados da primeira entrada da lista, gravados duas vezes:
+   ~353 mil caracteres de duplicata por paciente). */
 function gxLoadStore(name) {
-  try { const d = (window.VtStore && window.VtStore.getData()) || {}; return ((d.odontoGraficos || {})[name]) || { current: null, list: [] }; } catch (e) { return { current: null, list: [] }; }
+  try {
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    const s = ((d.odontoGraficos || {})[name]) || null;
+    if (!s) return { current: null, currentData: null, list: [] };
+    const list = Array.isArray(s.list) ? s.list : [];
+    const first = list[0] || {};
+    return {
+      current: s.current || first.url || null,
+      currentData: s.currentData || first.data || null,
+      list,
+    };
+  } catch (e) { return { current: null, currentData: null, list: [] }; }
 }
 function gxSaveStore(name, url, data) {
   try {
@@ -1133,11 +1225,14 @@ function gxSaveStore(name, url, data) {
     const d = window.VtStore.getData();
     if (!d) return false;
     const all = { ...(d.odontoGraficos || {}) };
-    const prev = all[name] || { current: null, list: [] };
+    const prev = gxLoadStore(name);
     const entry = { date: new Date().toLocaleDateString('pt-BR'), url, data };
-    all[name] = { current: url, currentData: data, list: [entry, ...(prev.list || [])].slice(0, 12) };
+    /* p78 — grava UMA cópia: a entrada no topo da lista. O
+       current/currentData duplicados não são mais gravados
+       (gxLoadStore os deriva da lista). */
+    all[name] = { list: [entry, ...(prev.list || [])].slice(0, 12) };
     window.VtStore.setData({ odontoGraficos: all });
-    return (((window.VtStore.getData() || {}).odontoGraficos || {})[name] || {}).current === url;
+    return (gxLoadStore(name).current === url);
   } catch (e) { return false; }
 }
 
@@ -1463,7 +1558,16 @@ function OdGraficoStep({ chart, setChart, species, useSpeciesArch, isEquine, Bas
          (ex.: Cárie no 203) — então "Gráficos Anteriores" listava o
          exame mas o recarregava VAZIO. Agora as marcações por dente
          viajam junto e o loadEntry as restaura. */
-      const saved = gxSaveStore(name, url, { drawing: base.toDataURL('image/png'), toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) }, marks: JSON.parse(JSON.stringify(chart.marks || {})), status: { ...(chart.status || {}) } });
+      /* p78 — o que vai para o ARQUIVO (gx) é a PRÉVIA (JPEG
+         880px) e o drawing já podado (camada vazia vira null —
+         o PNG do canvas em branco media ~59 mil caracteres por
+         entrada): antes o gx gravava o PNG cheio (~294 mil) E o
+         drawing incondicional. A imagem cheia segue viva na
+         sessão (chartSnapshot/lastCapture) para a tela e o PDF
+         do momento; o arquivo fica com a prévia. */
+      const prev = await gxPreviewDe(url);
+      const drawing = await gxDrawingParaGravar(base ? base.toDataURL('image/png') : (chart.drawing || null));
+      const saved = gxSaveStore(name, prev, { drawing, toothFills: { ...(chart.toothFills || {}) }, gmarks: [...(chart.gmarks || [])], clinicalByTooth:{ ...(chart.clinicalByTooth || {}) }, viewEdits:{ ...(chart.viewEdits || {}) }, marks: JSON.parse(JSON.stringify(chart.marks || {})), status: { ...(chart.status || {}) } });
       setLastCapture(url); setShowAttach(true); setChart((c) => ({ ...c, chartSnapshot: url }));
       /* p62 (achado 1 do E2E 20/12) — "Adicionar/Salvar" agora salva
          O EXAME, não só o desenho: dentro do wizard, avisa o pai por
