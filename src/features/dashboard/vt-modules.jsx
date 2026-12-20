@@ -903,9 +903,12 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
     if (!f.name || !f.name.trim()) { setErr('Informe o nome do animal.'); setErrField('name'); window.vtToast('Informe o nome do animal.', 'err'); return; }
     if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) { setErr('Data de nascimento não pode ser no futuro.'); setErrField('birth'); window.vtToast('Data de nascimento não pode ser no futuro.', 'err'); return; }
     if (f.birth && window.vtValidDateBR && !window.vtValidDateBR(f.birth)) { setErr('Data de nascimento inválida — use uma data real (DD/MM/AAAA).'); setErrField('birth'); window.vtToast('Data de nascimento inválida — use uma data real (DD/MM/AAAA).', 'err'); return; }
-    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && ap.anos > (window.VT_IDADE_MAX_ANOS || 50)) { const mIdade = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; setErr(mIdade); setErrField('birth'); window.vtToast(mIdade, 'err'); return; } }
+    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && window.vtAgeOverMax && window.vtAgeOverMax(ap)) { const mIdade = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; setErr(mIdade); setErrField('birth'); window.vtToast(mIdade, 'err'); return; } }
     if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) { setErr(wErr); setErrField('weight'); window.vtToast(wErr, 'err'); return; } }
+    if (f.chip && window.vtChipComplete && !window.vtChipComplete(f.chip)) { const mChip = 'Microchip incompleto — o padrão tem 15 dígitos.'; setErr(mChip); setErrField('chip'); window.vtToast(mChip, 'err'); return; }
     if (f.species === 'Cavalo' && (!f.propName || !f.propName.trim())) { setErr('Informe a propriedade (equino).'); setErrField('propName'); window.vtToast('Informe a propriedade (equino).', 'err'); return; }
+    if (f.propPhone && window.vtPhoneComplete && !window.vtPhoneComplete(f.propPhone)) { const mTel = 'Telefone incompleto — informe DDD + número.'; setErr(mTel); setErrField('propPhone'); window.vtToast(mTel, 'err'); return; }
+    if (f.propState && window.vtValidUF && !window.vtValidUF(f.propState)) { const mUf = 'UF inválida.'; setErr(mUf); setErrField('propState'); window.vtToast(mUf, 'err'); return; }
     const d = (window.VtStore && window.VtStore.getData()) || {};
     const pats = d.patients || [];
     // p51 — próximo número da PRÓPRIA conta (sequência do workspace)
@@ -992,7 +995,7 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
           <label className="vtf" style={{ width: '16%' }}><span className="vtf-label">Porte</span>
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span></label>
-          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} />
+          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} error={errField === 'chip' ? err : ''} />
           <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="22%" limit={20} />
         </div>
 
@@ -1040,9 +1043,9 @@ function QuickAnimalModal({ ownerName, onClose, onSaved }) {
               <VtField label="Proprietário" value={f.propOwner || ''} onChange={s('propOwner')} placeholder="Responsável" width="48%" limit={80} />
             </div>
             <div className="vt-form-row">
-              <VtField label="Telefone" value={f.propPhone || ''} onChange={(v) => s('propPhone')(window.maskPhone ? window.maskPhone(v) : v)} placeholder="(00) 00000-0000" width="30%" />
+              <VtField label="Telefone" value={f.propPhone || ''} onChange={(v) => s('propPhone')(window.maskPhone ? window.maskPhone(v) : v)} placeholder="(00) 00000-0000" width="30%" error={errField === 'propPhone' ? err : ''} />
               <VtField label="Cidade" value={f.propCity || ''} onChange={s('propCity')} width="44%" limit={60} />
-              <VtField label="UF" value={f.propState || ''} onChange={s('propState')} width="20%" mask="uf" />
+              <VtField label="UF" value={f.propState || ''} onChange={s('propState')} width="20%" mask="uf" error={errField === 'propState' ? err : ''} />
             </div>
             <div className="vt-form-row">
               <VtField label="Endereço" value={f.propStreet || ''} onChange={s('propStreet')} width="74%" limit={120} />

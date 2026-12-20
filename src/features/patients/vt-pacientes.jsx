@@ -1669,6 +1669,10 @@ function NewPatientForm({ onBack, onSave, initial }) {
   const [errs, setErrs] = vtUseState({});
   const [novaRaca, setNovaRaca] = vtUseState(false); // p25: diálogo inline de nova raça (sem prompt() nativo)
   const [novaRacaTxt, setNovaRacaTxt] = vtUseState('');
+  const [novaEspecie, setNovaEspecie] = vtUseState(false); // p57: espécie também ganhou o diálogo inline da raça (era prompt() nativo)
+  const [novaEspecieTxt, setNovaEspecieTxt] = vtUseState('');
+  const [novaCor, setNovaCor] = vtUseState(false); // p57: idem cor/pelagem
+  const [novaCorTxt, setNovaCorTxt] = vtUseState('');
   const [cepMsg, setCepMsg] = vtUseState('');
   const [propCepMsg, setPropCepMsg] = vtUseState('');
   const fileRef = vtUseRef(null);
@@ -1728,8 +1732,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
       setMsg('Não foi possível consultar o CEP (offline?).');
     }
   };
-  const onCep = (v) => { setF((p) => ({ ...p, cep: v })); lookupCep(v, '', setCepMsg); };
-  const onPropCep = (v) => { setF((p) => ({ ...p, propCep: v })); lookupCep(v, 'prop', setPropCepMsg); };
+  const onCep = (v) => { setF((p) => ({ ...p, cep: v })); if (errs.cep) setErrs((e) => ({ ...e, cep: null })); lookupCep(v, '', setCepMsg); };
+  const onPropCep = (v) => { setF((p) => ({ ...p, propCep: v })); if (errs.propCep) setErrs((e) => ({ ...e, propCep: null })); lookupCep(v, 'prop', setPropCepMsg); };
 
   const onPhoto = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -1745,7 +1749,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
     if (!f.owner || !f.owner.trim()) e2.owner = 'Informe o nome do responsável.';
     if (f.cpf && !window.validCPF(f.cpf)) e2.cpf = 'CPF inválido.';
     if (f.birth && window.vtBirthInFuture && window.vtBirthInFuture(f.birth)) e2.birth = 'Data de nascimento não pode ser no futuro.';
-    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && ap.anos > (window.VT_IDADE_MAX_ANOS || 50)) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
+    if (f.birth && window.vtAgeParts) { const ap = window.vtAgeParts(f.birth); if (ap && window.vtAgeOverMax && window.vtAgeOverMax(ap)) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
     if (window.vtWeightError) { const wErr = window.vtWeightError(f.weight, f.species); if (wErr) e2.weight = wErr; }
     /* p55 (QA): o que a tela já marcava como inválido, o salvar agora
        barra também — aviso e trava são a MESMA validação:
@@ -1760,7 +1764,22 @@ function NewPatientForm({ onBack, onSave, initial }) {
     if (f.planExp && window.vtValidDateBR && !window.vtValidDateBR(f.planExp)) e2.planExp = 'Validade do plano inválida — use uma data real (DD/MM/AAAA).';
     if (f.ownerBirth && window.vtValidDateBR && !window.vtValidDateBR(f.ownerBirth)) e2.ownerBirth = 'Nascimento do responsável inválido — use uma data real (DD/MM/AAAA).';
     else if (f.ownerBirth && window.vtBirthInFuture && window.vtBirthInFuture(f.ownerBirth)) e2.ownerBirth = 'Nascimento do responsável não pode ser no futuro.';
-    if (f.idadeManual && f.idade && window.vtAgeParseText) { const mp = window.vtAgeParseText(f.idade); if (mp && (mp.anos * 12 + mp.meses) > (window.VT_IDADE_MAX_ANOS || 50) * 12) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
+    if (f.idadeManual && f.idade && window.vtAgeParseText) { const mp = window.vtAgeParseText(f.idade); if (mp && window.vtAgeOverMax && window.vtAgeOverMax(mp)) e2.birth = 'Idade acima do máximo permitido (' + (window.VT_IDADE_MAX_ANOS || 50) + ' anos).'; }
+    /* p57 (achados 1-4 da QA p55, aplicados por ordem do Gabriel):
+       campo opcional PREENCHIDO pela metade não salva — se preencheu,
+       tem que estar completo/válido; vazio continua livre. Telefone e
+       WhatsApp com DDD + número (10 ou 11 dígitos); CEP com 8 dígitos;
+       microchip com os 15 dígitos do padrão do campo; Estado com a
+       sigla de uma das 27 UFs reais. Vale para o responsável E para a
+       propriedade (equino), que usam as mesmas máscaras. */
+    if (f.whats && window.vtPhoneComplete && !window.vtPhoneComplete(f.whats)) e2.whats = 'WhatsApp incompleto — informe DDD + número.';
+    if (f.phone && window.vtPhoneComplete && !window.vtPhoneComplete(f.phone)) e2.phone = 'Telefone incompleto — informe DDD + número.';
+    if (f.propPhone && window.vtPhoneComplete && !window.vtPhoneComplete(f.propPhone)) e2.propPhone = 'Telefone incompleto — informe DDD + número.';
+    if (f.cep && window.vtCepComplete && !window.vtCepComplete(f.cep)) e2.cep = 'CEP incompleto — informe os 8 dígitos.';
+    if (f.propCep && window.vtCepComplete && !window.vtCepComplete(f.propCep)) e2.propCep = 'CEP incompleto — informe os 8 dígitos.';
+    if (f.chip && window.vtChipComplete && !window.vtChipComplete(f.chip)) e2.chip = 'Microchip incompleto — o padrão tem 15 dígitos.';
+    if (f.state && window.vtValidUF && !window.vtValidUF(f.state)) e2.state = 'UF inválida.';
+    if (f.propstate && window.vtValidUF && !window.vtValidUF(f.propstate)) e2.propstate = 'UF inválida.';
     if (isHorse && (!f.propName || !f.propName.trim())) e2.propName = 'Informe a propriedade (equino).';
     // origemLead is optional — marketing field should not block clinical workflow
     if (Object.keys(e2).length) {
@@ -1816,7 +1835,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
               <VtField label="Nome" value={f.name} onChange={s('name')} placeholder="Nome do animal" width="48%" required error={errs.name} limit={60} />
               <label className="vtf" style={{ width: '24%' }}>
                 <span className="vtf-label">Espécie<i className="vtf-req">*</i></span>
-                <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => { if (e.target.value === '__nova') { const n = prompt('Nova espécie:'); if (n && n.trim()) { window.vtAddEspecie(n.trim()); setF((p) => ({ ...p, species: n.trim(), breed: '', color: '' })); } return; } setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' })); }}>
+                <span className="vtf-inputwrap"><select className="vtf-input" value={f.species} onChange={(e) => { if (e.target.value === '__nova') { setNovaEspecieTxt(''); setNovaEspecie(true); return; } setF((p) => ({ ...p, species: e.target.value, breed: '', color: '' })); }}>
                   {window.vtEspecies().map((e) => <option key={e}>{e}</option>)}
                   <option value="__nova">+ Cadastrar espécie…</option></select></span>
               </label>
@@ -1836,6 +1855,14 @@ function NewPatientForm({ onBack, onSave, initial }) {
                 <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaRaca(false)}>Cancelar</button>
               </div>
             )}
+            {novaEspecie && (
+              <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
+                <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova espécie</span>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaEspecieTxt} maxLength={50} onChange={(e) => setNovaEspecieTxt(e.target.value)} placeholder="Ex.: Capivara" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('vt-nova-especie-ok') && document.getElementById('vt-nova-especie-ok').click(); } }} /></span></label>
+                <button type="button" id="vt-nova-especie-ok" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const nome = novaEspecieTxt.trim().replace(/\s+/g, ' '); if (!nome) { window.vtToast('Informe o nome da espécie.', 'err'); return; } window.vtAddEspecie(nome); setF((p) => ({ ...p, species: nome, breed: '', color: '' })); setNovaEspecie(false); window.vtToast(`Espécie "${nome}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
+                <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaEspecie(false)}>Cancelar</button>
+              </div>
+            )}
             <div className="vt-form-row" style={{ margin: 0 }}>
               <label className="vtf" style={{ width: '24%' }}>
                 <span className="vtf-label">Sexo</span>
@@ -1844,7 +1871,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
               </label>
               <label className="vtf" style={{ width: '36%' }}>
                 <span className="vtf-label">Pelagem / cor</span>
-                <span className="vtf-inputwrap"><select className="vtf-input" value={f.color || ''} onChange={(e) => { if (e.target.value === '__nova') { const n = prompt('Nova cor/pelagem:'); if (n && n.trim()) { window.vtAddCor(f.breed || f.species, n.trim()); s('color')(n.trim()); } return; } s('color')(e.target.value); }}>
+                <span className="vtf-inputwrap"><select className="vtf-input" value={f.color || ''} onChange={(e) => { if (e.target.value === '__nova') { setNovaCorTxt(''); setNovaCor(true); return; } s('color')(e.target.value); }}>
                   <option value="">Selecione…</option>
                   {window.vtCores(f.species, f.breed).map((c) => <option key={c}>{c}</option>)}
                   <option value="__nova">+ Cadastrar cor…</option></select></span>
@@ -1854,6 +1881,14 @@ function NewPatientForm({ onBack, onSave, initial }) {
                 <label className="vt-check-inline"><input type="checkbox" checked={!!f.neutered} onChange={(e) => s('neutered')(e.target.checked)} /> Castrado</label>
               </label>
             </div>
+            {novaCor && (
+              <div className="vt-form-row" style={{ margin: 0, alignItems: 'flex-end', background: 'var(--teal-t)', borderRadius: 10, padding: 10 }}>
+                <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Nova cor/pelagem ({f.breed || f.species})</span>
+                  <span className="vtf-inputwrap"><input className="vtf-input" autoFocus value={novaCorTxt} maxLength={40} onChange={(e) => setNovaCorTxt(e.target.value)} placeholder="Ex.: Baio escuro" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('vt-nova-cor-ok') && document.getElementById('vt-nova-cor-ok').click(); } }} /></span></label>
+                <button type="button" id="vt-nova-cor-ok" className="vt-btn-primary" style={{ flex: 'none' }} onClick={() => { const nome = novaCorTxt.trim().replace(/\s+/g, ' '); if (!nome) { window.vtToast('Informe a cor/pelagem.', 'err'); return; } window.vtAddCor(f.breed || f.species, nome); s('color')(nome); setNovaCor(false); window.vtToast(`Cor "${nome}" cadastrada e selecionada.`, 'ok'); }}>Adicionar</button>
+                <button type="button" className="vt-btn-ghost" style={{ flex: 'none' }} onClick={() => setNovaCor(false)}>Cancelar</button>
+              </div>
+            )}
           </div>
         </div>
         <VtAgeField birth={f.birth} idade={f.idade} idadeManual={!!f.idadeManual} onBirth={s('birth')} onIdade={s('idade')} onIdadeManual={s('idadeManual')} error={errs.birth} />
@@ -1864,7 +1899,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
             <span className="vtf-inputwrap"><select className="vtf-input" value={f.size || ''} onChange={(e) => s('size')(e.target.value)}>
               <option value="">—</option><option>Mini</option><option>Pequeno</option><option>Médio</option><option>Grande</option><option>Gigante</option></select></span>
           </label>
-          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} />
+          <VtField label="Microchip" value={f.chip} onChange={(v) => s('chip')(window.onlyD(v).slice(0, 15))} placeholder="15 dígitos" width="22%" limit={15} error={errs.chip} />
           <VtField label="RGA (RG Animal)" value={f.rga} onChange={s('rga')} placeholder="Registro Geral Animal" width="24%" limit={20} />
           <label className="vtf" style={{ width: '16%' }}>
             <span className="vtf-label">Status</span>
@@ -1937,8 +1972,8 @@ function NewPatientForm({ onBack, onSave, initial }) {
         </div>
         <div className="vt-form-row">
           <VtField label="CPF" value={f.cpf} onChange={s('cpf')} mask="cpf" validate="cpf" placeholder="000.000.000-00" width="32%" />
-          <VtWhatsField label="WhatsApp (mensagens automáticas)" value={f.whats} onChange={s('whats')} width="36%" />
-          <VtField label="Outro telefone" value={f.phone} onChange={s('phone')} mask="phone" placeholder="(00) 00000-0000" width="28%" />
+          <VtWhatsField label="WhatsApp (mensagens automáticas)" value={f.whats} onChange={s('whats')} width="36%" error={errs.whats} />
+          <VtField label="Outro telefone" value={f.phone} onChange={s('phone')} mask="phone" placeholder="(00) 00000-0000" width="28%" error={errs.phone} />
         </div>
         <div className="vt-form-row">
           <VtEmailField label="Email" value={f.email} onChange={s('email')} width="52%" error={errs.email} />
@@ -1946,7 +1981,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
         </div>
         <div className="vt-form-sec">Endereço do responsável <span className="vt-cep-msg">{cepMsg}</span></div>
         <div className="vt-form-row">
-          <VtField label="CEP" value={f.cep} onChange={onCep} mask="cep" placeholder="00000-000" width="20%" />
+          <VtField label="CEP" value={f.cep} onChange={onCep} mask="cep" placeholder="00000-000" width="20%" error={errs.cep} />
           <VtField label="Rua" value={f.street} onChange={s('street')} width="50%" limit={120} />
           <VtField label="Número" value={f.num} onChange={s('num')} width="14%" mask="digits" limit={10} />
           <VtField label="Complemento" value={f.complement} onChange={s('complement')} placeholder="Apto, bloco" width="12%" limit={60} />
@@ -1954,7 +1989,7 @@ function NewPatientForm({ onBack, onSave, initial }) {
         <div className="vt-form-row">
           <VtField label="Bairro" value={f.district} onChange={s('district')} width="34%" limit={60} />
           <VtField label="Cidade" value={f.city} onChange={s('city')} width="46%" limit={60} />
-          <VtField label="Estado" value={f.state} onChange={s('state')} width="14%" mask="uf" />
+          <VtField label="Estado" value={f.state} onChange={s('state')} width="14%" mask="uf" validate="uf" />
         </div>
 
         {isHorse && (
@@ -1965,10 +2000,10 @@ function NewPatientForm({ onBack, onSave, initial }) {
               <VtField label="Proprietário" value={f.propOwner} onChange={s('propOwner')} placeholder="Responsável" width="48%" limit={80} />
             </div>
             <div className="vt-form-row">
-              <VtField label="Telefone" value={f.propPhone} onChange={s('propPhone')} mask="phone" placeholder="(00) 00000-0000" width="30%" />
-              <VtField label="CEP" value={f.propCep} onChange={onPropCep} mask="cep" placeholder="00000-000" width="20%" />
+              <VtField label="Telefone" value={f.propPhone} onChange={s('propPhone')} mask="phone" placeholder="(00) 00000-0000" width="30%" error={errs.propPhone} />
+              <VtField label="CEP" value={f.propCep} onChange={onPropCep} mask="cep" placeholder="00000-000" width="20%" error={errs.propCep} />
               <VtField label="Cidade" value={f.propcity} onChange={s('propcity')} width="36%" limit={60} />
-              <VtField label="UF" value={f.propstate} onChange={s('propstate')} width="10%" mask="uf" />
+              <VtField label="UF" value={f.propstate} onChange={s('propstate')} width="10%" mask="uf" validate="uf" />
             </div>
             <div className="vt-form-row">
               <VtField label="Endereço" value={f.propstreet} onChange={s('propstreet')} width="74%" limit={120} />

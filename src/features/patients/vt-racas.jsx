@@ -244,6 +244,19 @@ window.vtAgeCanonFromText = function (txt) {
   if (!p) return '';
   return window.vtAgeCanonFormat(p);
 };
+/* p57 (achado 6 da QA p55): teto de idade UNIFICADO. Antes a via da
+   data no salvar barrava só acima de 50 ANOS CHEIOS (50 anos e
+   11 meses passava), o texto manual barrava por meses totais e o
+   editor manual barrava por dias totais — três medidas do mesmo
+   teto. Agora é UM critério só, o do total (o que o editor da p53
+   já usava), medido pelo vtAgeTotalDias na convenção canônica
+   (ano = 360 dias, mês = 30 dias): total acima de 50 anos bloqueia
+   em TODOS os caminhos (editor, salvar pela data, salvar pela idade
+   manual e modal rápido); 50 anos exatos passam. */
+window.vtAgeOverMax = function (p) {
+  if (!p) return false;
+  return window.vtAgeTotalDias(p) > (window.VT_IDADE_MAX_ANOS || 50) * 360;
+};
 /* FONTE ÚNICA da idade exibida: manual (se houver) > cálculo da data > texto legado */
 window.vtAgeText = function (patient, curta) {
   if (!patient) return '';
@@ -309,7 +322,7 @@ function VtAgeField({ birth, idade, idadeManual, onBirth, onIdade, onIdadeManual
        "1 ano e 6 meses". Zero e teto valem sobre o total convertido. */
     const totalDias = window.vtAgeTotalDias({ anos: a, meses: me, dias: d });
     if (totalDias <= 0) { setErr('A idade não pode ser zero — informe ao menos 1 dia, 1 mês ou 1 ano.'); return; }
-    if (totalDias > window.VT_IDADE_MAX_ANOS * 360) { setErr(`Idade máxima: ${window.VT_IDADE_MAX_ANOS} anos.`); return; }
+    if (window.vtAgeOverMax({ anos: a, meses: me, dias: d })) { setErr(`Idade máxima: ${window.VT_IDADE_MAX_ANOS} anos.`); return; }
     const txt = window.vtAgeCanonFormat({ anos: a, meses: me, dias: d });
     /* Se o valor convertido é exatamente o que a data já calcula
        (ex.: digitou 60 dias e a data dá "2 meses"), NÃO vira manual:

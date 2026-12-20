@@ -100,13 +100,23 @@ function vtWeightError(value, species) {
   if (n > max) return 'Peso máximo para esta espécie: ' + max.toLocaleString('pt-BR') + ' kg.';
   return '';
 }
-/* digitação do peso: só dígitos e UMA vírgula, 1 casa decimal (granularidade atual) */
+/* digitação do peso: só dígitos e UMA vírgula, 1 casa decimal (granularidade atual).
+   p57 (achados 7 e 8 da QA p55):
+   - ponto em grupos de 3 é MILHAR, a mesma gramática do leitor
+     vtParseWeight: colar "1.500" entra como 1500 (antes TODO '.' virava
+     ',' no sanitize e o colado era lido como 1,5 kg). Ponto fora desse
+     padrão (ex.: "1.5" digitado) continua virando vírgula decimal —
+     "1,5" segue valendo 1,5.
+   - SEM corte silencioso de dígitos: a parte inteira não é mais
+     truncada em 4 dígitos (digitar 30000 virava 3000 sem avisar).
+     Valor acima do teto da espécie é sinalizado pelo vtWeightError
+     (mensagem sob o campo) e barrado no salvar, como no resto do app. */
 function vtWeightSanitize(raw) {
-  let s = String(raw == null ? '' : raw).replace(/\./g, ',').replace(/[^\d,]/g, '');
+  let s = String(raw == null ? '' : raw).replace(/[^\d.,]/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(s)) s = s.replace(/\./g, '');
+  else s = s.replace(/\./g, ',');
   const i = s.indexOf(',');
   if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/,/g, '').slice(0, 1);
-  const ip = i >= 0 ? s.slice(0, i) : s;
-  if (ip.length > 4) s = ip.slice(0, 4) + (i >= 0 ? s.slice(i) : '');
   return s;
 }
 function VtWeightField({ label, value, onChange, species, width, required, error }) {
@@ -260,6 +270,19 @@ function vtValidDateBR(v) {
   const dt = new Date(y, mo - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
 }
+/* p57 (achados 1-4 da QA p55): completude dos campos opcionais — a
+   regra é "se preencheu, preenche completo/válido"; vazio continua
+   livre (quem barra é o salvar, com estas MESMAS funções).
+   - VT_UFS/vtValidUF: as 27 UFs reais (a máscara 'uf' só garantia
+     2 letras quaisquer: "XX" passava).
+   - vtPhoneComplete: DDD + número = 10 (fixo) ou 11 (celular) dígitos.
+   - vtCepComplete: 8 dígitos. vtChipComplete: 15 dígitos (o padrão
+     que o próprio campo do microchip anuncia). */
+const VT_UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+function vtValidUF(v) { return VT_UFS.indexOf(String(v || '').trim().toUpperCase()) >= 0; }
+function vtPhoneComplete(v) { const d = onlyD(v); return d.length === 10 || d.length === 11; }
+function vtCepComplete(v) { return onlyD(v).length === 8; }
+function vtChipComplete(v) { return onlyD(v).length === 15; }
 
 const EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'uol.com.br', 'bol.com.br'];
 
@@ -285,6 +308,7 @@ function VtField({ label, value, onChange, mask, validate, type = 'text', placeh
     if (validate === 'cpf') state = validCPF(value);
     else if (validate === 'cnpj') state = validCNPJ(value);
     else if (validate === 'email') state = validEmail(value);
+    else if (validate === 'uf') state = vtValidUF(value);
   }
   return (
     <label className="vtf" style={width ? { width } : undefined}>
@@ -303,6 +327,7 @@ function VtField({ label, value, onChange, mask, validate, type = 'text', placeh
       {hint && !error && <span className="vtf-hint">{hint}</span>}
       {error && <span className="vtf-err">{error}</span>}
       {state === false && validate === 'email' && <span className="vtf-err">Email inválido</span>}
+      {state === false && validate === 'uf' && <span className="vtf-err">UF inválida</span>}
       {state === false && validate === 'cpf' && <span className="vtf-err">CPF inválido</span>}
       {state === false && validate === 'cnpj' && <span className="vtf-err">CNPJ inválido</span>}
     </label>
@@ -379,13 +404,13 @@ function VtDocField({ label, value, onChange, width, required, validate }) {
 }
 
 /* Campo WhatsApp com botão de abrir */
-function VtWhatsField({ label, value, onChange, width }) {
+function VtWhatsField({ label, value, onChange, width, error }) {
   const num = onlyD(value);
   return (
     <label className="vtf" style={width ? { width } : undefined}>
       <span className="vtf-label">{label}</span>
       <span className="vtf-inputwrap">
-        <input className="vtf-input" value={value || ''} placeholder="(00) 00000-0000"
+        <input className={`vtf-input${error ? ' invalid' : ''}`} value={value || ''} placeholder="(00) 00000-0000"
           onChange={(e) => onChange(maskPhone(e.target.value))} />
         <a className={`vtf-whats${num.length >= 10 ? '' : ' disabled'}`}
           href={num.length >= 10 ? `https://wa.me/55${num}` : undefined} target="_blank" rel="noreferrer"
@@ -393,6 +418,7 @@ function VtWhatsField({ label, value, onChange, width }) {
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15l-1.3 4.7 4.8-1.3A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.8.7.8-2.7-.2-.3A8 8 0 1 1 12 20zm4.4-5.6c-.2-.1-1.4-.7-1.6-.8s-.4-.1-.5.1-.6.8-.8 1-.3.2-.5.1a6.5 6.5 0 0 1-1.9-1.2 7.3 7.3 0 0 1-1.4-1.7c-.1-.2 0-.4.1-.5l.4-.4.2-.4a.5.5 0 0 0 0-.5l-.8-1.9c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11 11 0 0 0 4.3 3.8c2.6 1 2.6.7 3.1.7a2.5 2.5 0 0 0 1.7-1.2 2 2 0 0 0 .1-1.2c0-.1-.2-.2-.4-.3z" /></svg>
         </a>
       </span>
+      {error && <span className="vtf-err">{error}</span>}
     </label>
   );
 }
@@ -400,7 +426,7 @@ function VtWhatsField({ label, value, onChange, width }) {
 Object.assign(window, {
   maskCPF, maskCNPJ, maskPhone, maskCEP, maskDate, maskMoney, maskWeight, maskCRMV,
   maskDoc, maskUF, VtLimites,
-  validCPF, validCNPJ, validEmail, vtValidDateBR, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
+  validCPF, validCNPJ, validEmail, vtValidDateBR, vtValidUF, vtPhoneComplete, vtCepComplete, vtChipComplete, VT_UFS, onlyD, VtField, VtEmailField, VtWhatsField, VtDocField,
   vtMaskQty: maskQty, vtParseQty: parseQty, vtConteudo: conteudoOf,
   vtParseWeight, vtFormatWeight, vtWeightMax, vtWeightError, vtWeightSanitize, VtWeightField,
 });
