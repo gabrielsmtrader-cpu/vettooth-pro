@@ -17,7 +17,7 @@ window.VtAuth2 = (function () {
   var ACTIVE_CLINIC_KEY = 'vettooth:activeClinic';
   var PENDING_SIGNUP_KEY = 'vettooth:v2:pending-signup';
   var NS_PREFIX = 'vettooth:db:v2:'; // + clinicId → { workspace, syncMeta }
-  var MIN_PASSWORD = 10;
+  var MIN_PASSWORD = 6; // p40: alinhado à ordem do Gabriel (mínimo 6 em todo o app; a spec da p38 pedia 10)
 
   /* ── Flag (§2.1) ─────────────────────────────────────────── */
   window.VtAuthV2On = function () {
@@ -286,26 +286,128 @@ window.VtAuth2 = (function () {
     } catch (e) { return { ok: false, error: e.message }; }
   }
 
+
+  /* ── Validação do cadastro (p40) ───────────────────────────
+     Mesmas regras de VtStore.validateSignup (vt-auth.jsx). Este
+     arquivo é independente e carrega ANTES dele, então os
+     validadores são replicados aqui (defesa em profundidade: o
+     register() já validou antes de delegar para o signUp). */
+  var SIGNUP_SPECIALTIES_V2 = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  function onlyDigitsV2(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+  function validCelV2(v) {
+    if (/[^\d\s()\-+]/.test(String(v || ''))) return false; // letra não entra
+    var d = onlyDigitsV2(v);
+    if (d.length !== 11) return false;
+    var ddd = parseInt(d.slice(0, 2), 10);
+    return ddd >= 11 && ddd <= 99 && d.charAt(2) === '9';
+  }
+  function maskCelV2(v) {
+    var d = onlyDigitsV2(v).slice(0, 11);
+    if (d.length <= 10) return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+    return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+  }
+  function validCPFV2(v) {
+    var c = onlyDigitsV2(v);
+    if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+    var s = 0, r, i;
+    for (i = 0; i < 9; i++) s += parseInt(c[i], 10) * (10 - i);
+    r = (s * 10) % 11; if (r === 10) r = 0;
+    if (r !== parseInt(c[9], 10)) return false;
+    s = 0;
+    for (i = 0; i < 10; i++) s += parseInt(c[i], 10) * (11 - i);
+    r = (s * 10) % 11; if (r === 10) r = 0;
+    return r === parseInt(c[10], 10);
+  }
+  function validCNPJV2(v) {
+    var c = onlyDigitsV2(v);
+    if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+    function calc(base) {
+      var len = base.length - 7, sum = 0, i;
+      for (i = base.length; i >= 1; i--) {
+        sum += parseInt(base[base.length - i], 10) * len--;
+        if (len < 2) len = 9;
+      }
+      var r = sum % 11;
+      return r < 2 ? 0 : 11 - r;
+    }
+    var d1 = calc(c.slice(0, 12));
+    var d2 = calc(c.slice(0, 12) + d1);
+    return c === c.slice(0, 12) + '' + d1 + d2;
+  }
+  function maskDocV2(v) {
+    var d = onlyDigitsV2(v).slice(0, 14);
+    if (d.length <= 11) {
+      return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+    return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  function validDocV2(v) {
+    if (/[^\d\s.\/-]/.test(String(v || ''))) return false; // letra não entra
+    var d = onlyDigitsV2(v);
+    if (d.length === 11) return validCPFV2(d);
+    if (d.length === 14) return validCNPJV2(d);
+    return false;
+  }
+  function validateSignupV2(data) {
+    var name = String(data.name || '').trim();
+    if (!name) return { ok: false, error: 'Informe o seu nome.' };
+    if (name.length < 3 || name.length > 80 || !/^[\p{L}][\p{L}\s.'-]*$/u.test(name)) {
+      return { ok: false, error: 'Nome inválido: use de 3 a 80 caracteres, somente letras e espaços.' };
+    }
+    var clinic = String(data.clinic || '').trim();
+    if (clinic && (clinic.length < 2 || clinic.length > 80 || !/^[\p{L}\d][\p{L}\d\s&.'\/()-]*$/u.test(clinic))) {
+      return { ok: false, error: 'Nome da clínica inválido: use de 2 a 80 caracteres (letras, números e pontuação comum).' };
+    }
+    var key = norm(data.email);
+    if (!key) return { ok: false, error: 'Informe o seu e-mail.' };
+    if (key.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(key)) {
+      return { ok: false, error: 'E-mail inválido: confira o endereço (precisa de @ e de um domínio válido, ex.: nome@gmail.com).' };
+    }
+    if (!data.phone || !String(data.phone).trim()) return { ok: false, error: 'Informe o seu WhatsApp/celular.' };
+    if (!validCelV2(data.phone)) return { ok: false, error: 'WhatsApp inválido: informe um celular com DDD no formato (11) 99999-9999.' };
+    if (!data.password) return { ok: false, error: 'Informe uma senha.' };
+    if (String(data.password).length < MIN_PASSWORD) return { ok: false, error: 'A senha deve ter ao menos 6 caracteres.' };
+    var specialty = String(data.specialty || '').trim();
+    if (specialty && SIGNUP_SPECIALTIES_V2.indexOf(specialty) < 0) {
+      return { ok: false, error: 'Especialidade inválida: escolha uma opção da lista.' };
+    }
+    var crmvRaw = String(data.crmv || '').trim();
+    var crmv = onlyDigitsV2(crmvRaw);
+    if (!data.noCrmv) {
+      if (crmvRaw && /\D/.test(crmvRaw)) return { ok: false, error: 'CRMV inválido: use somente números (4 a 6 dígitos).' };
+      if (!crmv) return { ok: false, error: 'Informe o seu CRMV (somente números) ou marque a opção "Não tenho CRMV — cadastro de clínica".' };
+      if (!/^\d{4,6}$/.test(crmv)) return { ok: false, error: 'CRMV inválido: use somente números (4 a 6 dígitos).' };
+      var uf = String(data.crmvUF || '').trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(uf)) return { ok: false, error: 'Selecione a UF do CRMV.' };
+    }
+    if (!data.cpfCnpj || !String(data.cpfCnpj).trim()) return { ok: false, error: 'Informe o CPF ou CNPJ.' };
+    if (!validDocV2(data.cpfCnpj)) return { ok: false, error: 'CPF/CNPJ inválido: confira os números digitados.' };
+    return { ok: true };
+  }
+
   /* ── Cadastro / login ────────────────────────────────────── */
   async function signUp(input) {
     var sb = client();
     if (!sb) return noClient();
     var data = input || {};
-    var name = data.name || '';
-    var clinic = data.clinic || '';
+    var check = validateSignupV2(data);
+    if (!check.ok) return check;
+    var name = String(data.name || '').trim();
+    var clinic = String(data.clinic || '').trim();
     var key = norm(data.email);
     var password = data.password || '';
-    var phone = data.phone || '';
-    if (!name || !key || !password) return { ok: false, error: 'Preencha todos os campos.' };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key)) return { ok: false, error: 'Email inválido.' };
-    if (password.length < MIN_PASSWORD) return { ok: false, error: 'A senha deve ter ao menos 10 caracteres.' };
-    savePendingSignup({ email: key, name: name, clinic: clinic, tipo: 'clínica', phone: phone });
+    var phone = maskCelV2(data.phone || '');
+    var crmv = data.noCrmv ? '' : onlyDigitsV2(data.crmv);
+    var crmvUF = data.noCrmv ? '' : String(data.crmvUF || 'SP').trim().toUpperCase();
+    var specialty = String(data.specialty || '').trim();
+    var cpfCnpj = maskDocV2(data.cpfCnpj || '');
+    savePendingSignup({ email: key, name: name, clinic: clinic, tipo: 'clínica', phone: phone, crmv: crmv, crmvUF: crmvUF, specialty: specialty, cpfCnpj: cpfCnpj, noCrmv: !!data.noCrmv });
     var res;
     try {
       res = await sb.auth.signUp({
         email: key,
         password: password,
-        options: { data: { name: name, clinic: clinic, phone: phone } },
+        options: { data: { name: name, clinic: clinic, phone: phone, crmv: crmv, crmv_uf: crmvUF, specialty: specialty, cpf_cnpj: cpfCnpj } },
       });
     } catch (e) { return { ok: false, error: e.message }; }
     if (res.error) return { ok: false, error: res.error.message };
@@ -426,7 +528,7 @@ window.VtAuth2 = (function () {
     var sb = client();
     if (!sb) return noClient();
     if (!nova || nova.length < MIN_PASSWORD) {
-      return { ok: false, error: 'Nova senha precisa de 10+ caracteres.' };
+      return { ok: false, error: 'Nova senha precisa de ao menos 6 caracteres.' };
     }
     try {
       var res = await sb.auth.updateUser({ password: nova });
@@ -439,7 +541,7 @@ window.VtAuth2 = (function () {
     var sb = client();
     if (!sb) return noClient();
     if (!nova || nova.length < MIN_PASSWORD) {
-      return { ok: false, error: 'Nova senha precisa de 10+ caracteres.' };
+      return { ok: false, error: 'Nova senha precisa de ao menos 6 caracteres.' };
     }
     try {
       var sessRes = await sb.auth.getSession();

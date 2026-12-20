@@ -30,10 +30,36 @@ function PwBar({ pw }) {
   );
 }
 
+/* ── Máscaras do cadastro (p40) ──────────────────────────────
+   As máscaras oficiais vivem em vt-fields.jsx (window.maskPhone,
+   maskCPF, maskCNPJ — carregado antes desta tela) e são as mesmas
+   dos cadastros de clientes/pacientes. Os fallbacks abaixo só
+   existem para a tela nunca quebrar se a ordem de carga mudar;
+   a validação de verdade mora em VtStore.register(). */
+const onlyDigitsBR = (v) => String(v == null ? '' : v).replace(/\D/g, '');
+function maskPhoneBR(v) {
+  if (typeof window !== 'undefined' && window.maskPhone) return window.maskPhone(v);
+  const d = onlyDigitsBR(v).slice(0, 11);
+  if (d.length <= 10) return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+  return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+}
+function maskDocBR(v) {
+  const d = onlyDigitsBR(v).slice(0, 14);
+  if (d.length <= 11) return (typeof window !== 'undefined' && window.maskCPF) ? window.maskCPF(d) : d;
+  return (typeof window !== 'undefined' && window.maskCNPJ) ? window.maskCNPJ(d) : d;
+}
+function filterCRMV(v) { return onlyDigitsBR(v).slice(0, 6); }
+
 /* campo genérico */
-function AF({ label, type = 'text', value = '', onChange, placeholder, required, children }) {
+function AF({ label, type = 'text', value = '', onChange, placeholder, required, children, maxLength, inputMode, mask, disabled }) {
+  const applyMask = (raw) => {
+    if (mask === 'phone') return maskPhoneBR(raw);
+    if (mask === 'doc') return maskDocBR(raw);
+    if (mask === 'crmv') return filterCRMV(raw);
+    return raw;
+  };
   return (
-    <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
+    <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12, opacity: disabled ? 0.55 : 1 }}>
       <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>
         {label}{required && <i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i>}
       </span>
@@ -41,8 +67,11 @@ function AF({ label, type = 'text', value = '', onChange, placeholder, required,
         className="vtf-input"
         type={type}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(applyMask(e.target.value))}
         placeholder={placeholder}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        disabled={disabled}
         style={{ padding: '11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit', background: '#fff', transition: 'border .15s' }}
         onFocus={(e) => e.target.style.borderColor = 'var(--teal)'}
         onBlur={(e) => e.target.style.borderColor = 'var(--line)'}
@@ -64,6 +93,14 @@ function AuthScreen({ onAuthed }) {
   const [linkSent, setLinkSent] = vtUseState(false); // v2: link de redefinição enviado
 
   const s = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErr(''); };
+
+  /* p40: e-mail usa o VtEmailField (mesma lista de domínios dos
+     cadastros de clientes/pacientes); docBad sinaliza CPF/CNPJ com
+     tamanho completo mas dígito verificador errado. */
+  const EmailFieldC = (typeof window !== 'undefined' && window.VtEmailField) || null;
+  const docDigits = onlyDigitsBR(f.cpfcnpj || '');
+  const docBad = (docDigits.length === 11 && typeof window !== 'undefined' && window.validCPF && !window.validCPF(docDigits))
+    || (docDigits.length === 14 && typeof window !== 'undefined' && window.validCNPJ && !window.validCNPJ(docDigits));
 
   /* ── SUBMIT LOGIN ── */
   const doLogin = () => {
@@ -88,21 +125,26 @@ function AuthScreen({ onAuthed }) {
 
   /* ── SUBMIT CADASTRO ── */
   const doSignup = () => {
-    if (!f.name || !f.email || !f.password) return setErr('Preencha todos os campos obrigatórios.');
-    if (V2 && f.password.length < 10) return setErr('A senha deve ter ao menos 10 caracteres.');
+    /* p40: o cadastro inteiro é validado pela MESMA função que o
+       VtStore.register() usa (validateSignup) e o register grava
+       todos os campos de uma vez — acabou o updateProfile posterior
+       sem validação, que era quem salvava os dados profissionais. */
+    const payload = {
+      name: f.name || '', clinic: f.clinic || '', email: f.email || '',
+      password: f.password || '', phone: f.phone || '',
+      specialty: f.specialty || 'Odontologia Veterinária',
+      crmv: f.crmv || '', crmvUF: f.crmvuf || 'SP',
+      cpfCnpj: f.cpfcnpj || '', noCrmv: !!f.noCrmv,
+    };
+    const check = window.VtStore.validateSignup ? window.VtStore.validateSignup(payload) : { ok: true };
+    if (!check.ok) return setErr(check.error);
     if (f.password !== f.password2 && f.password2) return setErr('As senhas não conferem.');
     if (!f.acceptTerms) return setErr('Aceite os termos de uso para continuar.');
     setLoad(true);
     setTimeout(async () => {
-      const r = await window.VtStore.register({
-        name: f.name, clinic: f.clinic, email: f.email,
-        password: f.password,
-        ...(V2 ? { phone: f.phone || '' } : {}),
-      });
+      const r = await window.VtStore.register(payload);
       if (!r.ok) { setLoad(false); return setErr(r.error); }
       if (V2 && r.needsConfirm) { setLoad(false); setMode('confirm'); return; }
-      /* salvar campos extras no perfil */
-      await window.VtStore.updateProfile({ crmv: f.crmv || '', crmvUF: f.crmvuf || 'SP', phone: f.phone || '', specialty: f.specialty || 'Odontologia Veterinária' });
       window.VtStore.migrate();
       setLoad(false);
       onAuthed(r.user);
@@ -131,7 +173,7 @@ function AuthScreen({ onAuthed }) {
 
   /* ── NOVA SENHA — retorno do link de recuperação (v2) ── */
   const doRecovery = async () => {
-    if (!f.newPw || f.newPw.length < 10) return setErr('A nova senha deve ter ao menos 10 caracteres.');
+    if (!f.newPw || f.newPw.length < 6) return setErr('A nova senha deve ter ao menos 6 caracteres.');
     if (f.newPw2 && f.newPw !== f.newPw2) return setErr('As senhas não conferem.');
     setLoad(true);
     const r = await window.VtStore.updatePassword(f.newPw || '');
@@ -254,7 +296,7 @@ function AuthScreen({ onAuthed }) {
           <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
             <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Nova senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
             <span style={{ position: 'relative', display: 'flex' }}>
-              <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 10 caracteres"
+              <input type={showPw ? 'text' : 'password'} value={f.newPw || ''} onChange={(e) => s('newPw')(e.target.value)} placeholder="Mínimo 6 caracteres"
                 style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
               <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
             </span>
@@ -342,7 +384,7 @@ function AuthScreen({ onAuthed }) {
   );
 
   /* ──────────────────── TELA DE CADASTRO (2 etapas) ──────────────────── */
-  const specialties = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  const specialties = (typeof window !== 'undefined' && window.VtSpecialties) || ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
 
   return (
     <div className="vt-auth">
@@ -370,15 +412,19 @@ function AuthScreen({ onAuthed }) {
 
           {step === 1 && (
             <>
-              <AF label="Nome completo" value={f.name || ''} onChange={s('name')} placeholder="Dr(a). Nome Sobrenome" required />
-              <AF label="Nome da clínica" value={f.clinic || ''} onChange={s('clinic')} placeholder="Nome da sua clínica" />
-              <AF label="Email profissional" type="email" value={f.email || ''} onChange={s('email')} placeholder="seu@email.com" required />
-              <AF label="WhatsApp / Celular" type="tel" value={f.phone || ''} onChange={s('phone')} placeholder="(11) 99999-9999" />
+              <AF label="Nome completo" value={f.name || ''} onChange={s('name')} placeholder="Dr(a). Nome Sobrenome" required maxLength={80} />
+              <AF label="Nome da clínica" value={f.clinic || ''} onChange={s('clinic')} placeholder="Nome da sua clínica (opcional)" maxLength={80} />
+              {EmailFieldC ? (
+                <EmailFieldC label="Email profissional" value={f.email || ''} onChange={s('email')} required />
+              ) : (
+                <AF label="Email profissional" type="email" value={f.email || ''} onChange={s('email')} placeholder="seu@email.com" required />
+              )}
+              <AF label="WhatsApp / Celular" type="tel" mask="phone" inputMode="tel" value={f.phone || ''} onChange={s('phone')} placeholder="(11) 99999-9999" required />
 
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 4 }}>
                 <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Senha<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <span style={{ position: 'relative', display: 'flex' }}>
-                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} onChange={(e) => s('password')(e.target.value)} placeholder={V2 ? "Mínimo 10 caracteres" : "Mínimo 6 caracteres"}
+                  <input type={showPw ? 'text' : 'password'} value={f.password || ''} onChange={(e) => s('password')(e.target.value)} placeholder="Mínimo 6 caracteres"
                     style={{ flex: 1, padding: '11px 46px 11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit' }} />
                   <button type="button" onClick={() => setShowPw(!showPw)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', fontSize: 16, cursor: 'pointer' }}>{showPw ? '🙈' : '👁️'}</button>
                 </span>
@@ -388,10 +434,10 @@ function AuthScreen({ onAuthed }) {
               {err && <div className="vt-auth-err" style={{ marginBottom: 12 }}>{err}</div>}
 
               <button className="vt-auth-submit" style={{ marginTop: 16 }} onClick={() => {
-                if (!f.name || !f.email || !f.password) return setErr('Preencha nome, email e senha.');
-                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return setErr('Email inválido.');
-                if (V2 && f.password.length < 10) return setErr('A senha deve ter ao menos 10 caracteres.');
-                if (pwStrength(f.password) < 2) return setErr(V2 ? 'Use uma senha mais forte (mín. 10 caracteres com letras e números).' : 'Use uma senha mais forte (mín. 6 caracteres com letras e números).');
+                const check1 = window.VtStore.validateSignup
+                  ? window.VtStore.validateSignup({ name: f.name || '', clinic: f.clinic || '', email: f.email || '', phone: f.phone || '', password: f.password || '' }, 'passo1')
+                  : { ok: true };
+                if (!check1.ok) return setErr(check1.error);
                 setErr(''); setStep(2);
               }}>Próximo →</button>
 
@@ -404,7 +450,7 @@ function AuthScreen({ onAuthed }) {
           {step === 2 && (
             <>
               <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
-                <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Especialidade</span>
+                <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>Especialidade<i className="vtf-req" style={{ color: 'var(--teal)', marginLeft: 2, fontStyle: 'normal' }}>*</i></span>
                 <select value={f.specialty || 'Odontologia Veterinária'} onChange={(e) => s('specialty')(e.target.value)}
                   style={{ padding: '11px 14px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit', background: '#fff' }}>
                   {specialties.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
@@ -413,18 +459,28 @@ function AuthScreen({ onAuthed }) {
 
               <div style={{ display: 'flex', gap: 10 }}>
                 <div style={{ flex: 2 }}>
-                  <AF label="CRMV" value={f.crmv || ''} onChange={s('crmv')} placeholder="12345" />
+                  <AF label="CRMV (só números)" mask="crmv" inputMode="numeric" value={f.crmv || ''} onChange={s('crmv')} placeholder="12345" required={!f.noCrmv} disabled={!!f.noCrmv} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12 }}>
+                  <label className="vtf" style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 12, opacity: f.noCrmv ? 0.55 : 1 }}>
                     <span className="vtf-label" style={{ fontSize: 13, fontWeight: 700 }}>UF</span>
-                    <select value={f.crmvuf || 'SP'} onChange={(e) => s('crmvuf')(e.target.value)}
+                    <select value={f.crmvuf || 'SP'} onChange={(e) => s('crmvuf')(e.target.value)} disabled={!!f.noCrmv}
                       style={{ padding: '11px 10px', borderRadius: 10, border: '1.5px solid var(--line)', fontSize: 14, fontFamily: 'inherit', background: '#fff' }}>
                       {['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'].map((uf) => <option key={uf}>{uf}</option>)}
                     </select>
                   </label>
                 </div>
               </div>
+
+              <label className="vt-check-inline" style={{ margin: '0 0 14px', display: 'flex', alignItems: 'flex-start', gap: 9, cursor: 'pointer' }}>
+                <input type="checkbox" checked={!!f.noCrmv} onChange={(e) => { s('noCrmv')(e.target.checked); if (e.target.checked) s('crmv')(''); }} style={{ accentColor: 'var(--teal)', marginTop: 2, flexShrink: 0 }} />
+                <span style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
+                  Não tenho CRMV — <b style={{ color: 'var(--teal-d)' }}>cadastro de clínica</b> (o CPF/CNPJ continua obrigatório)
+                </span>
+              </label>
+
+              <AF label="CPF ou CNPJ" mask="doc" inputMode="numeric" value={f.cpfcnpj || ''} onChange={s('cpfcnpj')} placeholder="000.000.000-00 ou 00.000.000/0000-00" required />
+              {docBad && <div style={{ color: '#b23a28', fontSize: 12.5, fontWeight: 600, margin: '-6px 0 12px' }}>CPF/CNPJ inválido — confira os números digitados.</div>}
 
               <label className="vt-check-inline" style={{ margin: '0 0 16px', display: 'flex', alignItems: 'flex-start', gap: 9, cursor: 'pointer' }}>
                 <input type="checkbox" checked={!!f.acceptTerms} onChange={(e) => s('acceptTerms')(e.target.checked)} style={{ accentColor: 'var(--teal)', marginTop: 2, flexShrink: 0 }} />

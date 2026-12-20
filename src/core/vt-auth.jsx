@@ -147,6 +147,157 @@ window.VtStore = (function () {
 
   const norm = (email) => (email || '').trim().toLowerCase();
 
+  /* ── Validação do cadastro (p40) ─────────────────────────────
+     Regra ÚNICA da tela e da função: o que a tela de "Criar conta"
+     aceita é exatamente o que register() aceita — a tela usa esta
+     mesma validateSignup para liberar cada passo. Antes, o cadastro
+     aceitava nome infinito e qualquer texto em tudo, e o telefone
+     nem era gravado pelo register(). Os validadores de documento
+     replicam o algoritmo de validCPF/validCNPJ de vt-fields.jsx
+     para a regra valer aqui sem depender da ordem de carga dos
+     scripts. Parâmetros registrados em rodadaCadastroValidacao/
+     AUDITORIA.md (nome 3–80 só letras; clínica opcional 2–80;
+     WhatsApp = celular BR 11 dígitos com 9; senha mín. 6; CRMV
+     4–6 dígitos ou alternativa de clínica; CPF/CNPJ sempre
+     obrigatório, com dígitos verificadores). */
+  const SIGNUP_SPECIALTIES = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  window.VtSpecialties = SIGNUP_SPECIALTIES;
+
+  const onlyDigits = (v) => String(v == null ? '' : v).replace(/\D/g, '');
+
+  function validSignupName(v) {
+    const s = String(v || '').trim();
+    if (s.length < 3 || s.length > 80) return false;
+    return /^[\p{L}][\p{L}\s.'-]*$/u.test(s);
+  }
+  function validSignupClinic(v) {
+    const s = String(v || '').trim();
+    if (!s) return true; // clínica é opcional
+    if (s.length < 2 || s.length > 80) return false;
+    return /^[\p{L}\d][\p{L}\d\s&.'\/()-]*$/u.test(s);
+  }
+  function validSignupEmail(v) {
+    const s = String(v || '').trim();
+    if (!s || s.length > 254) return false;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+  }
+  function validCelBR(v) {
+    if (/[^\d\s()\-+]/.test(String(v || ''))) return false; // letra não entra
+    const d = onlyDigits(v);
+    if (d.length !== 11) return false;
+    const ddd = parseInt(d.slice(0, 2), 10);
+    if (!(ddd >= 11 && ddd <= 99)) return false;
+    return d.charAt(2) === '9'; // celular: assinante 9XXXX-XXXX
+  }
+  function maskCelBR(v) { // mesma máscara de maskPhone (vt-fields)
+    const d = onlyDigits(v).slice(0, 11);
+    if (d.length <= 10) {
+      return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+    }
+    return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+  }
+  function validCPFDoc(v) { // mesmo algoritmo de validCPF (vt-fields)
+    const c = onlyDigits(v);
+    if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+    let s = 0;
+    for (let i = 0; i < 9; i++) s += parseInt(c[i], 10) * (10 - i);
+    let r = (s * 10) % 11; if (r === 10) r = 0;
+    if (r !== parseInt(c[9], 10)) return false;
+    s = 0;
+    for (let i = 0; i < 10; i++) s += parseInt(c[i], 10) * (11 - i);
+    r = (s * 10) % 11; if (r === 10) r = 0;
+    return r === parseInt(c[10], 10);
+  }
+  function validCNPJDoc(v) { // mesmo algoritmo de validCNPJ (vt-fields)
+    const c = onlyDigits(v);
+    if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+    const calc = (base) => {
+      let len = base.length - 7, sum = 0;
+      for (let i = base.length; i >= 1; i--) {
+        sum += parseInt(base[base.length - i], 10) * len--;
+        if (len < 2) len = 9;
+      }
+      const r = sum % 11;
+      return r < 2 ? 0 : 11 - r;
+    };
+    const d1 = calc(c.slice(0, 12));
+    const d2 = calc(c.slice(0, 12) + d1);
+    return c === c.slice(0, 12) + '' + d1 + d2;
+  }
+  function maskDocBR(v) { // máscara por tamanho: CPF ou CNPJ (vt-fields)
+    const d = onlyDigits(v).slice(0, 14);
+    if (d.length <= 11) {
+      return d
+        .replace(/^(\d{3})(\d)/, '$1.$2')
+        .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+    return d
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  function validDocBR(v) {
+    if (/[^\d\s.\/-]/.test(String(v || ''))) return false; // letra não entra
+    const d = onlyDigits(v);
+    if (d.length === 11) return validCPFDoc(d);
+    if (d.length === 14) return validCNPJDoc(d);
+    return false;
+  }
+
+  // fase 'passo1' valida só os dados básicos; sem fase, valida tudo.
+  function validateSignup(d, fase) {
+    const data = d || {};
+    const name = String(data.name || '').trim();
+    if (!name) return { ok: false, error: 'Informe o seu nome.' };
+    if (!validSignupName(name)) return { ok: false, error: 'Nome inválido: use de 3 a 80 caracteres, somente letras e espaços.' };
+    const clinic = String(data.clinic || '').trim();
+    if (clinic && !validSignupClinic(clinic)) return { ok: false, error: 'Nome da clínica inválido: use de 2 a 80 caracteres (letras, números e pontuação comum).' };
+    const email = norm(data.email);
+    if (!email) return { ok: false, error: 'Informe o seu e-mail.' };
+    if (!validSignupEmail(email)) return { ok: false, error: 'E-mail inválido: confira o endereço (precisa de @ e de um domínio válido, ex.: nome@gmail.com).' };
+    if (!data.phone || !String(data.phone).trim()) return { ok: false, error: 'Informe o seu WhatsApp/celular.' };
+    if (!validCelBR(data.phone)) return { ok: false, error: 'WhatsApp inválido: informe um celular com DDD no formato (11) 99999-9999.' };
+    if (!data.password) return { ok: false, error: 'Informe uma senha.' };
+    if (String(data.password).length < 6) return { ok: false, error: 'A senha deve ter ao menos 6 caracteres.' };
+    if (fase === 'passo1') return { ok: true };
+    const specialty = String(data.specialty || '').trim();
+    if (specialty && SIGNUP_SPECIALTIES.indexOf(specialty) < 0) return { ok: false, error: 'Especialidade inválida: escolha uma opção da lista.' };
+    const noCrmv = !!data.noCrmv;
+    const crmvRaw = String(data.crmv || '').trim();
+    const crmv = onlyDigits(crmvRaw);
+    if (!noCrmv) {
+      if (crmvRaw && /\D/.test(crmvRaw)) return { ok: false, error: 'CRMV inválido: use somente números (4 a 6 dígitos).' };
+      if (!crmv) return { ok: false, error: 'Informe o seu CRMV (somente números) ou marque a opção "Não tenho CRMV — cadastro de clínica".' };
+      if (!/^\d{4,6}$/.test(crmv)) return { ok: false, error: 'CRMV inválido: use somente números (4 a 6 dígitos).' };
+      const uf = String(data.crmvUF || '').trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(uf)) return { ok: false, error: 'Selecione a UF do CRMV.' };
+    }
+    if (!data.cpfCnpj || !String(data.cpfCnpj).trim()) return { ok: false, error: 'Informe o CPF ou CNPJ.' };
+    if (!validDocBR(data.cpfCnpj)) return { ok: false, error: 'CPF/CNPJ inválido: confira os números digitados.' };
+    return { ok: true };
+  }
+
+  // Normaliza o que será gravado: nome/clínica sem espaços extras,
+  // telefone e documento com a máscara oficial, CRMV só dígitos.
+  function normalizeSignup(d) {
+    const data = d || {};
+    const noCrmv = !!data.noCrmv;
+    return {
+      name: String(data.name || '').trim(),
+      clinic: String(data.clinic || '').trim(),
+      email: norm(data.email),
+      password: data.password || '',
+      phone: maskCelBR(data.phone || ''),
+      specialty: String(data.specialty || '').trim(),
+      crmv: noCrmv ? '' : onlyDigits(data.crmv),
+      crmvUF: noCrmv ? '' : String(data.crmvUF || 'SP').trim().toUpperCase(),
+      cpfCnpj: maskDocBR(data.cpfCnpj || ''),
+      noCrmv,
+    };
+  }
+
   function hasRemoteDB() {
     return !!(window.vtDB && window.vtDB.from);
   }
@@ -190,6 +341,7 @@ window.VtStore = (function () {
       crmv: u.crmv || '',
       crmvUF: u.crmv_uf || '',
       phone: u.phone || '',
+      cpfCnpj: u.cpf_cnpj || u.cpfCnpj || '',
       specialty: u.specialty || '',
       createdAt: u.created_at ? new Date(u.created_at).getTime() : Date.now(),
       resetCode: u.reset_code || undefined,
@@ -202,9 +354,18 @@ window.VtStore = (function () {
     return error && (error.code === '23505' || /duplicate key value|usuarios_app_pkey/i.test(msg));
   }
 
+  // usuarios_app ainda não tem a coluna cpf_cnpj (SQL da p40 não
+  // aplicado): o erro do PostgREST cita a coluna. Nesse caso o
+  // cadastro é refeito SEM o documento — ele fica no registro local
+  // e nada quebra; criada a coluna, o espelho grava sozinho.
+  function isMissingDocColumnError(error) {
+    const msg = (error && (error.message || error.details || String(error))) || '';
+    return /cpf_cnpj/i.test(msg);
+  }
+
   async function remoteCreateUser(u, opts) {
     if (!hasRemoteDB()) return;
-    const { error } = await window.vtDB.from('usuarios_app').upsert({
+    const payload = {
       email: u.email,
       name: u.name,
       clinic: u.clinic || '',
@@ -216,9 +377,15 @@ window.VtStore = (function () {
       phone: u.phone || '',
       specialty: u.specialty || '',
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'email' });
-    if (error && opts && opts.ignoreDuplicate && isDuplicateUserError(error)) return;
-    if (error) throw error;
+    };
+    if (u.cpfCnpj) payload.cpf_cnpj = u.cpfCnpj;
+    let result = await window.vtDB.from('usuarios_app').upsert(payload, { onConflict: 'email' });
+    if (result.error && payload.cpf_cnpj && isMissingDocColumnError(result.error)) {
+      delete payload.cpf_cnpj;
+      result = await window.vtDB.from('usuarios_app').upsert(payload, { onConflict: 'email' });
+    }
+    if (result.error && opts && opts.ignoreDuplicate && isDuplicateUserError(result.error)) return;
+    if (result.error) throw result.error;
   }
 
   async function remoteUpdateUser(email, patch) {
@@ -232,21 +399,35 @@ window.VtStore = (function () {
     if ('crmv' in patch) out.crmv = patch.crmv;
     if ('crmvUF' in patch) out.crmv_uf = patch.crmvUF;
     if ('phone' in patch) out.phone = patch.phone;
+    if ('cpfCnpj' in patch) out.cpf_cnpj = patch.cpfCnpj || null;
     if ('specialty' in patch) out.specialty = patch.specialty;
     if ('resetCode' in patch) out.reset_code = patch.resetCode || null;
     if ('resetAt' in patch) out.reset_at = patch.resetAt ? new Date(patch.resetAt).toISOString() : null;
     out.updated_at = new Date().toISOString();
-    const { error } = await window.vtDB.from('usuarios_app').update(out).eq('email', email);
-    if (error) throw error;
+    let updResult = await window.vtDB.from('usuarios_app').update(out).eq('email', email);
+    if (updResult.error && 'cpf_cnpj' in out && isMissingDocColumnError(updResult.error)) {
+      delete out.cpf_cnpj;
+      updResult = await window.vtDB.from('usuarios_app').update(out).eq('email', email);
+    }
+    if (updResult.error) throw updResult.error;
   }
 
-  async function register({ name, clinic, email, password, phone }) {
-    if (window.VtAuthV2On && window.VtAuthV2On()) return window.VtAuth2.signUp({ name, clinic, email, password, phone });
+  async function register(input) {
+    const data = input || {};
+    // p40: a validação roda ANTES de qualquer caminho (legado ou
+    // auth v2) — nenhum chamador cria cadastro inválido.
+    const check = validateSignup(data);
+    if (!check.ok) return check;
+    const n = normalizeSignup(data);
+    if (window.VtAuthV2On && window.VtAuthV2On()) {
+      return window.VtAuth2.signUp({
+        name: n.name, clinic: n.clinic, email: n.email, password: n.password,
+        phone: n.phone, crmv: n.crmv, crmvUF: n.crmvUF, specialty: n.specialty,
+        cpfCnpj: n.cpfCnpj, noCrmv: n.noCrmv,
+      });
+    }
     const db = loadDB();
-    const key = norm(email);
-    if (!name || !email || !password) return { ok: false, error: 'Preencha todos os campos.' };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key)) return { ok: false, error: 'Email inválido.' };
-    if (password.length < 6) return { ok: false, error: 'A senha deve ter ao menos 6 caracteres.' };
+    const key = n.email;
     await waitRemoteDB();
     try {
       const remote = await remoteGetUser(key);
@@ -255,7 +436,11 @@ window.VtStore = (function () {
       return { ok: false, error: 'Não foi possível verificar o cadastro no Supabase: ' + e.message };
     }
     if (db.users[key]) return { ok: false, error: 'Este email já possui cadastro neste navegador. Tente entrar ou redefinir a senha.' };
-    db.users[key] = { name, clinic: clinic || '', email: key, pass: hash(password), perms: ['Administrador'], createdAt: Date.now() };
+    db.users[key] = {
+      name: n.name, clinic: n.clinic, email: key, pass: hash(n.password),
+      perms: ['Administrador'], phone: n.phone, crmv: n.crmv, crmvUF: n.crmvUF,
+      specialty: n.specialty, cpfCnpj: n.cpfCnpj, createdAt: Date.now(),
+    };
     db.data[key] = emptyData();
     saveDB(db);
     setSession(key);
@@ -324,7 +509,7 @@ window.VtStore = (function () {
     return { ok: true, user: publicUser(u) };
   }
 
-  function publicUser(u) { return { name: u.name, clinic: u.clinic, email: u.email, perms: u.perms || ['Administrador'], avatar: u.avatar || '', crmv: u.crmv || '', crmvUF: u.crmvUF || '' }; }
+  function publicUser(u) { return { name: u.name, clinic: u.clinic, email: u.email, perms: u.perms || ['Administrador'], avatar: u.avatar || '', crmv: u.crmv || '', crmvUF: u.crmvUF || '', phone: u.phone || '', specialty: u.specialty || '' }; }
 
   // workspace vazio — começa só com os dados reais do próprio usuário
   function emptyData() {
@@ -570,5 +755,5 @@ window.VtStore = (function () {
     clearSession();
   }
 
-  return { register, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
+  return { register, validateSignup, login, loginGoogle, logout, currentUser, getData, setData, repairData, exportData, importData, changePassword, updatePassword, updateProfile, requestReset, confirmReset, migrate, saveError, _loadDB: loadDB, _normalizeData: normalizeData };
 })();
