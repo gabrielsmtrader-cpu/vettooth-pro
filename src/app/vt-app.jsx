@@ -487,8 +487,9 @@ function vtIsCancel(s)  { return s === 'arquivado' || s === 'cancelado'; }
        receitas pagas com data de PAGAMENTO (paidAt || date) no mês,
        lançadas quando forem; custoMes = custos pagos com pagamento
        no mês. Faturado/pendente seguem por competência (date).
-     - ticket médio = média das receitas do período selecionado
-       (start..end); nunca de todos os tempos.
+     - ticket médio = ticket ÚNICO da p67: Σ receitas PAGAS do
+       período (start..end) ÷ nº de ATENDIMENTOS PAGOS distintos
+       (por atId; sem atId conta 1); pendente/cancelado fora.
      - taxa de retorno = pacientes com >1 atendimento no período /
        pacientes com atendimento no período (numerador e denominador
        no MESMO período; cancelado/arquivado não contam).
@@ -526,8 +527,14 @@ window.vtKpiCalc = function (input) {
   const fatMesPendente = recMes.filter((t) => t.status === 'pendente').reduce((s, t) => s + vtTxVal(t), 0);
   const custoMes = tx.filter((t) => vtIsCusto(t) && (t.status === 'pago' || t.status === 'recebido') && vtTxPagoISO(t).slice(0, 7) === ym).reduce((s, t) => s + vtTxVal(t), 0);
   const recPeriodo = rec.filter((t) => { const iso = vtTxISO(t); return iso >= start && iso <= end; });
-  const ticketN = recPeriodo.length;
-  const ticket = ticketN ? recPeriodo.reduce((s, t) => s + vtTxVal(t), 0) / ticketN : 0;
+  /* Rodada Bloco 1 (p67): ticket ÚNICO — mesma fórmula do canônico
+     (VtFlow.ticketMedioInfo): só receitas pagas ÷ atendimentos
+     pagos distintos por atId (sem atId conta 1). */
+  const pagasPeriodo = recPeriodo.filter((t) => t.status === 'pago' || t.status === 'recebido');
+  const atsPagosK = {}; let avulsosK = 0;
+  pagasPeriodo.forEach((t) => { if (t.atId) atsPagosK[t.atId] = 1; else avulsosK++; });
+  const ticketN = Object.keys(atsPagosK).length + avulsosK;
+  const ticket = ticketN ? Math.round((pagasPeriodo.reduce((s, t) => s + vtTxVal(t), 0) / ticketN) * 100) / 100 : 0;
   const atsPeriodo = ats.filter((a) => !vtIsCancel(a.status) && (() => { const iso = vtAtISO(a); return iso >= start && iso <= end; })());
   const porPaciente = {};
   atsPeriodo.forEach((a) => { if (a.patientId) porPaciente[a.patientId] = (porPaciente[a.patientId] || 0) + 1; });
@@ -709,7 +716,7 @@ function Dashboard({ setActive }) {
     { icon: 'paw', label: 'Pacientes ativos', value: String(patients.filter((p) => p.status !== 'Óbito').length), sub: `${patients.length} cadastrados`, go: 'pacientes' },
     { icon: 'dollar', label: 'Faturamento do mês', value: money(fatMes), sub: `Custos: ${money(custoMes)} · Pago: ${money(fatMesPago)} · Pendente: ${money(fatMesPendente)}`, go: 'financas' },
     { icon: 'dollar', label: 'Recebido hoje', value: money(recebHoje), sub: aReceber > 0 ? `${money(aReceber)} pendente` : 'Sem pendências', go: 'financas' },
-    { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${kpi.ticketN} lançamentos no mês`, go: 'financas' },
+    { icon: 'receipt', label: 'Ticket médio', value: money(ticket), sub: `${kpi.ticketN} atendimento(s) pago(s) no mês`, go: 'financas' },
     { icon: 'tooth', label: 'Procedimentos/mês', value: String(procMes), sub: `${procMes} finalizados no mês`, go: 'atendimentos' },
     { icon: 'chart', label: 'Taxa de retorno', value: taxaRetorno + '%', sub: `${comRetorno} de ${retornoDen} pacientes no mês`, go: 'relatorios' },
     { icon: 'box', label: 'Estoque crítico', value: String(lowStock.length), sub: itensCrit.length > 0 ? `${itensCrit.length} zerado(s)` : 'Verifique itens', go: 'insumos' },

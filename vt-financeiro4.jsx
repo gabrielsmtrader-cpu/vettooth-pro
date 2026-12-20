@@ -452,8 +452,8 @@ function ContasPagarForm({ data, cats, onClose, onSave }) {
    separado de Recebido (baixado) e Investimento — SEM uma
    segunda contabilidade: TODAS as linhas saem da função pura
    f4AnoLinhas, nas bases que as outras telas já usam:
-   - Faturado  = receitas com date no mês, todos os status
-     (= VtFlow.calcularTotais.fatMes do mês);
+   - Faturado  = receitas com date no mês, SEM cancelados (p67:
+     = VtFlow.calcularTotais.fatMes do mês, pagos + pendentes);
    - Recebido  = receitas pago/recebido (competência: bucket
      por date; caixa: bucket paidAt||date — que a Rodada
      Financeiro Real (p35) unificou com o fatMesPago do KPI:
@@ -471,8 +471,15 @@ function f4R2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 function f4IsReceita(t) { return !!(t && (t.kind === 'receita' || t.type === 'entrada')); }
 function f4IsCusto(t) { return !!(t && (t.kind === 'custo' || t.type === 'saida')); }
 function f4MesBucket(t, caixa) {
-  const iso = (caixa ? (t.paidAt || t.date || '') : (t.date || t.paidAt || '')).slice(0, 10);
-  return /^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : '';
+  /* Rodada Bloco 1 (p67): normaliza a data ANTES de fatiar — data
+     legada em formato BR ('15/07/2026') não casava o regex ISO e o
+     lançamento SUMIA da DRE (bucket ''). Mesmo espírito do
+     txISOData do núcleo: ISO passa, dd/mm/aaaa vira aaaa-mm. */
+  const raw = String((caixa ? (t.paidAt || t.date || '') : (t.date || t.paidAt || '')) || '');
+  const iso = raw.slice(0, 10);
+  if (/^\d{4}-\d{2}/.test(iso)) return iso.slice(0, 7);
+  const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? (m[3] + '-' + m[2]) : '';
 }
 function f4EhInvestimento(t) {
   const c = String((t && t.cat) || '').trim().toLowerCase();
@@ -488,6 +495,10 @@ function f4AnoLinhas(tx, ano, regime) {
       if (!t) return;
       const v = Number(t.value || t.val || 0);
       if (f4IsReceita(t)) {
+        /* Rodada Bloco 1 (p67): cancelado FORA do Faturado — a DRE
+           somava "todos os status" e divergia do KPI do app
+           (calcularTotais: fatMes = pagos + pendentes). */
+        if (t.status === 'cancelado') return;
         if (f4MesBucket(t, false) === mk) {
           faturado += v;
           if ((t.status === 'pago' || t.status === 'recebido') && f4MesBucket(t, caixa) === mk) recebido += v;
@@ -495,6 +506,7 @@ function f4AnoLinhas(tx, ano, regime) {
           recebido += v;
         }
       } else if (f4IsCusto(t)) {
+        if (t.status === 'cancelado') return;
         const pago = t.status === 'pago' || t.status === 'recebido';
         const entra = caixa ? (pago && f4MesBucket(t, true) === mk) : (f4MesBucket(t, false) === mk);
         if (entra) { custo += v; if (f4EhInvestimento(t)) investimento += v; }
@@ -794,7 +806,7 @@ function AReceberV4() {
       </div>
       {items.map((t) => (
         <div key={t.id} className="fin-item">
-          <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {f4Fmt((t.date || '').slice(0, 10))}{t.parcelas ? ` · ${t.parcelas}x` : ''}{t.method ? ` · ${methodLabel(t)}` : ''}</i></span>
+          <span className="desc"><b>{t.desc}</b><i>{t.cat} · lançado {f4Fmt((t.date || '').slice(0, 10))}{(t.status === 'pago' || t.status === 'recebido') && t.parcelas ? ` · ${t.parcelas}x` : ''}{(t.status === 'pago' || t.status === 'recebido') && t.method ? ` · ${methodLabel(t)}` : ''}</i></span>
           <span className="fin-tagm pend">Pendente</span>
           <span className="fin-amt down">{f4Money(t.value || t.val || 0)}</span>
           <button className="fin-baixa" onClick={() => openModal(t)}>Dar baixa</button>

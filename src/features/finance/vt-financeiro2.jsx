@@ -138,10 +138,30 @@ function ReceitasTab({ fin, save }) {
   const total = list.filter((t) => t.status !== 'cancelado').reduce((s, t) => s + t.value, 0);
   const saveTx = (tx) => {
     const exists = tx.id && fin.tx.some((t) => t.id === tx.id);
-    save({ ...fin, tx: exists ? fin.tx.map((t) => t.id === tx.id ? tx : t) : [tx, ...fin.tx] });
+    /* Rodada Bloco 1 (p67): editar PRESERVA os vínculos do
+       lançamento ({ ...t, ...tx }): o modal só conhece os campos
+       do formulário e a versão anterior substituía o objeto
+       inteiro — atId, patientId, itemIds, taxaMaquininha,
+       valorLiquido e vet sumiam da ficha e dos relatórios. */
+    save({ ...fin, tx: exists ? fin.tx.map((t) => t.id === tx.id ? { ...t, ...tx } : t) : [tx, ...fin.tx] });
     setModal(null); window.vtToast('Receita salva.', 'ok');
   };
-  const del = (id) => save({ ...fin, tx: fin.tx.filter((t) => t.id !== id) });
+  /* Rodada Bloco 1 (p67): excluir lançamento pede confirmação
+     (vtConfirm, mesmo padrão do A Receber) — um clique no ✕ não
+     apaga mais dinheiro sem perguntar. */
+  const del = async (t) => {
+    if (window.vtConfirm && !(await window.vtConfirm('Excluir o lançamento "' + (t.desc || 'sem descrição') + '" (' + finBRL(t.value || 0) + ')? Esta ação não pode ser desfeita. Para desfazer um RECEBIMENTO, use Estornar: ele volta o lançamento a pendente e mantém o rastro.', { title: 'Excluir lançamento', confirmLabel: 'Excluir' }))) return;
+    save({ ...fin, tx: fin.tx.filter((x) => x.id !== t.id) });
+  };
+  /* Estorno (p67): reverte o recebimento com rastro
+     (window.vtEstornarFin, em vt-financeiro.jsx). */
+  const estornar = (t) => {
+    const motivo = window.prompt('Estornar o recebimento de "' + (t.desc || '') + '" (' + finBRL(t.value || 0) + ')? O lançamento volta a PENDENTE e a taxa/splits da baixa são removidos, com o motivo registrado no histórico do lançamento.\n\nMotivo do estorno (opcional):', '');
+    if (motivo === null) return;
+    if (!window.vtEstornarFin) { window.vtToast && window.vtToast('Módulo financeiro v1 não carregado.', 'err'); return; }
+    const res = window.vtEstornarFin(fin, save, t.id, motivo);
+    window.vtToast && window.vtToast(res.ok ? 'Recebimento estornado: o lançamento voltou a pendente.' : (res.error || 'Não foi possível estornar.'), res.ok ? 'ok' : 'err');
+  };
   const grid = '1fr 1.3fr 1.6fr 1fr 1fr 1fr 0.6fr';
   return (
     <div>
@@ -164,7 +184,7 @@ function ReceitasTab({ fin, save }) {
               <span><span className={`fin-tagm ${t.method || 'dinheiro'}`}>{m ? m.label : '—'}</span></span>
               <span style={{ fontWeight: 700 }}>{finBRL(t.value)}</span>
               <span>{finStatusBadge(t.status || 'pendente')}</span>
-              <span className="vt-row-actions"><button className="vt-link" onClick={() => setModal(t)}>Editar</button><button className="pr-del-btn" onClick={() => del(t.id)}>✕</button></span>
+              <span className="vt-row-actions">{(t.status === 'pago' || t.status === 'recebido') && <button className="vt-link" onClick={() => estornar(t)}>Estornar</button>}<button className="vt-link" onClick={() => setModal(t)}>Editar</button><button className="pr-del-btn" onClick={() => del(t)}>✕</button></span>
             </div>
           ); })}
           {list.length === 0 && <div className="vt-empty-row">Nenhuma receita no filtro. Clique em "Nova Receita".</div>}
@@ -186,7 +206,9 @@ function ReceitaModal({ data, onClose, onSave }) {
     const value = finParseMoney(String(f.value));
     if (!value) { window.vtToast('Informe o valor.', 'err'); return; }
     const status = f.status || 'pendente';
-    onSave({ id: f.id || finUID(), kind: 'receita', desc: f.desc.trim(), patient: f.patient || '', cat: f.cat || FIN_REV_CATS[0], value, date: f.date || finToday(), method: f.method || 'pix', status, paidAt: status === 'pago' ? (f.paidAt || f.date || finToday()) : null });
+    /* Rodada Bloco 1 (p67): forma/parcelas só com status pago —
+       pendente nasce (e continua) sem forma, como no fechamento. */
+    onSave({ id: f.id || finUID(), kind: 'receita', desc: f.desc.trim(), patient: f.patient || '', cat: f.cat || FIN_REV_CATS[0], value, date: f.date || finToday(), method: status === 'pago' ? (f.method || 'pix') : null, parcelas: status === 'pago' ? (f.parcelas || null) : null, status, paidAt: status === 'pago' ? (f.paidAt || f.date || finToday()) : null });
   };
   return (
     <div className="fin-modal-bg" onClick={onClose}>
@@ -226,8 +248,12 @@ function DespesasTab({ fin, save }) {
   const totalVar = mesCustos.filter((t) => finDespesaTipo(t) === 'variavel').reduce((s, t) => s + t.value, 0);
   const totalGeral = totalFixo + totalVar;
   const list = custos.filter((t) => fTipo === 'Todos' || finDespesaTipo(t) === (fTipo === 'Fixo' ? 'fixo' : 'variavel')).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const saveTx = (tx) => { const exists = tx.id && fin.tx.some((t) => t.id === tx.id); save({ ...fin, tx: exists ? fin.tx.map((t) => t.id === tx.id ? tx : t) : [tx, ...fin.tx] }); setModal(null); window.vtToast('Despesa salva.', 'ok'); };
-  const del = (id) => save({ ...fin, tx: fin.tx.filter((t) => t.id !== id) });
+  const saveTx = (tx) => { const exists = tx.id && fin.tx.some((t) => t.id === tx.id); save({ ...fin, tx: exists ? fin.tx.map((t) => t.id === tx.id ? { ...t, ...tx } : t) : [tx, ...fin.tx] }); setModal(null); window.vtToast('Despesa salva.', 'ok'); };
+  /* Rodada Bloco 1 (p67): excluir despesa também pede confirmação. */
+  const del = async (t) => {
+    if (window.vtConfirm && !(await window.vtConfirm('Excluir a despesa "' + (t.desc || 'sem descrição') + '" (' + finBRL(t.value || 0) + ')? Esta ação não pode ser desfeita.', { title: 'Excluir despesa', confirmLabel: 'Excluir' }))) return;
+    save({ ...fin, tx: fin.tx.filter((x) => x.id !== t.id) });
+  };
   const grid = '1fr 1.8fr 1.1fr 0.8fr 0.9fr 1fr 0.5fr';
   return (
     <div>
@@ -251,7 +277,7 @@ function DespesasTab({ fin, save }) {
               <span><span className="vt-pill" style={tipo === 'fixo' ? { color: 'var(--navy)', background: '#e6edf4' } : { color: 'var(--amber)', background: 'var(--amber-t)' }}>{tipo === 'fixo' ? 'Fixo' : 'Variável'}</span></span>
               <span className="vt-muted">{finDespesaRecorr(t) === 'mensal' ? 'Mensal' : 'Pontual'}</span>
               <span style={{ fontWeight: 700, color: 'var(--red)' }}>{finBRL(t.value)}</span>
-              <span className="vt-row-actions"><button className="vt-link" onClick={() => setModal(t)}>Editar</button><button className="pr-del-btn" onClick={() => del(t.id)}>✕</button></span>
+              <span className="vt-row-actions"><button className="vt-link" onClick={() => setModal(t)}>Editar</button><button className="pr-del-btn" onClick={() => del(t)}>✕</button></span>
             </div>
           ); })}
           {list.length === 0 && <div className="vt-empty-row">Nenhuma despesa {fTipo !== 'Todos' ? fTipo.toLowerCase() : ''}. Clique em "Nova Despesa".</div>}
@@ -268,7 +294,11 @@ function DespesaModal({ data, onClose, onSave }) {
     if (!f.desc || !f.desc.trim()) { window.vtToast('Informe a descrição.', 'err'); return; }
     const value = finParseMoney(String(f.value));
     if (!value) { window.vtToast('Informe o valor.', 'err'); return; }
-    onSave({ id: f.id || finUID(), kind: 'custo', desc: f.desc.trim(), cat: f.cat || DESP_CATS[0], tipo: f.tipo || 'fixo', recorrencia: f.recorrencia || 'mensal', value, date: f.date || finToday(), status: 'pago', method: f.method || 'boleto', paidAt: f.date || finToday() });
+    /* Rodada Bloco 1 (p67): editar despesa NÃO a promove a paga —
+       preserva status/paidAt gravados; despesa NOVA segue nascendo
+       paga (comportamento de sempre desta tela). */
+    const stDesp = f.id && f.status ? f.status : 'pago';
+    onSave({ id: f.id || finUID(), kind: 'custo', desc: f.desc.trim(), cat: f.cat || DESP_CATS[0], tipo: f.tipo || 'fixo', recorrencia: f.recorrencia || 'mensal', value, date: f.date || finToday(), status: stDesp, method: f.method || 'boleto', paidAt: stDesp === 'pago' ? (f.paidAt || f.date || finToday()) : (f.paidAt || null) });
   };
   return (
     <div className="fin-modal-bg" onClick={onClose}>
@@ -312,7 +342,7 @@ function OrcamentosFinTab() {
   const saveOrc = (o) => { const exists = o.id && list.some((x) => x.id === o.id); persist(exists ? list.map((x) => x.id === o.id ? o : x) : [{ ...o, id: o.id || ('ORC' + Date.now().toString(36)) }, ...list]); setModal(null); window.vtToast('Orçamento salvo.', 'ok'); };
   const converter = (o) => {
     const d = window.VtStore.getData(); const fin = d.fin || { tx: [] };
-    const tx = { id: finUID(), kind: 'receita', desc: `Orçamento ${o.numero} — ${o.cliente}`, patient: o.cliente, cat: 'Procedimento', value: o.total || 0, date: finToday(), status: 'pendente', method: 'pix', paidAt: null };
+    const tx = { id: finUID(), kind: 'receita', desc: `Orçamento ${o.numero} — ${o.cliente}`, patient: o.cliente, cat: 'Procedimento', value: o.total || 0, date: finToday(), status: 'pendente', method: null, paidAt: null };
     window.VtStore.setData({ fin: { ...fin, tx: [tx, ...(fin.tx || [])] } });
     setStatus(o.id, 'aprovado');
     window.vtToast('Convertido em cobrança (lançado em Receitas como pendente).', 'ok');

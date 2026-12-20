@@ -180,8 +180,10 @@
          status='pago' e date no mês (opts.mes 'YYYY-MM', default mês atual).
        - faturamentoPendente: idem, status='pendente'.
        - faturamentoTotal: pago + pendente do mês.
-       - ticketMedioPago: faturamentoPago / nº de receitas pagas no mês
-         (0 se nenhuma). ticketMedioGeral: total / nº de receitas no mês.
+       - ticketMedioPago: ticket ÚNICO da p67 (ticketMedioInfo):
+         faturamentoPago / nº de ATENDIMENTOS pagos distintos no mês
+         (por atId; sem atId conta 1). ticketMedioGeral: total / nº
+         de receitas no mês (legado, mantido p/ compatibilidade).
        - taxaRetorno: pacientes com MAIS DE 1 atendimento FINALIZADO /
          pacientes com PELO MENOS 1 atendimento finalizado, no período
          de opts (opts.atendimentos + opts.pacientes; sem eles, null).
@@ -209,7 +211,7 @@
       faturamentoTotal: faturamentoTotal,
       qtdReceitasPagas: pagas.length,
       qtdReceitasPendentes: pendentes.length,
-      ticketMedioPago: pagas.length ? round2(faturamentoPago / pagas.length) : 0,
+      ticketMedioPago: ticketMedioInfo(doMes).ticket,
       ticketMedioGeral: doMes.length ? round2(faturamentoTotal / doMes.length) : 0,
       taxaRetorno: null, pacientesComRetorno: null, pacientesComAtendimento: null,
       procedimentosMes: null,
@@ -949,6 +951,13 @@
     });
 
     // Lançamentos financeiros (sempre com atId + itemIds, method = ID).
+    // Rodada Bloco 1 (p67): o lançamento grava o VETERINÁRIO do
+    // atendimento (vet) — sem ele, o painel "Receita por
+    // veterinário" era 100% "Sem veterinário". E forma/parcelas só
+    // existem COM pagamento: pendente nasce com method/parcelas
+    // null (a previsão segue em fechamento.forma/parcelas; quem
+    // grava a forma real é a baixa, vtDarBaixaFin) — fim do
+    // "1x · PIX" exibido antes de o cliente pagar.
     var modo = opts.modo === 'porItem' ? 'porItem' : 'agregado';
     var fin = data.fin || { tx: [] };
     var novosTx = [];
@@ -969,7 +978,8 @@
             cat: catDe(it.tipo), desc: (it.nome || it.tipo) + ' — ' + patientName,
             patient: patientName, value: vIt, desconto: parseMoney(it.desconto),
             taxaMaquininha: taxaIt, valorLiquido: round2(vIt - taxaIt),
-            method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
+            vet: opts.vet || at.vet || null,
+            method: pago ? forma : null, parcelas: pago ? parcelas : null, date: hoje, status: status, paidAt: paidAt,
           });
         });
       } else {
@@ -981,7 +991,8 @@
           kind: 'receita', cat: catAgreg, desc: (at.type || 'Atendimento') + ' — ' + patientName,
           patient: patientName, value: total, desconto: descontoGlobal,
           taxaMaquininha: pago ? taxaVal : 0, valorLiquido: round2(total - (pago ? taxaVal : 0)),
-          method: forma, parcelas: parcelas, date: hoje, status: status, paidAt: paidAt,
+          vet: opts.vet || at.vet || null,
+          method: pago ? forma : null, parcelas: pago ? parcelas : null, date: hoje, status: status, paidAt: paidAt,
         });
       }
     }
@@ -1136,6 +1147,27 @@
     if (m) return m[3] + '-' + m[2] + '-' + m[1];
     return String(s).slice(0, 10);
   }
+  /* ---------- Rodada Bloco 1 (p67): TICKET MÉDIO ÚNICO ----------
+     Definição única, consumida pelo contrato de KPIs (Visão Geral
+     e Dashboard), pelas Projeções e espelhada na ficha do
+     responsável: ticket médio = Σ receitas PAGAS (status
+     pago/recebido) ÷ nº de ATENDIMENTOS PAGOS distintos —
+     distintos por atId; lançamento sem atId conta como 1
+     atendimento. Pendentes e cancelados NUNCA entram (nem no
+     valor, nem na contagem): é dinheiro RECEBIDO por visita
+     realizada e paga. Quem chama recorta o período (a função não
+     filtra data). */
+  function ticketMedioInfo(txs) {
+    var pagas = (txs || []).filter(function (t) { return t && (t.kind === 'receita' || t.type === 'entrada') && txPago(t); });
+    var total = round2(pagas.reduce(function (s, t) { return s + parseMoney(t.value); }, 0));
+    var vistos = {};
+    var visitas = 0;
+    pagas.forEach(function (t) {
+      if (t.atId) { if (!vistos[t.atId]) { vistos[t.atId] = 1; visitas += 1; } }
+      else visitas += 1;
+    });
+    return { ticket: visitas ? round2(total / visitas) : 0, visitas: visitas, totalRecebido: total };
+  }
   function calcularTotaisContrato(input) {
     input = input || {};
     var tx = input.tx || [];
@@ -1162,10 +1194,15 @@
     var fatMes = round2(soma(recMes.filter(function (t) { return txPago(t); })) + fatMesPendente);
     var custoMes = soma(tx.filter(function (t) { return t && t.kind === 'custo' && txPago(t) && txDataPagamento(t).slice(0, 7) === mes; }));
     var recPeriodo = rec.filter(function (t) { var iso = txISOof(t); return iso >= start && iso <= end; });
-    var ticketN = recPeriodo.length;
-    var ticket = ticketN ? round2(soma(recPeriodo) / ticketN) : 0;
-    var recPeriodoPagos = recPeriodo.filter(function (t) { return t.status === 'pago' || t.status === 'recebido'; });
-    var ticketPago = soma(recPeriodoPagos);
+    /* Rodada Bloco 1 (p67): ticket ÚNICO (ticketMedioInfo) — só
+       receitas PAGAS do período ÷ atendimentos pagos distintos.
+       Antes: Σ de TODAS as receitas (pago+pendente+cancelado) ÷ nº
+       de lançamentos — o "ticket" incluía dinheiro nunca recebido
+       e cancelamentos, e um atendimento porItem com 3 lançamentos
+       contava como 3 visitas. */
+    var ticketInfo = ticketMedioInfo(recPeriodo);
+    var ticketN = ticketInfo.visitas;
+    var ticket = ticketInfo.ticket;
     var porPaciente = {};
     ats.filter(function (a) {
       return a && a.status !== 'arquivado' && a.status !== 'cancelado' &&
@@ -1180,7 +1217,7 @@
       ticket: ticket, ticketN: ticketN, taxaRetorno: taxaRetorno, retornoNum: retornoNum, retornoDen: retornoDen, procMes: procMes,
       // chaves legadas (compatibilidade com a forma calcularTotais(tx, opts))
       mes: mes, faturamentoTotal: fatMes, faturamentoPago: fatMesPago, faturamentoPendente: fatMesPendente,
-      ticketMedioGeral: ticket, ticketMedioPago: recPeriodoPagos.length ? round2(ticketPago / recPeriodoPagos.length) : 0,
+      ticketMedioGeral: ticket, ticketMedioPago: ticket,
       pacientesComRetorno: retornoNum, pacientesComAtendimento: retornoDen, procedimentosMes: procMes,
     };
   }
@@ -1197,6 +1234,7 @@
     txDataPagamento: txDataPagamento,
     txDataLancamento: txDataLancamento,
     calcularTotais: calcularTotaisDispatch,
+    ticketMedioInfo: ticketMedioInfo,
     montarItens: montarItens,
     orcamentoLiquido: orcamentoLiquido,
     viagemParams: viagemParams,

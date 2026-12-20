@@ -1169,6 +1169,7 @@ function vtAtValorTotal(a) {
    pago/Pago/recebido, valor = value (com fallback legado valor). */
 function vtTxReceitaTutor(t) { return !!t && (t.kind === 'receita' || t.type === 'entrada' || (!t.kind && !t.type)); }
 function vtTxPagoTutor(t) { return !!t && (t.status === 'pago' || t.status === 'Pago' || t.status === 'recebido'); }
+function vtTxCanceladoTutor(t) { return !!t && String(t.status || '').trim().toLowerCase() === 'cancelado'; }
 function vtTxValorTutor(t) { return Number(t && (t.value != null ? t.value : t.valor)) || 0; }
 /* Total do orçamento: com itens, o LÍQUIDO (itens × qtd + taxa −
    desconto); sem itens, o total gravado. */
@@ -1218,13 +1219,27 @@ function vtTutorResumo(owner, data) {
   const visits = ats.filter((a) => a && (petIds.includes(a.patientId) || vtNomeDePetUnico(a.patient || a.patientName, pets, patients)))
     .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
   const atIds = visits.map((a) => a.id);
-  const clientTx = txs.filter((t) => vtTxReceitaTutor(t) && (petIds.includes(t.patientId) || (t.atId && atIds.includes(t.atId)) || (t.owner && window.vtNomeEq && window.vtNomeEq(t.owner, nome)) || (owner && owner.id && t.clientId === owner.id) || vtNomeDePetUnico(t.patient, pets, patients)));
+  /* p67 (Bloco 1) sobre os predicados da p70: lançamento CANCELADO
+     fora da ficha — não é dívida nem gasto (caía em txPendentes
+     e inflava o saldo de quem não devia nada). */
+  const clientTx = txs.filter((t) => vtTxReceitaTutor(t) && !vtTxCanceladoTutor(t) && (petIds.includes(t.patientId) || (t.atId && atIds.includes(t.atId)) || (t.owner && window.vtNomeEq && window.vtNomeEq(t.owner, nome)) || (owner && owner.id && t.clientId === owner.id) || vtNomeDePetUnico(t.patient, pets, patients)));
   const txPendentes = clientTx.filter((t) => !vtTxPagoTutor(t));
   const pendente = txPendentes.reduce((s, t) => s + vtTxValorTutor(t), 0);
   const totalPago = clientTx.filter(vtTxPagoTutor).reduce((s, t) => s + vtTxValorTutor(t), 0);
   const orcamentos = orcs.filter((o) => o && (petIds.includes(o.patientId) || vtNomeDePetUnico(o.patientName, pets, patients) || (o.atId && atIds.includes(o.atId))))
     .map((o) => ({ id: o.id, patientId: o.patientId || null, patientName: o.patientName || '', atId: o.atId || null, date: o.date || '', status: o.status || '', total: vtOrcamentoTotalTutor(o) }));
-  return { pets, visits, visitsFin: visits.filter(vtAtFinalizado), clientTx, txPendentes, pendente, totalPago, totalGasto: totalPago, orcamentos, ultimaVisita: visits.length ? visits[0].date : null };
+  /* Rodada Bloco 1 (p67): ticket ÚNICO também na ficha — recebido
+     (Σ lançamentos pagos DESTE responsável) ÷ atendimentos pagos
+     distintos (por atId; lançamento sem atId conta 1). A página
+     dividia o total pelas visitas FINALIZADAS (pagas ou não):
+     quem tinha 1 visita paga e 1 pendente via metade do ticket
+     real (caso Maria do teste E2E: R$ 100 em vez de R$ 200). */
+  const txPagasTutor = clientTx.filter(vtTxPagoTutor);
+  const atsPagosTutor = {}; let avulsosTutor = 0;
+  txPagasTutor.forEach((t) => { if (t.atId) atsPagosTutor[t.atId] = 1; else avulsosTutor++; });
+  const ticketVisitas = Object.keys(atsPagosTutor).length + avulsosTutor;
+  const ticketMedio = ticketVisitas ? Math.round((totalPago / ticketVisitas) * 100) / 100 : 0;
+  return { pets, visits, visitsFin: visits.filter(vtAtFinalizado), clientTx, txPendentes, pendente, totalPago, totalGasto: totalPago, ticketMedio, ticketVisitas, orcamentos, ultimaVisita: visits.length ? visits[0].date : null };
 }
 window.vtTutorResumo = vtTutorResumo;
 
@@ -1399,7 +1414,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
     const totalPago = R.totalPago;
     const txPendentes = R.txPendentes;
     const totalGasto = R.totalGasto;
-    const ticketMedio = visitsFin.length ? totalGasto / visitsFin.length : 0;
+    const ticketMedio = R.ticketMedio || 0;
     const orcamentosTutor = R.orcamentos;
 
     // Status financeiro
@@ -1457,7 +1472,7 @@ function ClientesModule({ focusOwnerName, clearFocus, openPatient, openAtendimen
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
           {[
             { label: 'Total gasto', value: money(totalGasto), color: 'var(--teal-d)', icon: '💰' },
-            { label: 'Ticket médio / visita', value: money(ticketMedio), color: 'var(--navy)', icon: '📊' },
+            { label: 'Ticket médio (por atendimento pago)', value: money(ticketMedio), color: 'var(--navy)', icon: '📊' },
             { label: 'Saldo pendente', value: money(pendente), color: pendente > 0 ? statusFinColor : 'var(--green)', icon: pendente > 0 ? '⚠️' : '✓' },
             { label: 'Última visita', value: ultimaVisita || '—', color: diasSemVisita > 180 ? 'var(--red)' : 'var(--ink)', icon: '📅' },
           ].map((k) => (

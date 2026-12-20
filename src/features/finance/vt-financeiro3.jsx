@@ -162,7 +162,20 @@ function ProjecoesTab({ fin, save }) {
 
   // --- KPIs ---
   const recMes = pagas.filter((t) => inMonth(t.paidAt || t.date, now));
-  const ticketMedio = recMes.length ? recMes.reduce((s, t) => s + t.value, 0) / recMes.length : 0;
+  /* Rodada Bloco 1 (p67): ticket ÚNICO (VtFlow.ticketMedioInfo) —
+     recebido do mês ÷ atendimentos pagos distintos, como na Visão
+     Geral e na ficha do responsável. Antes era Σ ÷ nº de
+     LANÇAMENTOS pagos: no modo porItem, um atendimento com 3 itens
+     derrubava o ticket a 1/3 do real. */
+  const ticketInfoProj = (() => {
+    const escopo = receitas.filter((t) => inMonth(t.paidAt || t.date, now));
+    if (window.vtFlow && window.vtFlow.ticketMedioInfo) return window.vtFlow.ticketMedioInfo(escopo);
+    const pg = escopo.filter((t) => t.status === 'pago' || t.status === 'recebido');
+    const vistos = {}; let vis = 0;
+    pg.forEach((t) => { if (t.atId) { if (!vistos[t.atId]) { vistos[t.atId] = 1; vis++; } } else vis++; });
+    return { ticket: vis ? pg.reduce((s, t) => s + (Number(t.value) || 0), 0) / vis : 0, visitas: vis };
+  })();
+  const ticketMedio = ticketInfoProj.ticket;
   const procMap = {};
   pagas.forEach((t) => { const n = fin3ProcName(t); procMap[n] = (procMap[n] || 0) + t.value; });
   const topProc = Object.entries(procMap).sort((a, b) => b[1] - a[1])[0];
@@ -205,7 +218,7 @@ function ProjecoesTab({ fin, save }) {
   return (
     <div>
       <div className="fin-row3" style={{ marginBottom: 16 }}>
-        <div className="fin-kpi"><div className="lbl">Ticket médio (mês)</div><div className="val">{finBRL(ticketMedio)}</div><div className="sub">{recMes.length} receita(s)</div></div>
+        <div className="fin-kpi"><div className="lbl">Ticket médio (atend. pago)</div><div className="val">{finBRL(ticketMedio)}</div><div className="sub">{ticketInfoProj.visitas} atendimento(s) pago(s) no mês</div></div>
         <div className="fin-kpi"><div className="lbl">Procedimento mais rentável</div><div className="val" style={{ fontSize: 19 }}>{topProc ? topProc[0] : '—'}</div><div className="sub">{topProc ? finBRL(topProc[1]) : 'sem dados'}</div></div>
         <div className="fin-kpi"><div className="lbl">Taxa de conversão</div><div className="val up">{conversao.toFixed(0)}%</div><div className="sub">{realizadosCount} de {totalAg} agendados</div></div>
       </div>
@@ -316,9 +329,18 @@ function fin3CalcInsights(fin) {
     const taxaCancel = apMes.length ? (cancelMes / apMes.length) * 100 : 0;
 
     // ticket médio + sugestão de ticket ideal (p/ atingir a meta com o volume atual)
-    const ticket = recCur.length ? totCur / recCur.length : 0;
+    // Rodada Bloco 1 (p67): ticket ÚNICO — recebido ÷ atendimentos
+    // pagos distintos (atId), como nas outras telas; o "volume" do
+    // ticket ideal é o nº de atendimentos pagos, não de lançamentos.
+    const ticketInfoIA = (() => {
+      if (window.vtFlow && window.vtFlow.ticketMedioInfo) return window.vtFlow.ticketMedioInfo(recCur);
+      const vistos = {}; let vis = 0;
+      recCur.forEach((t) => { if (t.atId) { if (!vistos[t.atId]) { vistos[t.atId] = 1; vis++; } } else vis++; });
+      return { ticket: vis ? totCur / vis : 0, visitas: vis };
+    })();
+    const ticket = ticketInfoIA.ticket;
     const meta = fin.metaMes || 20000;
-    const idealTicket = recCur.length ? meta / recCur.length : ticket * 1.2;
+    const idealTicket = ticketInfoIA.visitas ? meta / ticketInfoIA.visitas : ticket * 1.2;
 
     const fmtPct = (n) => (n >= 0 ? '+' : '') + n.toFixed(1) + '%';
     const cards = [

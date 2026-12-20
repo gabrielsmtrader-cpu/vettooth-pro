@@ -92,18 +92,62 @@ window.vtDarBaixaFin = function (fin, save, id, method, parcelas, paidDate) {
   const feeVal = feeN > 0 ? +(Number(tx.value || 0) * feeN / 100).toFixed(2) : 0;
   const extra = [];
   if (feeVal > 0) {
-    extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${((window.vtPayMethod(mId) || {}).label || mId)} (${feeN}%${parcelas ? ' · ' + parcelas + 'x' : ''}) — ${tx.desc}`, cat: 'Taxas de cartão', value: feeVal, date: dataPg, status: 'pago', method: mId, paidAt: dataPg });
+    extra.push({ id: finUID(), kind: 'custo', desc: `Taxa ${((window.vtPayMethod(mId) || {}).label || mId)} (${feeN}%${parcelas ? ' · ' + parcelas + 'x' : ''}) — ${tx.desc}`, cat: 'Taxas de cartão', value: feeVal, date: dataPg, status: 'pago', method: mId, paidAt: dataPg, origemBaixaId: id });
   }
   (window.vtPayCfg().splits || []).forEach((sp) => {
     const pctN = parseFloat(String(sp.pct).replace(',', '.')) || 0;
     if (pctN > 0) {
       const val = +(Number(tx.value || 0) * pctN / 100).toFixed(2);
-      extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method: mId, paidAt: dataPg });
+      extra.push({ id: finUID(), kind: 'custo', desc: `Split ${sp.nome} (${pctN}%) — ${tx.desc}`, cat: 'Split terceirizados', value: val, date: dataPg, status: 'pago', method: mId, paidAt: dataPg, origemBaixaId: id });
     }
   });
   const next = { ...fin, tx: [...extra, ...fin.tx.map((t) => t.id === id ? { ...t, status: 'pago', method: mId, parcelas: parcelas || t.parcelas || null, taxaMaquininha: feeVal, paidAt: dataPg } : t)] };
   save(next);
   return { ok: true, taxa: feeVal, fee: feeN };
+};
+/* Estorno de recebimento (Rodada Bloco 1, p67): reverte um
+   lançamento PAGO de volta a pendente — status, forma, parcelas e
+   paidAt saem (pendente não tem forma: regra da mesma rodada) — e
+   remove os custos que a baixa criou (taxa de maquininha e
+   splits), deixando RASTRO no próprio lançamento (estornos[]:
+   quando, motivo, taxa removida e quais custos saíram). Os custos
+   da baixa são achados pelo vínculo origemBaixaId (baixas novas)
+   ou, nas baixas antigas sem vínculo, pela assinatura exata da
+   época: mesma descrição ("Taxa … — <desc>" / "Split … — <desc>"),
+   mesmo paidAt e, na taxa, o mesmo valor gravado em
+   taxaMaquininha; a taxa nascida no FECHAMENTO casa por atId +
+   origem 'fechamento'. O que não casa NÃO é removido — fica no
+   caixa e o rastro registra só o que saiu. */
+window.vtEstornarFin = function (fin, save, id, motivo) {
+  const txs = (fin && fin.tx) || [];
+  const tx = txs.find((t) => t.id === id);
+  if (!tx) return { ok: false, error: 'Lançamento não encontrado.' };
+  if (tx.kind !== 'receita') return { ok: false, error: 'Estorno vale para lançamentos de receita.' };
+  if (!(tx.status === 'pago' || tx.status === 'recebido')) return { ok: false, error: 'Só lançamento pago pode ser estornado.' };
+  const sufixo = ' — ' + (tx.desc || '');
+  const taxaTx = Number(tx.taxaMaquininha) || 0;
+  const ehExtra = (t) => {
+    if (!t || t.id === id || t.kind !== 'custo') return false;
+    if (t.origemBaixaId === id) return true;
+    if (t.origemBaixaId) return false;
+    if (!(t.status === 'pago' || t.status === 'recebido')) return false;
+    if (!t.atId && t.paidAt && t.paidAt === tx.paidAt && String(t.desc || '').endsWith(sufixo)) {
+      if (t.cat === 'Taxas de cartão') return taxaTx > 0 && Number(t.value) === taxaTx;
+      if (t.cat === 'Split terceirizados') return true;
+    }
+    if (t.atId && tx.atId && t.atId === tx.atId && t.origem === 'fechamento' && t.cat === 'Taxas de cartão') {
+      return taxaTx > 0 && Number(t.value) === taxaTx;
+    }
+    return false;
+  };
+  const removidos = txs.filter(ehExtra);
+  const taxaRemovida = removidos.filter((t) => t.cat === 'Taxas de cartão').reduce((s, t) => s + (Number(t.value) || 0), 0);
+  const rastro = { em: finToday(), motivo: motivo || '', valor: Number(tx.value) || 0, taxa: taxaRemovida, custosRemovidos: removidos.map((t) => ({ id: t.id, desc: t.desc, value: Number(t.value) || 0 })) };
+  const novo = { ...tx, status: 'pendente', paidAt: null, method: null, parcelas: null, taxaMaquininha: 0, valorLiquido: Number(tx.value) || 0, estornos: [...(Array.isArray(tx.estornos) ? tx.estornos : []), rastro] };
+  const idsFora = {};
+  removidos.forEach((t) => { idsFora[t.id] = 1; });
+  save({ ...fin, tx: txs.filter((t) => !idsFora[t.id]).map((t) => (t.id === id ? novo : t)) });
+  return { ok: true, taxa: taxaRemovida, removidos: removidos.length };
 };
 /* Recibo interno simples (P1): imprimível a partir de fin.tx. NÃO é
    nota fiscal: NFSe precisa de provedor + certificado (decisão do
@@ -636,8 +680,14 @@ function vtKpiLocalFin(input) {
   const fatMesPendenteL = recMesL.filter((t) => t.status === 'pendente').reduce((s2, t) => s2 + valL(t), 0);
   const custoMesL = tx.filter((t) => isCusL(t) && (t.status === 'pago' || t.status === 'recebido') && isoPagoTx(t).slice(0, 7) === ymL).reduce((s2, t) => s2 + valL(t), 0);
   const recPeriodoL = tx.filter((t) => isRecL(t) && isoTx(t) >= startL && isoTx(t) <= endL);
-  const ticketNL = recPeriodoL.length;
-  const ticketL = ticketNL ? recPeriodoL.reduce((s2, t) => s2 + valL(t), 0) / ticketNL : 0;
+  /* Rodada Bloco 1 (p67): ticket ÚNICO (espelho do canônico
+     VtFlow.ticketMedioInfo): só receitas pagas ÷ atendimentos
+     pagos distintos por atId (sem atId conta 1). */
+  const pagasPeriodoL = recPeriodoL.filter((t) => t.status === 'pago' || t.status === 'recebido');
+  const atsPagosL = {}; let avulsosL = 0;
+  pagasPeriodoL.forEach((t) => { if (t.atId) atsPagosL[t.atId] = 1; else avulsosL++; });
+  const ticketNL = Object.keys(atsPagosL).length + avulsosL;
+  const ticketL = ticketNL ? Math.round((pagasPeriodoL.reduce((s2, t) => s2 + valL(t), 0) / ticketNL) * 100) / 100 : 0;
   const cancelL = (st) => st === 'arquivado' || st === 'cancelado';
   const atsPeriodoL = atsL.filter((a) => !cancelL(a.status) && isoAt(a) >= startL && isoAt(a) <= endL);
   const porPacL = {};
@@ -739,7 +789,7 @@ function VisaoGeralTab({ fin, save }) {
     { l: 'Receita do mês', v: finBRL(receitaMes), ic: 'dollar', tone: 'up', sub: `Pago ${finBRL(receitaMesPago)} · Pendente ${finBRL(kpiFin.fatMesPendente)}` },
     { l: 'Despesas do mês', v: finBRL(despesaMes), ic: 'receipt', tone: 'down', sub: fmtPct(pctChange(despesaMes, despesaPrev)) || (MES[now.getMonth()] + '/' + year) },
     { l: 'Lucro líquido', v: finBRL(lucro), ic: 'chart', tone: lucro >= 0 ? 'up' : 'down', sub: ((fmtPct(pctChange(lucro, lucroPrev)) ? fmtPct(pctChange(lucro, lucroPrev)) + ' · ' : '') + 'recebido − despesas pagas') },
-    { l: 'Ticket médio', v: finBRL(ticket), ic: 'spark', tone: 'neutral', sub: atend + ' lançamento(s) no mês' },
+    { l: 'Ticket médio (atend. pago)', v: finBRL(ticket), ic: 'spark', tone: 'neutral', sub: atend + ' atendimento(s) pago(s) no mês' },
     { l: 'Margem de lucro', v: margem.toFixed(1) + '%', ic: 'check', tone: margem >= 0 ? 'up' : 'down', sub: 'sobre o recebido (pago)' },
   ];
 
