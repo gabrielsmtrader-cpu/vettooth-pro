@@ -540,8 +540,6 @@ function PricInsumoRow({ ins, idx, inv, onUpd, onDel, onPick }) {
 
 function PrecificacaoTab() {
   const [cat, setCat] = vtUseState('consultas');
-  const [calc, setCalc] = vtUseState({ custo: '', markup: '' });
-  const calcPreco = f2num(calc.custo) * (1 + f2num(calc.markup) / 100);
   const inv = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.inventory) || []; })();
 
   /* ── Valor da hora global (custo por tempo) ── */
@@ -600,15 +598,6 @@ function PrecificacaoTab() {
 
   return (
     <div>
-      {/* Calculadora de markup */}
-      <div className="fin-calc">
-        <label className="vtf"><span className="vtf-label">Custo (R$)</span><span className="vtf-inputwrap"><input className="vtf-input" value={calc.custo} onChange={(e) => setCalc((c) => ({ ...c, custo: e.target.value }))} placeholder="0,00" /></span></label>
-        <span className="fin-calc-eq">×</span>
-        <label className="vtf"><span className="vtf-label">Markup (%)</span><span className="vtf-inputwrap"><input className="vtf-input" value={calc.markup} onChange={(e) => setCalc((c) => ({ ...c, markup: e.target.value }))} placeholder="100" /></span></label>
-        <span className="fin-calc-eq">=</span>
-        <div className="fin-calc-res"><span>Preço sugerido</span><b>{finBRL(calcPreco)}</b></div>
-        <div style={{ alignSelf: 'center', fontSize: 12.5, color: 'var(--muted)', maxWidth: 200 }}>Margem bruta: <b style={{ color: 'var(--teal-d)' }}>{calcPreco > 0 ? (((calcPreco - f2num(calc.custo)) / calcPreco) * 100).toFixed(1) : '0'}%</b></div>
-      </div>
 
       {/* Valor da hora — base do custo por tempo de todas as composições */}
       <div className="vt-card vt-sec" style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}>

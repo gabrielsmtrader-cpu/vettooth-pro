@@ -3450,7 +3450,7 @@ function SedacaoTab() {
   return (
     <div className="vt-card vt-sec vt-form">
       <div className="vt-head-row" style={{ marginBottom: 12 }}>
-        <div><div className="vt-form-sec" style={{ margin: 0 }}>Protocolos de sedação</div><p className="vt-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Doses padrão pré-definidas — aparecem como atalho no Passo 5 do odontograma.</p></div>
+        <div><div className="vt-form-sec" style={{ margin: 0 }}>Protocolos de sedação</div><p className="vt-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Doses padrão pré-definidas — aplicadas na Ficha Anestésica do prontuário.</p></div>
         <button className="vt-btn-primary" onClick={add}><VtIcon name="plus" size={15} /> Novo protocolo</button>
       </div>
       <table className="pr-dtable">
@@ -3469,29 +3469,6 @@ function SedacaoTab() {
           {list.length === 0 && <tr><td colSpan="6" className="vt-muted" style={{ padding: 14 }}>Nenhum protocolo. Adicione um.</td></tr>}
         </tbody>
       </table>
-    </div>
-  );
-}
-function NotificacoesTab() {
-  const [c, setC] = vtUseState(() => window.vtNotifCfg());
-  const set = (k) => { const next = { ...c, [k]: !c[k] }; setC(next); window.vtSaveNotifCfg(next); };
-  const Row = ({ title, sub, wa, em }) => (
-    <div className="vt-clin-row" style={{ alignItems: 'center' }}>
-      <span style={{ flex: 1 }}><b style={{ display: 'block', fontWeight: 700 }}>{title}</b><i style={{ fontStyle: 'normal', fontSize: 12.5, color: 'var(--muted)' }}>{sub}</i></span>
-      <button className={`pr-check${c[wa] ? ' on' : ''}`} onClick={() => set(wa)}><span className="pr-check-box" style={c[wa] ? { background: '#25d366', borderColor: '#25d366' } : null}>{c[wa] ? '✓' : ''}</span>WhatsApp</button>
-      <button className={`pr-check${c[em] ? ' on' : ''}`} onClick={() => set(em)}><span className="pr-check-box" style={c[em] ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{c[em] ? '✓' : ''}</span>Email</button>
-    </div>
-  );
-  return (
-    <div className="vt-card vt-sec vt-form">
-      <div className="vt-form-sec">Notificações automáticas</div>
-      <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Escolha por qual canal cada evento é enviado ao responsável.</p>
-      <div className="vt-clin-rows">
-        <Row title="Confirmação de agendamento" sub="Enviada quando uma consulta é marcada" wa="waAgenda" em="emAgenda" />
-        <Row title="Lembrete 24h antes" sub="Lembra o responsável da consulta no dia anterior" wa="waLembrete" em="emLembrete" />
-        <Row title="Cobrança" sub="Aviso de fatura/cobrança pendente" wa="waCobranca" em="emCobranca" />
-        <Row title="Pós-consulta / resumo" sub="Enviada após o encerramento do atendimento" wa="waPosConsulta" em="emPosConsulta" />
-      </div>
     </div>
   );
 }
@@ -3520,7 +3497,6 @@ function SegurancaTab() {
     window.vtToast('PIN definido — gravado protegido por hash.', 'ok');
   };
   const removerPin = () => { save({ ...c, pin: '', pinHash: '' }); setNovoPin(''); };
-  const log = (() => { const d = window.VtStore && window.VtStore.getData(); return (d && d.accessLog) || []; })();
   return (
     <div>
       <div className="vt-ai-note" style={{ marginBottom: 14, fontSize: 13 }}>
@@ -3543,18 +3519,8 @@ function SegurancaTab() {
           <label className="vtf" style={{ width: '48%' }}><span className="vtf-label">Timeout de sessão (inatividade)</span><span className="vtf-inputwrap"><select className="vtf-input" value={c.timeout || '30'} onChange={(e) => set('timeout', e.target.value)}>
             <option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="never">Nunca expirar</option></select></span></label>
         </div>
-        <label className="pr-check" style={{ marginTop: 6 }} onClick={() => set('twofa', !c.twofa)}><span className="pr-check-box" style={c.twofa ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{c.twofa ? '✓' : ''}</span>Autenticação em dois fatores (2FA) por e-mail</label>
       </div>
 
-      <div className="vt-card vt-sec">
-        <div className="vt-form-sec">Log de acessos</div>
-        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Últimos acessos registrados nesta conta.</p>
-        <div className="vt-clin-rows">
-          {log.length === 0 ? <div className="vt-empty-row">Nenhum acesso registrado ainda.</div> : log.slice(0, 8).map((l, i) => (
-            <div key={i} className="vt-clin-row"><span style={{ flex: 1 }}>{l.user || 'Usuário'}</span><span className="vt-muted">{l.when || ''}</span><span className="vt-muted">{l.ip || ''}</span></div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
@@ -3581,11 +3547,6 @@ function LgpdTab() {
       window.vtToast('Dados exportados — guarde o arquivo em local seguro.', 'ok');
     } catch (e) { window.vtToast('Falha ao exportar.', 'err'); }
   };
-  const excluir = () => {
-    const t = window.prompt('Esta ação remove dados sob demanda (LGPD). Digite EXCLUIR para confirmar:');
-    if (t === 'EXCLUIR') window.vtToast('Solicitação de exclusão registrada. A equipe processará conforme a LGPD.', 'ok');
-    else if (t != null) window.vtToast('Confirmação incorreta — nada foi excluído.', 'err');
-  };
   return (
     <div>
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
@@ -3596,17 +3557,12 @@ function LgpdTab() {
           : <div className="vt-form-actions" style={{ marginTop: 4 }}><button className="vt-btn-primary" onClick={aceitar}>Aceitar termos e política</button></div>}
       </div>
 
-      <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
-        <div className="vt-form-sec">Consentimento do responsável</div>
-        <label className="pr-check" onClick={() => save({ ...c, consentimento: !c.consentimento })}><span className="pr-check-box" style={c.consentimento ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{c.consentimento ? '✓' : ''}</span>Coletar consentimento do responsável no cadastro (uso de dados e contato)</label>
-      </div>
 
       <div className="vt-card vt-sec">
         <div className="vt-form-sec">Direitos do titular (LGPD)</div>
-        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Portabilidade e exclusão de dados sob demanda.</p>
+        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Portabilidade dos dados sob demanda.</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="vt-btn-ghost" onClick={exportAll}><VtIcon name="receipt" size={15} /> Exportar todos os dados (JSON)</button>
-          <button className="vt-btn-ghost" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={excluir}>Solicitar exclusão de dados</button>
         </div>
       </div>
     </div>
@@ -3851,11 +3807,9 @@ function ServiceCatalogTab() {
 
 function ConfigModule() {
   const [tab, setTab] = vtUseState(null);
-  // Item 4: Precificação, Pagamentos e Comissões (Split) saíram da
-  // barra do Financeiro e vivem aqui em Configurações. Os três são
-  // globais: PrecificacaoTab (vt-financeiro2.jsx), PagamentosTab
-  // (vt-financeiro.jsx) e SplitTab (vt-split.jsx).
-  const PrecificacaoTab = window.PrecificacaoTab, PagamentosTab = window.PagamentosTab, SplitTab = window.SplitTab;
+  // p74: Comissões (Split) saiu da tela — era fantasma (ninguém lia
+  // splitCfg/prestadores/splitReps fora da própria aba).
+  const PrecificacaoTab = window.PrecificacaoTab, PagamentosTab = window.PagamentosTab;
 
   const groups = [
     { title: 'Clínica', items: [
@@ -3868,7 +3822,7 @@ function ConfigModule() {
       { id: 'catalogo',      icon: 'box',           label: 'Catálogo de Serviços',  desc: 'Procedimentos e tabela de preços' },
       { id: 'sedacao',       icon: 'syringe',       label: 'Sedação',               desc: 'Protocolos anestésicos padrão' },
       { id: 'protocolos',    icon: 'list',          label: 'Protocolos',            desc: 'Fluxos e checklists clínicos' },
-      { id: 'odontograma',   icon: 'tooth',         label: 'Odontograma',           desc: 'Condições, escalas clínicas e notação' },
+      { id: 'odontograma',   icon: 'tooth',         label: 'Odontograma',           desc: 'Condições, achados e sugestões do exame' },
     ]},
     { title: 'Documentos & Modelos', items: [
       { id: 'roteiros',      icon: 'pen',           label: 'Modelos de consulta',   desc: 'Roteiros, anamneses e campos personalizados' },
@@ -3878,16 +3832,14 @@ function ConfigModule() {
     ]},
     { title: 'Operacional', items: [
       { id: 'agenda',        icon: 'bell',          label: 'Agenda',                desc: 'Horários, slots, feriados e disponibilidade' },
-      { id: 'estoque',       icon: 'box',           label: 'Estoque',               desc: 'Categorias, unidades, fornecedores e alertas' },
-      { id: 'financeiro',    icon: 'receipt',       label: 'Financeiro',            desc: 'Formas de pagamento, ISS e regras de cobrança' },
+      { id: 'estoque',       icon: 'box',           label: 'Estoque',               desc: 'Categorias e unidades de medida' },
+      { id: 'financeiro',    icon: 'receipt',       label: 'Financeiro',            desc: 'Formas de pagamento aceitas' },
       { id: 'veiculo',       icon: 'pin',           label: 'Veículo & Deslocamento', desc: 'Consumo, combustível e pedágio padrão do custo de deslocamento' },
       { id: 'precificacao',  icon: 'dollar',        label: 'Precificação',          desc: 'Preços de consultas, catálogo e calculadora de markup' },
       { id: 'pagamentos',    icon: 'receipt',       label: 'Pagamentos',            desc: 'Formas de pagamento e taxas de maquininha' },
-      { id: 'comissoes',     icon: 'users',         label: 'Comissões',             desc: 'Split por profissional e repasses' },
     ]},
     { title: 'Sistema', items: [
-      { id: 'sistema',       icon: 'gear',          label: 'Sistema',               desc: 'Idioma, moeda, cores e tipo de operação' },
-      { id: 'notificacoes',  icon: 'bell',          label: 'Notificações',          desc: 'Alertas, lembretes e comunicação automática' },
+      { id: 'sistema',       icon: 'gear',          label: 'Sistema',               desc: 'Moeda, data, cores e tipo de operação' },
       { id: 'integracoes',   icon: 'link',          label: 'Integrações',           desc: 'Conectar agendas, pagamentos e serviços externos' },
       { id: 'parceiras',     icon: 'pin',           label: 'Clínicas parceiras',    desc: 'Rede de referência e encaminhamentos' },
     ]},
@@ -3924,7 +3876,6 @@ function ConfigModule() {
         {tab === 'clinica'        && <ClinicaTab />}
         {tab === 'equipe'         && <EquipeTab />}
         {tab === 'seguranca'      && <SegurancaTab />}
-        {tab === 'notificacoes'   && <NotificacoesTab />}
         {tab === 'sedacao'        && <SedacaoTab />}
         {tab === 'sistema'        && <SistemaTab />}
         {tab === 'conta'          && <ContaTab />}
@@ -3946,7 +3897,6 @@ function ConfigModule() {
         {tab === 'veiculo'        && <VeiculoConfigTab />}
         {tab === 'precificacao'   && (PrecificacaoTab ? <PrecificacaoTab /> : <p className="vt-empty">Precificação indisponível.</p>)}
         {tab === 'pagamentos'     && (PagamentosTab ? <PagamentosTab /> : <p className="vt-empty">Pagamentos indisponível.</p>)}
-        {tab === 'comissoes'      && (SplitTab ? <SplitTab /> : <p className="vt-empty">Comissões indisponível.</p>)}
       </div>
     );
   }
@@ -4226,7 +4176,6 @@ function SistemaTab() {
   const [c, setC] = vtUseState(() => window.vtSysCfg());
   const set = (k, v) => { const next = { ...c, [k]: v }; setC(next); window.vtSaveSysCfg(next); };
   const cur = window.VT_CURRENCIES[c.moeda] || window.VT_CURRENCIES.BRL;
-  const idiomaInfo = (window.VT_IDIOMAS || []).find(i => i.value === c.idioma) || { flag: '🌐', label: c.idioma };
   const fmtInfo = (window.VT_DATE_FORMATS || []).find(f => f.value === (c.dataFmt || 'dd/mm/yyyy'));
   let exemploMoeda = '';
   try { exemploMoeda = (1234.5).toLocaleString(cur.loc, { style: 'currency', currency: c.moeda }); } catch(e) { exemploMoeda = cur.sym + ' 1.234,50'; }
@@ -4234,18 +4183,8 @@ function SistemaTab() {
   return (
     <div>
       <div className="vt-card vt-sec vt-form" style={{ marginBottom: 16 }}>
-        <div className="vt-form-sec">Idioma &amp; Moeda</div>
+        <div className="vt-form-sec">Moeda &amp; formato de data</div>
         <div className="vt-form-row" style={{ marginBottom: 12 }}>
-          <label className="vtf" style={{ width: '48%' }}>
-            <span className="vtf-label">Idioma do sistema</span>
-            <span className="vtf-inputwrap">
-              <select className="vtf-input" value={c.idioma} onChange={(e) => set('idioma', e.target.value)}>
-                {(window.VT_IDIOMAS || [{ value:'pt-BR', label:'Português (Brasil)', flag:'🇧🇷' }]).map(i =>
-                  <option key={i.value} value={i.value}>{i.flag} {i.label}</option>
-                )}
-              </select>
-            </span>
-          </label>
           <label className="vtf" style={{ width: '48%' }}>
             <span className="vtf-label">Moeda</span>
             <span className="vtf-inputwrap">
@@ -4270,13 +4209,6 @@ function SistemaTab() {
           </label>
         </div>
         <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
-          <div style={{ flex:'1 1 200px', background:'var(--teal-t,#e2f4f3)', borderRadius:10, padding:'10px 14px', display:'flex', alignItems:'center', gap:10 }}>
-            <span style={{ fontSize:22 }}>{idiomaInfo.flag}</span>
-            <div>
-              <div style={{ fontSize:11, color:'var(--muted,#6b7280)', fontWeight:600, textTransform:'uppercase', letterSpacing:'.04em' }}>Idioma ativo</div>
-              <div style={{ fontSize:14, fontWeight:600, color:'var(--ink,#0e2c4d)' }}>{idiomaInfo.label}</div>
-            </div>
-          </div>
           <div style={{ flex:'1 1 200px', background:'var(--teal-t,#e2f4f3)', borderRadius:10, padding:'10px 14px', display:'flex', alignItems:'center', gap:10 }}>
             <span style={{ fontSize:22 }}>{cur.flag}</span>
             <div>
@@ -4342,11 +4274,8 @@ function ClinicaFormFields({ f, s }) {
             <label className="docs-field"><span>Nome da clínica</span><input value={f.name || ''} maxLength={80} onChange={(e) => s('name')(e.target.value)} /><i className="req">Campo Obrigatório</i><small>Esse é o nome que vai aparecer no cabeçalho dos documentos gerados (prescrições, exames, termos e atestados).</small></label>
             <label className="docs-field"><span>CRMV da clínica</span><input value={f.crmv || ''} onChange={(e) => s('crmv')(window.onlyD ? window.onlyD(e.target.value).slice(0, 6) : e.target.value)} placeholder="12345" inputMode="numeric" /><i className="req">Campo Obrigatório</i><small>Caso não tenha CRMV para a clínica, utilize o seu CRMV pessoal.</small></label>
             <label className="docs-field"><span>Estado</span><select value={f.crmvUF || 'SP'} onChange={(e) => s('crmvUF')(e.target.value)}>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf}>{uf}</option>)}</select><i className="req">Campo Obrigatório</i></label>
-            <label className="docs-field"><span>Razão social</span><input value={f.razao || ''} maxLength={120} onChange={(e) => s('razao')(e.target.value)} /><i>Campo Opcional</i></label>
             <label className="docs-field"><span>CNPJ</span><input value={f.cnpj || ''} onChange={(e) => s('cnpj')(window.maskDoc ? window.maskDoc(e.target.value) : e.target.value)} placeholder="00.000.000/0000-00" inputMode="numeric" /><i>Campo Opcional</i></label>
             <label className="docs-field"><span>Nº registro no MAPA da Clínica</span><input value={f.mapa || ''} maxLength={30} onChange={(e) => s('mapa')(e.target.value)} placeholder="00000000/0000" /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>Inscrição Municipal</span><input value={f.inscMun || ''} maxLength={30} onChange={(e) => s('inscMun')(e.target.value)} /><i>Campo Opcional</i></label>
-            <label className="docs-field"><span>Inscrição Estadual</span><input value={f.inscEst || ''} maxLength={30} onChange={(e) => s('inscEst')(e.target.value)} /><i>Campo Opcional</i></label>
           </div>
         )}
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'config' ? '' : 'config')}>Configurações de Documentos <VtIcon name="chevron" size={16} /></button>
@@ -4397,7 +4326,6 @@ function ClinicaFormFields({ f, s }) {
         {acc === 'contato' && (
           <div className="docs-acc-body">
             <label className="docs-field"><span>Telefone</span><input value={f.phone || ''} onChange={(e) => s('phone')(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} /></label>
-            <label className="docs-field"><span>WhatsApp</span><input value={f.whats || ''} onChange={(e) => s('whats')(window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} /></label>
             <VtEmailField label="E-mail" value={f.email || ''} onChange={s('email')} />
             <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={f.docShowContact !== false} onChange={(e) => s('docShowContact')(e.target.checked)} /><span>Exibir contato nos documentos</span></label>
           </div>
@@ -4407,31 +4335,12 @@ function ClinicaFormFields({ f, s }) {
           <div className="docs-acc-body">
             <label className="docs-field"><span>Site</span><input value={f.site || ''} maxLength={120} onChange={(e) => s('site')(e.target.value)} placeholder="www.suaclinica.com.br" /></label>
             <label className="docs-field"><span>Instagram</span><input value={f.instagram || ''} maxLength={60} onChange={(e) => s('instagram')(e.target.value)} placeholder="@suaclinica" /></label>
-            <label className="docs-field"><span>Facebook</span><input value={f.facebook || ''} maxLength={120} onChange={(e) => s('facebook')(e.target.value)} placeholder="/suaclinica" /></label>
-            <label className="docs-field"><span>Frase de divulgação</span><input value={f.slogan || ''} maxLength={120} onChange={(e) => s('slogan')(e.target.value)} placeholder="Ex.: Cuidando do sorriso do seu pet" /></label>
             <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={f.docShowSocial !== false} onChange={(e) => s('docShowSocial')(e.target.checked)} /><span>Exibir redes sociais nos documentos</span></label>
           </div>
         )}
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'endereco' ? '' : 'endereco')}>Endereço <VtIcon name="chevron" size={16} /></button>
         {acc === 'endereco' && (
           <div className="docs-acc-body"><VtAddress value={f.addr} onChange={(a) => s('addr')(a)} label="" /></div>
-        )}
-        <button className="docs-acc-head" onClick={() => setAcc(acc === 'compart' ? '' : 'compart')}>Opção de compartilhamento <VtIcon name="chevron" size={16} /></button>
-        {acc === 'compart' && (
-          <div className="docs-acc-body">
-            {[['shWhats', 'WhatsApp', f.shWhats !== false], ['shEmail', 'E-mail', f.shEmail !== false], ['shLink', 'Link de validação', f.shLink !== false], ['shDownload', 'Download em PDF', f.shDownload !== false]].map(([k, l, on]) => (
-              <label key={k} className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={on} onChange={(e) => s(k)(e.target.checked)} /><span>{l}</span></label>
-            ))}
-            <small style={{ fontSize: 11, color: 'var(--faint)' }}>Botões exibidos na Prévia Digital enviada ao responsável.</small>
-          </div>
-        )}
-        <button className="docs-acc-head" onClick={() => setAcc(acc === 'compra' ? '' : 'compra')}>Opção de compra <VtIcon name="chevron" size={16} /></button>
-        {acc === 'compra' && (
-          <div className="docs-acc-body">
-            <label className="docs-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}><input type="checkbox" checked={!!f.buyEnabled} onChange={(e) => s('buyEnabled')(e.target.checked)} /><span>Permitir compra dos itens prescritos</span></label>
-            <label className="docs-field"><span>Texto do botão de compra</span><input value={f.buyLabel || ''} maxLength={60} onChange={(e) => s('buyLabel')(e.target.value)} placeholder="Comprar medicamentos" /></label>
-            <label className="docs-field"><span>Link da loja / farmácia</span><input value={f.buyLink || ''} maxLength={200} onChange={(e) => s('buyLink')(e.target.value)} placeholder="https://sualoja.com.br" /></label>
-          </div>
         )}
     </React.Fragment>
   );
@@ -4476,7 +4385,6 @@ function ClinicaDocPreview({ f }) {
             {prev === 'digital' && (
               <div className="docs-digital-foot" style={{ background: accent }}>
                 <b className="docs-foot-name">{f.name || 'Nome da clínica'}</b>
-                {f.slogan ? <p className="docs-slogan">{f.slogan}</p> : null}
                 {addrLine ? <span>{addrLine}</span> : null}
                 {f.site ? <span className="docs-foot-site">{f.site}</span> : null}
                 {f.phone ? <span>Telefone: {f.phone}</span> : null}
@@ -4485,17 +4393,9 @@ function ClinicaDocPreview({ f }) {
                 {f.mapa ? <span>Registro no MAPA: {f.mapa}</span> : null}
                 {f.docShowSocial !== false && (
                   <div className="docs-foot-social">
-                    {f.facebook ? <span className="docs-foot-ic">f</span> : null}
                     {f.instagram ? <span className="docs-foot-ic">◉</span> : null}
                   </div>
                 )}
-                <div className="docs-share">
-                  {f.shWhats !== false && <span className="docs-share-btn wa">💬 WhatsApp</span>}
-                  {f.shEmail !== false && <span className="docs-share-btn">✉ E-mail</span>}
-                  {f.shDownload !== false && <span className="docs-share-btn">⬇ PDF</span>}
-                  {f.shLink !== false && <span className="docs-share-btn">🔗 Validar</span>}
-                </div>
-                {f.buyEnabled && <div className="docs-buy">🛒 {f.buyLabel || 'Comprar medicamentos'}</div>}
               </div>
             )}
           </div>
@@ -4612,19 +4512,6 @@ function ParceiraModal({ data, onClose, onSave }) {
             </div>
           )}
         </div>
-        <div style={{ borderTop: '1px solid var(--line)', margin: '14px 0 10px', paddingTop: 12 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 10 }}>Dados para pagamento / transferência</div>
-          <div className="vt-form-row"><VtField label="Chave PIX" value={f.pixChave || ''} onChange={s('pixChave')} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" width="100%" limit={140} /></div>
-          <div className="vt-form-row">
-            <VtField label="Banco" value={f.banco || ''} onChange={s('banco')} placeholder="Ex.: Nubank, Itaú" width="44%" limit={60} />
-            <VtField label="Agência" value={f.agencia || ''} onChange={s('agencia')} placeholder="0000" width="24%" limit={10} />
-            <VtField label="Conta" value={f.conta || ''} onChange={s('conta')} placeholder="00000-0" width="28%" limit={15} />
-          </div>
-          <div className="vt-form-row">
-            <VtField label="Titular da conta" value={f.titularConta || ''} onChange={s('titularConta')} placeholder="Nome completo" width="60%" limit={80} />
-            <VtField label="CPF / CNPJ" value={f.cpfCnpjConta || ''} onChange={(v) => s('cpfCnpjConta')(window.maskDoc ? window.maskDoc(v) : v)} placeholder="Documento" width="36%" />
-          </div>
-        </div>
         <div className="fin-modal-actions" style={{ marginTop: 14 }}>
           {data.id && <button className="vt-btn-ghost" style={{ marginRight: 'auto', color: 'var(--red)' }} onClick={() => { onSave({ ...f, _del: true }); }}>Remover</button>}
           <button className="vt-btn-ghost" onClick={onClose}>Cancelar</button>
@@ -4664,7 +4551,7 @@ function EquipeTab() {
       </div>
       <div className="vt-card vt-table-card">
         <div className="vt-table" style={{ '--cols': 1 }}>
-          <div className="vt-tr vt-th vt-team-row"><span>Membro</span><span>Função / permissões</span><span>CRMV</span><span></span></div>
+          <div className="vt-tr vt-th vt-team-row"><span>Membro</span><span>Função</span><span>CRMV</span><span></span></div>
           {team.map((t, i) => (
             <div key={t.id || i} className="vt-tr vt-team-row">
               <span className="vt-cell-name"><span className="vt-avatar" style={{ background: t.color }}>{t.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><span><b>{t.name}</b>{t.vet ? <i className="vt-id" style={{ color: 'var(--teal-d)' }}>Veterinário</i> : null}</span></span>
@@ -4682,30 +4569,12 @@ function EquipeTab() {
           <div className="fin-modal" style={{ width: 520, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <h3>{modal === 'new' ? 'Novo membro da equipe' : 'Editar membro'}</h3>
             <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
-              <label className="vt-photo-up" style={{ width: 64, height: 64, flex: 'none' }}>
-                {f.photo ? <img className="vt-photo-img" src={f.photo} alt="" /> : <span style={{ fontSize: 11, color: 'var(--muted)' }}>Foto</span>}
-                <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => s('photo')(r.result); r.readAsDataURL(file); }} />
-              </label>
               <div style={{ flex: 1 }}><VtField label="Nome completo" value={f.name} onChange={s('name')} width="100%" limit={80} /></div>
             </div>
             <div className="vt-form-row">
-              <VtField label="CPF" value={f.cpf} onChange={s('cpf')} mask="cpf" placeholder="000.000.000-00" width="36%" />
-              <label className="vtf" style={{ width: '18%' }}><span className="vtf-label">CRMV — UF</span><span className="vtf-inputwrap"><select className="vtf-input" value={f.crmvUF || 'SP'} onChange={(e) => s('crmvUF')(e.target.value)}>{['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'].map((uf) => <option key={uf}>{uf}</option>)}</select></span></label>
               <VtField label="Nº do CRMV" value={f.crmv} onChange={(v) => s('crmv')(window.onlyD ? window.onlyD(v).slice(0, 6) : v)} placeholder="12345" width="42%" />
             </div>
-            <div className="vt-form-row">
-              <VtField label="Telefone" value={f.phone} onChange={s('phone')} mask="phone" width="48%" />
-              <VtEmailField label="Email" value={f.email} onChange={s('email')} width="48%" />
-            </div>
-            <VtAddress value={f.addr} onChange={(addr) => s('addr')(addr)} label="Endereço" />
             <div className="vt-form-row"><VtField label="Função / cargo" value={f.role} onChange={s('role')} placeholder="Ex.: Veterinário · Recepção" width="100%" limit={60} /></div>
-            <span className="vtf-label" style={{ display: 'block', marginBottom: 6 }}>Permissões do sistema</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {['Administrador', 'Atendimento', 'Financeiro', 'Agenda', 'Estoque', 'Relatórios'].map((perm) => {
-                const on = (f.perms || []).includes(perm);
-                return <button key={perm} className={`pr-check${on ? ' on' : ''}`} onClick={() => s('perms')(on ? (f.perms || []).filter((x) => x !== perm) : [...(f.perms || []), perm])}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{perm}</button>;
-              })}
-            </div>
             {/* p72: o campo "Alterar senha de acesso" do membro foi
                 REMOVIDO — a senha digitada aqui era gravada em texto
                 puro no cadastro da equipe (sync/backup) e não tinha
@@ -5433,16 +5302,6 @@ function ModelosTab() {
   );
 }
 function IntegracoesTab() {
-  const [integ, setInteg] = vtUseState(() => {
-    const d = window.VtStore && window.VtStore.getData();
-    return (d && d.integrations) || { 'Google Calendar': true, 'WhatsApp Business': true, 'Stripe': false, 'Mercado Pago': true, 'Asaas': false, 'Conta Azul': false };
-  });
-  const toggle = (name) => {
-    const next = { ...integ, [name]: !integ[name] };
-    setInteg(next);
-    if (window.VtStore) window.VtStore.setData({ integrations: next });
-    window.vtToast(`${name} ${next[name] ? 'ativada' : 'desativada'}.`, 'ok');
-  };
   const [gid, setGid] = vtUseState(() => { try { const ls = localStorage.getItem('vtGoogleClientId'); if (ls) return ls; } catch (e) {} const d = window.VtStore && window.VtStore.getData(); return (d && d.integrationsCfg && d.integrationsCfg.googleClientId) || (window.GOOGLE_CLIENT_ID || ''); });
   const [, forceGcal] = vtUseState(0);
   const saveGid = () => {
@@ -5457,44 +5316,15 @@ function IntegracoesTab() {
   const origin = (typeof location !== 'undefined' && location.origin && location.origin !== 'null') ? location.origin : '(a origem onde este app está hospedado)';
   const [cfg, setCfg] = vtUseState(() => window.vtConfig());
   const setCfgK = (k, v) => { const next = { ...cfg, [k]: v }; setCfg(next); window.vtSaveConfig(next); };
-  const [icalModal, setIcalModal] = vtUseState(false);
-  const [icalDraft, setIcalDraft] = vtUseState('');
-  const gConnected = !!(cfg.googleCalendarUrl && cfg.googleCalendarUrl.trim());
-  const testWhats = () => {
-    const link = window.vtWaLink(cfg.whatsappClinica, 'Mensagem de teste do VetTooth Pro ✅ Integração de WhatsApp funcionando!');
-    if (!link) { window.vtToast('Informe o número do WhatsApp da clínica.', 'err'); return; }
-    window.open(link, '_blank', 'noopener');
-  };
   const VT_WA_VARS = ['{paciente}', '{data}', '{hora}', '{tutor}', '{clinica}', '{total}'];
   return (
     <div>
-      {/* ---- Google Agenda (iCal / link rápido) ---- */}
-      <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
-        <div className="vt-head-row" style={{ marginBottom: 6 }}>
-          <h3 className="vt-sec-title" style={{ margin: 0 }}><VtIcon name="calendar" size={16} /> Google Agenda</h3>
-          <span className={`vt-integ-status${gConnected ? ' on' : ''}`}>{gConnected ? '✅ Google Agenda conectado' : '⚠️ Não conectado'}</span>
-        </div>
-        <p className="vt-muted" style={{ fontSize: 13, marginTop: 0 }}>Conecte a agenda da clínica ao seu Google Calendar colando a URL pública (iCal) do calendário. Você também pode abrir cada novo agendamento direto no Google Agenda.</p>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="vt-btn-primary" onClick={() => { setIcalDraft(cfg.googleCalendarUrl || ''); setIcalModal(true); }}>🔗 {gConnected ? 'Editar conexão' : 'Conectar com Google Agenda'}</button>
-          {gConnected && <button className="vt-btn-ghost" onClick={() => { setCfgK('googleCalendarUrl', ''); window.vtToast('Google Agenda desconectado.', 'ok'); }}>Desconectar</button>}
-          {gConnected && <a className="vt-link" href={cfg.googleCalendarUrl} target="_blank" rel="noopener noreferrer">Abrir calendário</a>}
-        </div>
-        <label className="vt-check-inline" style={{ marginTop: 12 }}><input type="checkbox" checked={!!cfg.syncGoogleAgenda} onChange={(e) => setCfgK('syncGoogleAgenda', e.target.checked)} /> Ao criar agendamento, abrir evento no Google Agenda</label>
-      </div>
-
       {/* ---- WhatsApp ---- */}
       <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
         <h3 className="vt-sec-title"><VtIcon name="phone" size={16} /> WhatsApp</h3>
-        <div className="vt-form-row" style={{ alignItems: 'flex-end' }}>
-          <label className="vtf" style={{ flex: 1 }}><span className="vtf-label">Número do WhatsApp da clínica</span><span className="vtf-inputwrap"><input className="vtf-input" value={cfg.whatsappClinica} onChange={(e) => setCfgK('whatsappClinica', window.maskPhone ? window.maskPhone(e.target.value) : e.target.value)} placeholder="Ex.: 11999998888 (com DDD)" /></span></label>
-          <button className="vt-btn-ghost" style={{ flex: 'none' }} onClick={testWhats}>Testar WhatsApp</button>
-        </div>
-        <label className="vt-check-inline" style={{ marginTop: 4 }}><input type="checkbox" checked={!!cfg.whatsappLembrete} onChange={(e) => setCfgK('whatsappLembrete', e.target.checked)} /> Enviar lembrete automático 24h antes da consulta</label>
         <p className="vt-muted" style={{ fontSize: 12, margin: '12px 0 6px' }}>Variáveis disponíveis nos modelos: {VT_WA_VARS.map((v) => <code key={v} className="vt-wa-var">{v}</code>)}</p>
         <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">1 · Confirmação de agendamento</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 64, resize: 'vertical', fontFamily: 'inherit' }} value={cfg.waTplConfirm} onChange={(e) => setCfgK('waTplConfirm', e.target.value)} /></span></label>
-        <label className="vtf" style={{ width: '100%', marginTop: 10 }}><span className="vtf-label">2 · Lembrete 24h antes</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 64, resize: 'vertical', fontFamily: 'inherit' }} value={cfg.waTplLembrete} onChange={(e) => setCfgK('waTplLembrete', e.target.value)} /></span></label>
-        <label className="vtf" style={{ width: '100%', marginTop: 10 }}><span className="vtf-label">3 · Pós-consulta / resumo</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 64, resize: 'vertical', fontFamily: 'inherit' }} value={cfg.waTplPos} onChange={(e) => setCfgK('waTplPos', e.target.value)} /></span></label>
+        <label className="vtf" style={{ width: '100%', marginTop: 10 }}><span className="vtf-label">2 · Pós-consulta / resumo</span><span className="vtf-inputwrap"><textarea className="vtf-input" style={{ minHeight: 64, resize: 'vertical', fontFamily: 'inherit' }} value={cfg.waTplPos} onChange={(e) => setCfgK('waTplPos', e.target.value)} /></span></label>
       </div>
 
       <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
@@ -5510,34 +5340,6 @@ function IntegracoesTab() {
           {window.VtGCal && (window.VtGCal.isConnected() || (window.VtGCal.hasConsent && window.VtGCal.hasConsent())) && <button className="vt-btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={discGid}>Desconectar</button>}
         </div>
       </div>
-      <div className="vt-grid" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
-        {Object.keys(integ).map((name) => (
-          <div key={name} className="vt-card vt-integ">
-            <span className="vt-integ-name">{name}</span>
-            <button className={`vt-toggle${integ[name] ? ' on' : ''}`} onClick={() => toggle(name)}><i /></button>
-          </div>
-        ))}
-      </div>
-      {icalModal && (
-        <div className="fin-modal-bg" onClick={() => setIcalModal(false)}>
-          <div className="fin-modal" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
-            <button className="fin-modal-x" onClick={() => setIcalModal(false)}>×</button>
-            <h3>Conectar com Google Agenda</h3>
-            <p>Cole a URL pública (iCal) do seu Google Calendar para vincular à clínica.</p>
-            <ol className="vt-ical-steps">
-              <li>No Google Calendar (computador), passe o mouse sobre o calendário desejado e clique em <b>⋮ → Configurações e compartilhamento</b>.</li>
-              <li>Em <b>Permissões de acesso</b>, marque <b>“Tornar disponível ao público”</b> (ou use o endereço secret iCal).</li>
-              <li>Em <b>Integrar agenda</b>, copie o <b>“Endereço público no formato iCal”</b> (termina em <code>.ics</code>).</li>
-              <li>Cole a URL abaixo e salve.</li>
-            </ol>
-            <label className="vtf" style={{ width: '100%' }}><span className="vtf-label">URL do calendário (iCal)</span><span className="vtf-inputwrap"><input className="vtf-input" value={icalDraft} maxLength={500} onChange={(e) => setIcalDraft(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/.../public/basic.ics" /></span></label>
-            <div className="fin-modal-actions" style={{ marginTop: 14 }}>
-              <button className="vt-btn-ghost" onClick={() => setIcalModal(false)}>Cancelar</button>
-              <button className="vt-btn-primary" onClick={() => { setCfgK('googleCalendarUrl', icalDraft.trim()); setIcalModal(false); window.vtToast(icalDraft.trim() ? 'Google Agenda conectado!' : 'Conexão limpa.', 'ok'); }}>Salvar conexão</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -5761,67 +5563,9 @@ function OdontogramaTab() {
         )}
       </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Notação preferida</div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          {[['triadan','Triadan modificada (padrão veterinário)'],['avdc','AVDC (nomenclatura americana)']].map(([v, lbl]) => (
-            <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', background: 'var(--card)', border: '1px solid ' + (cfg.notation === v ? 'var(--teal)' : 'var(--border)'), borderRadius: 8, padding: '10px 14px', flex: 1 }}>
-              <input type="radio" name="notation" value={v} checked={cfg.notation === v} onChange={() => saveCfg({ notation: v })} style={{ accentColor: 'var(--teal)' }} />
-              <span style={{ fontSize: 14 }}>{lbl}</span>
-            </label>
-          ))}
-        </div>
-      </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Graus de mobilidade (M0–M3)</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {(cfg.mobilityLabels || window.VT_ODONTO_CFG_DEFAULT.mobilityLabels).map((lbl, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--teal)', width: 28, flexShrink: 0 }}>M{i}</div>
-              <input className="vt-input" value={lbl} style={{ flex: 1 }} onChange={(e) => { const next = [...(cfg.mobilityLabels || window.VT_ODONTO_CFG_DEFAULT.mobilityLabels)]; next[i] = e.target.value; setCfg({ ...cfg, mobilityLabels: next }); }} onBlur={() => { window.vtSaveOdontoCfg(cfg); }} />
-            </div>
-          ))}
-        </div>
-        <button className="vt-btn-ghost" style={{ marginTop: 8, fontSize: 12, padding: '4px 10px' }} onClick={() => saveCfg({ mobilityLabels: cfg.mobilityLabels })}>Salvar graus de mobilidade</button>
-      </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Graus de furcação (F0–F3)</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {(cfg.furcationLabels || window.VT_ODONTO_CFG_DEFAULT.furcationLabels).map((lbl, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--teal)', width: 28, flexShrink: 0 }}>F{i}</div>
-              <input className="vt-input" value={lbl} style={{ flex: 1 }} onChange={(e) => { const next = [...(cfg.furcationLabels || window.VT_ODONTO_CFG_DEFAULT.furcationLabels)]; next[i] = e.target.value; setCfg({ ...cfg, furcationLabels: next }); }} onBlur={() => { window.vtSaveOdontoCfg(cfg); }} />
-            </div>
-          ))}
-        </div>
-        <button className="vt-btn-ghost" style={{ marginTop: 8, fontSize: 12, padding: '4px 10px' }} onClick={() => saveCfg({ furcationLabels: cfg.furcationLabels })}>Salvar graus de furcação</button>
-      </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Estadiamento periodontal (AVDC/WSAVA) — profundidade de bolsa (mm)</div>
-        <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
-          {(cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((st, i) => (
-            <div key={st.stage} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px', borderBottom: i < 3 ? '1px solid var(--border)' : 'none' }}>
-              <div style={{ fontWeight: 800, fontSize: 15, color: ['#14a8a0','#eab308','#f97316','#ef4444'][i], width: 28, flexShrink: 0 }}>{st.stage}</div>
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <input className="vt-input" value={st.label} maxLength={40} onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, label: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
-                <input className="vt-input" value={st.desc} maxLength={120} placeholder="Descrição clínica" onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, desc: e.target.value } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
-              </div>
-              {i < 3 ? (
-                <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>até</span>
-                  <input type="number" className="vt-input" value={st.pocketMax} min={1} max={30} style={{ width: 64, textAlign: 'center' }} onChange={(e) => { const next = (cfg.perioStages || window.VT_ODONTO_CFG_DEFAULT.perioStages).map((s, j) => j === i ? { ...s, pocketMax: Number(e.target.value) } : s); setCfg({ ...cfg, perioStages: next }); }} onBlur={() => saveCfg({ perioStages: cfg.perioStages })} />
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>mm</span>
-                </div>
-              ) : (
-                <div style={{ flexShrink: 0, fontSize: 12, color: 'var(--muted)', width: 90, textAlign: 'right' }}>acima do anterior</div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
 
       {/* ── Achados / Tratamentos por Espécie ── */}
       {(() => {
@@ -6053,7 +5797,6 @@ function AgendaConfigTab() {
   const sec = { marginBottom: 28 };
   const DAYS = [['seg','Seg'],['ter','Ter'],['qua','Qua'],['qui','Qui'],['sex','Sex'],['sab','Sáb'],['dom','Dom']];
   const SLOTS = [15,20,30,45,60,90,120];
-  const ADVANCES = [7,14,30,60,90,180];
 
   const addHoliday = () => {
     if (!newHoliday) { window.vtToast('Selecione uma data.', 'err'); return; }
@@ -6083,13 +5826,6 @@ function AgendaConfigTab() {
         </div>
       </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Horário de funcionamento</div>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <div><div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Abertura</div><input type="time" className="vt-input" value={cfg.startTime} style={{ width: 130 }} onChange={(e) => save({ startTime: e.target.value })} /></div>
-          <div><div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Encerramento</div><input type="time" className="vt-input" value={cfg.endTime} style={{ width: 130 }} onChange={(e) => save({ endTime: e.target.value })} /></div>
-        </div>
-      </div>
 
       <div style={sec}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginBottom: 10 }}>
@@ -6111,12 +5847,6 @@ function AgendaConfigTab() {
         </div>
       </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Antecedência máxima de agendamento</div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {ADVANCES.map((d) => <button key={d} className={cfg.advanceDays === d ? 'vt-btn-primary' : 'vt-btn-ghost'} onClick={() => save({ advanceDays: d })} style={{ minWidth: 64 }}>{d} dias</button>)}
-        </div>
-      </div>
 
       <div style={sec}>
         <div style={labelStyle}>Feriados e dias sem atendimento</div>
@@ -6154,7 +5884,6 @@ function EstoqueConfigTab() {
   const [cfg, setCfg] = vtUseState(() => { const c = window.vtEstoqueCfg(); const l = window.vtEstoqueListas(); return { ...window.VT_ESTOQUE_CFG_DEFAULT, ...c, categorias: l.categorias, unidades: l.unidades }; });
   const [newCat, setNewCat] = vtUseState('');
   const [newUnit, setNewUnit] = vtUseState('');
-  const [fornForm, setFornForm] = vtUseState(null);
 
   const save = (patch) => { const next = { ...cfg, ...patch }; setCfg(next); window.vtSaveEstoqueCfg(next); window.vtToast('Configurações de estoque salvas.', 'ok'); };
 
@@ -6166,19 +5895,11 @@ function EstoqueConfigTab() {
   const removeCat = (c) => save({ categorias: cfg.categorias.filter((x) => x !== c) });
   const addUnit = () => { const v = newUnit.trim().toLowerCase(); if (!v || cfg.unidades.includes(v)) return; save({ unidades: [...cfg.unidades, v] }); setNewUnit(''); };
   const removeUnit = (u) => save({ unidades: cfg.unidades.filter((x) => x !== u) });
-  const saveForn = () => {
-    if (!fornForm?.nome?.trim()) { window.vtToast('Informe o nome do fornecedor.', 'err'); return; }
-    const list = [...(cfg.fornecedores || [])];
-    const f = { nome: fornForm.nome.trim(), cnpj: fornForm.cnpj?.trim() || '', tel: fornForm.tel?.trim() || '', email: fornForm.email?.trim() || '' };
-    if (fornForm.idx != null) list[fornForm.idx] = f; else list.push(f);
-    save({ fornecedores: list }); setFornForm(null);
-  };
-  const deleteForn = async (idx) => { if (!(await window.vtConfirm('Remover fornecedor?', { title: 'Remover fornecedor', confirmLabel: 'Remover' }))) return; save({ fornecedores: (cfg.fornecedores || []).filter((_, i) => i !== idx) }); setFornForm(null); };
 
   return (
     <div>
       <div className="vt-ai-note" style={{ marginBottom: 16, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <span>💡 Aqui você configura categorias, unidades e fornecedores. Para ver o estoque de produtos, acesse o módulo <b>Estoque</b>.</span>
+        <span>💡 Aqui você configura categorias e unidades. Os fornecedores são cadastrados no próprio módulo <b>Estoque</b>.</span>
         <button className="vt-btn-primary" style={{ flex: 'none', fontSize: 12, padding: '5px 12px' }} onClick={() => window._vtSetActive && window._vtSetActive('insumos')}>Ir para Estoque →</button>
       </div>
       <div style={sec}>
@@ -6203,47 +5924,7 @@ function EstoqueConfigTab() {
         </div>
       </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Limite global de alerta (estoque mínimo)</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <input type="number" className="vt-input" value={cfg.alertThreshold} min={0} max={9999} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, alertThreshold: Number(e.target.value) })} onBlur={() => save({ alertThreshold: cfg.alertThreshold })} />
-          <span style={{ fontSize: 13, color: 'var(--muted)' }}>unidades — produtos abaixo deste valor recebem alerta</span>
-        </div>
-      </div>
 
-      <div style={sec}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div style={labelStyle}>Fornecedores</div>
-          <button className="vt-btn-primary" style={{ fontSize: 12, padding: '4px 12px' }} onClick={() => setFornForm({ nome: '', cnpj: '', tel: '', email: '', idx: null })}>+ Adicionar</button>
-        </div>
-        {!(cfg.fornecedores || []).length && !fornForm && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Nenhum fornecedor cadastrado.</div>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {(cfg.fornecedores || []).map((f, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px', cursor: 'pointer' }} onClick={() => setFornForm({ ...f, idx: i })}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{f.nome}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{[f.cnpj, f.tel, f.email].filter(Boolean).join('  ·  ') || 'Sem detalhes'}</div>
-              </div>
-              <VtIcon name="chevron" size={14} style={{ transform: 'rotate(-90deg)', color: 'var(--muted)' }} />
-            </div>
-          ))}
-        </div>
-        {fornForm && (
-          <div style={{ background: 'var(--card)', border: '1px solid var(--teal)', borderRadius: 10, padding: 16, marginTop: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Nome *</div><input className="vt-input" value={fornForm.nome} maxLength={120} placeholder="Razão social ou nome fantasia" onChange={(e) => setFornForm({ ...fornForm, nome: e.target.value })} /></div>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>CNPJ</div><input className="vt-input" value={fornForm.cnpj} placeholder="00.000.000/0000-00" inputMode="numeric" onChange={(e) => setFornForm({ ...fornForm, cnpj: window.maskDoc ? window.maskDoc(e.target.value) : e.target.value })} /></div>
-              <div><div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Telefone / WhatsApp</div><input className="vt-input" value={fornForm.tel} placeholder="(11) 99999-9999" onChange={(e) => setFornForm({ ...fornForm, tel: window.maskPhone ? window.maskPhone(e.target.value) : e.target.value })} /></div>
-              <div><VtEmailField label="E-mail" value={fornForm.email} onChange={(v) => setFornForm({ ...fornForm, email: v })} /></div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="vt-btn-primary" onClick={saveForn}>Salvar</button>
-              <button className="vt-btn-ghost" onClick={() => setFornForm(null)}>Cancelar</button>
-              {fornForm.idx != null && <button className="vt-btn-ghost" onClick={() => deleteForn(fornForm.idx)} style={{ color: 'var(--red)', borderColor: 'var(--red)', marginLeft: 'auto' }}>Remover</button>}
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -6266,7 +5947,6 @@ function FinanceiroConfigTab() {
     { key: 'transferencia', label: 'Transferência bancária',    icon: '🏦' },
     { key: 'convenio',      label: 'Convênio / Plano de saúde', icon: '📋' },
   ];
-  const PIX_TIPOS = [['celular','Celular'],['cpf','CPF'],['cnpj','CNPJ'],['email','E-mail'],['aleatoria','Chave aleatória']];
 
   return (
     <div>
@@ -6280,106 +5960,12 @@ function FinanceiroConfigTab() {
                 <span style={{ fontSize: 18 }}>{icon}</span>
                 <span style={{ fontWeight: 500, fontSize: 14, flex: 1 }}>{label}</span>
               </label>
-              {key === 'credito' && cfg.pagamentos?.credito && (
-                <div style={{ marginTop: 8, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>Parcelamento máximo:</span>
-                    <select className="vt-input" value={cfg.creditoMaxParcelas} style={{ width: 90 }} onChange={(e) => save({ creditoMaxParcelas: Number(e.target.value) })}>
-                      {[1,2,3,4,6,8,10,12].map((n) => <option key={n} value={n}>{n}x</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>Quem absorve a taxa da operadora?</div>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      {[['clinica','⬅ Clínica absorve (desconta do líquido)'],['cliente','➡ Cliente paga (acréscimo no valor cobrado)']].map(([id, lbl]) => (
-                        <label key={id} style={{ display:'flex', alignItems:'center', gap:8, cursor:'pointer', padding:'8px 14px', borderRadius:8, border:'1px solid '+(cfg.creditoJurosPor===id?'var(--teal)':'var(--border)'), background:cfg.creditoJurosPor===id?'var(--teal-t)':'var(--card)', fontSize:13, fontWeight:cfg.creditoJurosPor===id?600:400 }} onClick={() => save({ creditoJurosPor: id })}>
-                          <span style={{ width:14, height:14, borderRadius:'50%', border:'2px solid '+(cfg.creditoJurosPor===id?'var(--teal)':'var(--border)'), background:cfg.creditoJurosPor===id?'var(--teal)':'transparent', flexShrink:0 }} />
-                          {lbl}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>Taxa da operadora por número de parcelas (%)</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
-                      {Array.from({ length: cfg.creditoMaxParcelas || 1 }, (_, i) => i + 1).map((n) => (
-                        <label key={n} style={{ display:'flex', flexDirection:'column', gap:3 }}>
-                          <span style={{ fontSize: 11, color: 'var(--muted)' }}>{n}× parcela{n>1?'s':''}</span>
-                          <div style={{ display:'flex', alignItems:'center', gap:4 }}>
-                            <input type="number" className="vt-input" min="0" max="20" step="0.01" style={{ width:70, fontSize:13 }}
-                              value={(cfg.creditoTaxas || {})[n] ?? 0}
-                              onChange={(e) => { const t = { ...(cfg.creditoTaxas||{}), [n]: Number(e.target.value) }; save({ creditoTaxas: t }); }} />
-                            <span style={{ fontSize:12, color:'var(--muted)' }}>%</span>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  {/* Simulador de cálculo */}
-                  <div style={{ background:'var(--teal-t)', borderRadius:8, padding:'10px 14px', fontSize:12.5 }}>
-                    <b style={{ display:'block', marginBottom:6 }}>Simulação para R$ 100,00:</b>
-                    {Array.from({ length: Math.min(3, cfg.creditoMaxParcelas || 1) }, (_, i) => i + 1).map((n) => {
-                      const taxa = (cfg.creditoTaxas || {})[n] || 0;
-                      const cli = cfg.creditoJurosPor === 'cliente';
-                      const cobrado = cli ? (100 / (1 - taxa / 100)) : 100;
-                      const liquido = cli ? 100 : (100 * (1 - taxa / 100));
-                      return <div key={n} style={{ marginTop:3 }}>{n}×: cobrado <b>R$ {cobrado.toFixed(2)}</b> · taxa {taxa}% · líquido clínica <b>R$ {liquido.toFixed(2)}</b></div>;
-                    })}
-                  </div>
-                </div>
-              )}
-              {key === 'pix' && cfg.pagamentos?.pix && (
-                <div style={{ display: 'flex', gap: 10, marginTop: 6, paddingLeft: 20, flexWrap: 'wrap' }}>
-                  <select className="vt-input" value={cfg.pixTipo} style={{ width: 160 }} onChange={(e) => save({ pixTipo: e.target.value })}>
-                    {PIX_TIPOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                  <input className="vt-input" value={cfg.pixChave} maxLength={140} placeholder="Chave PIX" style={{ flex: 1, maxWidth: 280 }} onChange={(e) => setCfg({ ...cfg, pixChave: e.target.value })} onBlur={() => save({ pixChave: cfg.pixChave })} />
-                </div>
-              )}
             </div>
           ))}
         </div>
       </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Fiscal e tributação</div>
-        <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Alíquota ISS (%)</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="number" className="vt-input" value={cfg.iss} min={0} max={10} step={0.5} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, iss: Number(e.target.value) })} onBlur={() => save({ iss: cfg.iss })} />
-              <span style={{ fontSize: 13, color: 'var(--muted)' }}>%</span>
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Prefixo NF (opcional)</div>
-            <input className="vt-input" value={cfg.prefixoNF} maxLength={10} placeholder="Ex: NF-" style={{ width: 120 }} onChange={(e) => setCfg({ ...cfg, prefixoNF: e.target.value })} onBlur={() => save({ prefixoNF: cfg.prefixoNF })} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Numeração inicial</div>
-            <input type="number" className="vt-input" value={cfg.nfInicio} min={1} style={{ width: 110 }} onChange={(e) => setCfg({ ...cfg, nfInicio: Number(e.target.value) })} onBlur={() => save({ nfInicio: cfg.nfInicio })} />
-          </div>
-        </div>
-      </div>
 
-      <div style={sec}>
-        <div style={labelStyle}>Regras de cobrança</div>
-        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Prazo de recebimento padrão</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {[0,7,15,30,60].map((d) => <button key={d} className={cfg.prazoRecb === d ? 'vt-btn-primary' : 'vt-btn-ghost'} style={{ minWidth: 60 }} onClick={() => save({ prazoRecb: d })}>{d === 0 ? 'À vista' : d + ' dias'}</button>)}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Multa por atraso (% ao mês)</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="number" className="vt-input" value={cfg.multaMes} min={0} max={10} step={0.5} style={{ width: 90 }} onChange={(e) => setCfg({ ...cfg, multaMes: Number(e.target.value) })} onBlur={() => save({ multaMes: cfg.multaMes })} />
-              <span style={{ fontSize: 13, color: 'var(--muted)' }}>% a.m.</span>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
