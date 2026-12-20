@@ -4032,28 +4032,20 @@ function SistemaTab() {
     </div>
   );
 }
-function ClinicaTab() {
-  const [f, setF] = vtUseState(() => {
-    const d = window.VtStore && window.VtStore.getData();
-    if (d && d.clinic) return d.clinic;
-    const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || {};
-    return { name: u.clinic || '', cnpj: '', address: '' };
-  });
-  const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
-  const save = () => {
-    if (f.cnpj && !window.validCNPJ(f.cnpj)) { window.vtToast('CNPJ inválido.', 'err'); return; }
-    if (window.VtStore) window.VtStore.setData({ clinic: f });
-    window.vtToast('Configurações da clínica salvas.', 'ok');
-  };
+/* ============================================================
+   Clínica — formulário e prévia COMPARTILHADOS (p56)
+   ClinicaFormFields (os campos, com as acordeões) e
+   ClinicaDocPreview (a prévia de documentos) foram extraídos do
+   ClinicaTab para serem a FONTE ÚNICA da aba Configurações ›
+   Clínica E do passo 1 do assistente de primeiro acesso
+   (vt-onboarding.jsx): mesmos campos, mesmas máscaras, mesmos
+   limites e mesmas regras — e os dois gravam no mesmo
+   data.clinic. Quem muda aqui muda nas duas telas.
+   ============================================================ */
+function ClinicaFormFields({ f, s }) {
   const [acc, setAcc] = vtUseState('dados');
-  const [prev, setPrev] = vtUseState('impressao');
-  const vet = window.vtVetSignature ? window.vtVetSignature('M.V. ' + (window.vtCurrentVet ? window.vtCurrentVet() : '')) : {};
-  const addr = f.addr || {};
-  const addrLine = [addr.street, addr.num, addr.district, addr.city, addr.state].filter(Boolean).join(', ');
-  const accent = f.docColor || '#1652a8';
   return (
-    <div className="docs-split">
-      <div className="docs-left">
+    <React.Fragment>
         <button className="docs-acc-head" onClick={() => setAcc(acc === 'dados' ? '' : 'dados')}>Dados cadastrais <VtIcon name="chevron" size={16} /></button>
         {acc === 'dados' && (
           <div className="docs-acc-body">
@@ -4151,9 +4143,16 @@ function ClinicaTab() {
             <label className="docs-field"><span>Link da loja / farmácia</span><input value={f.buyLink || ''} maxLength={200} onChange={(e) => s('buyLink')(e.target.value)} placeholder="https://sualoja.com.br" /></label>
           </div>
         )}
-        <div style={{ padding: '14px 16px' }}><button className="vt-btn-primary" onClick={save}>Salvar configurações</button></div>
-      </div>
-
+    </React.Fragment>
+  );
+}
+function ClinicaDocPreview({ f }) {
+  const [prev, setPrev] = vtUseState('impressao');
+  const vet = window.vtVetSignature ? window.vtVetSignature('M.V. ' + (window.vtCurrentVet ? window.vtCurrentVet() : '')) : {};
+  const addr = f.addr || {};
+  const addrLine = [addr.street, addr.num, addr.district, addr.city, addr.state].filter(Boolean).join(', ');
+  const accent = f.docColor || '#1652a8';
+  return (
       <div className="docs-right">
         <div className="docs-prev-tabs">
           <button className={prev === 'impressao' ? 'on' : ''} onClick={() => setPrev('impressao')}>Prévia Impressão</button>
@@ -4212,6 +4211,30 @@ function ClinicaTab() {
           </div>
         </div>
       </div>
+  );
+}
+window.VtClinicaFormFields = ClinicaFormFields;
+window.VtClinicaDocPreview = ClinicaDocPreview;
+function ClinicaTab() {
+  const [f, setF] = vtUseState(() => {
+    const d = window.VtStore && window.VtStore.getData();
+    if (d && d.clinic) return d.clinic;
+    const u = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || {};
+    return { name: u.clinic || '', cnpj: '', address: '' };
+  });
+  const s = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  const save = () => {
+    if (f.cnpj && !window.validCNPJ(f.cnpj)) { window.vtToast('CNPJ inválido.', 'err'); return; }
+    if (window.VtStore) window.VtStore.setData({ clinic: f });
+    window.vtToast('Configurações da clínica salvas.', 'ok');
+  };
+  return (
+    <div className="docs-split">
+      <div className="docs-left">
+        <ClinicaFormFields f={f} s={s} />
+        <div style={{ padding: '14px 16px' }}><button className="vt-btn-primary" onClick={save}>Salvar configurações</button></div>
+      </div>
+      <ClinicaDocPreview f={f} />
     </div>
   );
 }
@@ -4585,40 +4608,22 @@ function CamposGlobaisEditor({ globalExame, setGlobalExame, globalSistemas, setG
   );
 }
 
-function ModelosConsultaTab() {
-  const ALL_MODELS = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).filter((m) => m.id !== 'livre');
-  const [editing, setEditing] = vtUseState(null); // modelId being edited
-  const [tab, setTabM] = vtUseState('anamnese'); // editor sub-tab
-
-  /* ── dados por modelo ── */
-  const [roteiros, setRoteiros] = vtUseState(() => window.vtConsultRoteiros());
-  const [anameseMap, setAnameseMap] = vtUseState(() => {
-    const out = {};
-    ALL_MODELS.forEach((m) => { out[m.id] = window.vtAnamneseFor(m.id).map((x) => ({ ...x })); });
-    return out;
-  });
-  const [globalExame, setGlobalExame] = vtUseState(() => window.vtExamCfg().map((x) => ({ ...x })));
-  const [globalSistemas, setGlobalSistemas] = vtUseState(() => [...window.vtSistemasCfg()]);
-  const [globalDiag, setGlobalDiag] = vtUseState(() => window.vtDiagCfg().map((x) => ({ ...x })));
-
-  const openModel = (id) => { setEditing(id); setTabM('anamnese'); };
-  const closeModel = () => setEditing(null);
-
-  const getAnm = (id) => anameseMap[id] || [];
-  const setAnm = (id, list) => {
-    setAnameseMap((m) => ({ ...m, [id]: list }));
-    window.vtSaveAnamneseFor(id, list);
-  };
-  const getRoteiro = (id) => (roteiros[id] || {}).items || [];
-  const setRoteiro = (id, items) => {
-    const next = { ...roteiros, [id]: { ...(roteiros[id] || {}), items } };
-    setRoteiros(next); window.vtSaveConsultRoteiros(next);
-  };
-  const getInc = (id) => window.vtConsultInclude(id);
-  const toggleInc = (id, k) => { const cur = getInc(id); window.vtSaveConsultInclude(id, { ...cur, [k]: !cur[k] }); setTabM((t) => t); };
-
+/* ── Editor de modelo de consulta COMPARTILHADO (p56) ──
+   Os sub-editores (anamnese, roteiro, seções) e a casca do
+   editor de um modelo foram elevados ao nível do módulo — o
+   mesmo remédio que a AB2 aplicou aos Campos Globais:
+   componente definido dentro de outro é um tipo novo a cada
+   render e remonta a cada tecla (o input perde o foco). Como
+   tipos estáveis, a digitação fica fluida nas DUAS telas que
+   usam o editor: Configurações › Modelos de consulta e o
+   passo 3 do assistente de primeiro acesso
+   (VtModeloConsultaEditor). Cada tela dona mantém o seu
+   bundle de estado e passa os helpers (getAnm/setAnm/...)
+   com a mesma semântica de salvamento imediato de sempre —
+   os dados são os mesmos de sempre (anamneseByModel,
+   roteiros, consultInclude e os campos globais). */
   /* ── Anamnese editor ── */
-  const AnmEditor = ({ modelId }) => {
+function ModeloAnmEditor({ modelId, getAnm, setAnm }) {
     const list = getAnm(modelId);
     const upd = (i, k, v) => setAnm(modelId, list.map((x, j) => j === i ? { ...x, [k]: v } : x));
     const del = (i) => setAnm(modelId, list.filter((_, j) => j !== i));
@@ -4665,10 +4670,10 @@ function ModelosConsultaTab() {
         </div>
       </div>
     );
-  };
+}
 
   /* ── Roteiro editor ── */
-  const RoteiroEditor = ({ modelId }) => {
+function ModeloRoteiroEditor({ modelId, getRoteiro, setRoteiro }) {
     const items = getRoteiro(modelId);
     const upd = (i, v) => setRoteiro(modelId, items.map((x, j) => j === i ? v : x));
     const del = (i) => setRoteiro(modelId, items.filter((_, j) => j !== i));
@@ -4688,10 +4693,10 @@ function ModelosConsultaTab() {
         <button className="pr-addrow" onClick={add} style={{ marginTop: 4 }}><VtIcon name="plus" size={14} /> Adicionar item</button>
       </div>
     );
-  };
+}
 
   /* ── Seções editor ── */
-  const SecoesEditor = ({ modelId }) => {
+function ModeloSecoesEditor({ modelId, getInc, toggleInc }) {
     const [tick, setTick] = vtUseState(0);
     const inc = getInc(modelId);
     const tog = (k) => { toggleInc(modelId, k); setTick((n) => n + 1); };
@@ -4741,46 +4746,97 @@ function ModelosConsultaTab() {
         </div>
       </div>
     );
-  };
+}
 
-  /* ── Editor de um modelo ── */
+
+function ModeloConsultaEditor({ modelId, model, getAnm, setAnm, getRoteiro, setRoteiro, getInc, toggleInc, globalExame, setGlobalExame, globalSistemas, setGlobalSistemas, globalDiag, setGlobalDiag, onClose, showGlobais }) {
+  const [tab, setTabM] = vtUseState('anamnese');
+  const TABS_M = [
+    { id: 'anamnese', label: 'Anamnese' },
+    { id: 'roteiro',  label: 'Roteiro de Avaliação' },
+    { id: 'secoes',   label: 'Seções Visíveis' },
+  ];
+  if (showGlobais !== false) TABS_M.push({ id: 'globais', label: 'Campos Globais' });
+  return (
+    <div>
+      {onClose ? (
+        <React.Fragment>
+          <button className="vt-link" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, fontSize: 13 }} onClick={onClose}>
+            ← Voltar aos modelos
+          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--teal-t, #e2f4f3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>
+              <VtIcon name={model && model.icon || 'stethoscope'} size={22} />
+            </div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 18, color: 'var(--navy, #16395f)' }}>{model && model.label}</h2>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{model && model.desc}</p>
+            </div>
+          </div>
+        </React.Fragment>
+      ) : null}
+      <div className="vt-chip-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 20 }}>
+        {TABS_M.map((t) => (
+          <button key={t.id} onClick={() => setTabM(t.id)}
+            style={{ padding: '6px 16px', borderRadius: 20, border: `1.5px solid ${tab === t.id ? 'var(--teal)' : 'var(--line)'}`, background: tab === t.id ? 'var(--teal)' : 'var(--card)', color: tab === t.id ? '#fff' : 'var(--ink)', fontSize: 13, cursor: 'pointer', fontWeight: tab === t.id ? 600 : 400 }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="vt-card vt-sec" style={{ padding: 20 }}>
+        {tab === 'anamnese' && <ModeloAnmEditor modelId={modelId} getAnm={getAnm} setAnm={setAnm} />}
+        {tab === 'roteiro'  && <ModeloRoteiroEditor modelId={modelId} getRoteiro={getRoteiro} setRoteiro={setRoteiro} />}
+        {tab === 'secoes'   && <ModeloSecoesEditor modelId={modelId} getInc={getInc} toggleInc={toggleInc} />}
+        {tab === 'globais'  && showGlobais !== false && <CamposGlobaisEditor globalExame={globalExame} setGlobalExame={setGlobalExame} globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas} globalDiag={globalDiag} setGlobalDiag={setGlobalDiag} />}
+      </div>
+    </div>
+  );
+}
+window.VtModeloConsultaEditor = ModeloConsultaEditor;
+window.VtCamposGlobaisEditor = CamposGlobaisEditor;
+
+function ModelosConsultaTab() {
+  const ALL_MODELS = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).filter((m) => m.id !== 'livre');
+  const [editing, setEditing] = vtUseState(null); // modelId being edited
+
+  /* ── dados por modelo ── */
+  const [roteiros, setRoteiros] = vtUseState(() => window.vtConsultRoteiros());
+  const [anameseMap, setAnameseMap] = vtUseState(() => {
+    const out = {};
+    ALL_MODELS.forEach((m) => { out[m.id] = window.vtAnamneseFor(m.id).map((x) => ({ ...x })); });
+    return out;
+  });
+  const [globalExame, setGlobalExame] = vtUseState(() => window.vtExamCfg().map((x) => ({ ...x })));
+  const [globalSistemas, setGlobalSistemas] = vtUseState(() => [...window.vtSistemasCfg()]);
+  const [globalDiag, setGlobalDiag] = vtUseState(() => window.vtDiagCfg().map((x) => ({ ...x })));
+
+  const openModel = (id) => { setEditing(id); };
+  const closeModel = () => setEditing(null);
+
+  const getAnm = (id) => anameseMap[id] || [];
+  const setAnm = (id, list) => {
+    setAnameseMap((m) => ({ ...m, [id]: list }));
+    window.vtSaveAnamneseFor(id, list);
+  };
+  const getRoteiro = (id) => (roteiros[id] || {}).items || [];
+  const setRoteiro = (id, items) => {
+    const next = { ...roteiros, [id]: { ...(roteiros[id] || {}), items } };
+    setRoteiros(next); window.vtSaveConsultRoteiros(next);
+  };
+  const getInc = (id) => window.vtConsultInclude(id);
+  const toggleInc = (id, k) => { const cur = getInc(id); window.vtSaveConsultInclude(id, { ...cur, [k]: !cur[k] }); };
+
+  /* ── Editor de um modelo (casca compartilhada, p56) ── */
   if (editing) {
     const model = ALL_MODELS.find((m) => m.id === editing);
-    const TABS_M = [
-      { id: 'anamnese', label: 'Anamnese' },
-      { id: 'roteiro',  label: 'Roteiro de Avaliação' },
-      { id: 'secoes',   label: 'Seções Visíveis' },
-      { id: 'globais',  label: 'Campos Globais' },
-    ];
     return (
-      <div>
-        <button className="vt-link" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, fontSize: 13 }} onClick={closeModel}>
-          ← Voltar aos modelos
-        </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--teal-t, #e2f4f3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>
-            <VtIcon name={model && model.icon || 'stethoscope'} size={22} />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 18, color: 'var(--navy, #16395f)' }}>{model && model.label}</h2>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{model && model.desc}</p>
-          </div>
-        </div>
-        <div className="vt-chip-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 20 }}>
-          {TABS_M.map((t) => (
-            <button key={t.id} onClick={() => setTabM(t.id)}
-              style={{ padding: '6px 16px', borderRadius: 20, border: `1.5px solid ${tab === t.id ? 'var(--teal)' : 'var(--line)'}`, background: tab === t.id ? 'var(--teal)' : 'var(--card)', color: tab === t.id ? '#fff' : 'var(--ink)', fontSize: 13, cursor: 'pointer', fontWeight: tab === t.id ? 600 : 400 }}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="vt-card vt-sec" style={{ padding: 20 }}>
-          {tab === 'anamnese' && <AnmEditor modelId={editing} />}
-          {tab === 'roteiro'  && <RoteiroEditor modelId={editing} />}
-          {tab === 'secoes'   && <SecoesEditor modelId={editing} />}
-          {tab === 'globais'  && <CamposGlobaisEditor globalExame={globalExame} setGlobalExame={setGlobalExame} globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas} globalDiag={globalDiag} setGlobalDiag={setGlobalDiag} />}
-        </div>
-      </div>
+      <ModeloConsultaEditor modelId={editing} model={model}
+        getAnm={getAnm} setAnm={setAnm} getRoteiro={getRoteiro} setRoteiro={setRoteiro}
+        getInc={getInc} toggleInc={toggleInc}
+        globalExame={globalExame} setGlobalExame={setGlobalExame}
+        globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas}
+        globalDiag={globalDiag} setGlobalDiag={setGlobalDiag}
+        onClose={closeModel} />
     );
   }
 

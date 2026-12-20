@@ -6,6 +6,23 @@
    Contas que já existiam NÃO têm a marca → nunca veem o
    assistente e o seletor de modelo de consulta não é filtrado.
 
+   p56: o passo 1 virou a RÉPLICA EXATA de Configurações ›
+   Clínica (renderiza o componente compartilhado
+   VtClinicaFormFields + VtClinicaDocPreview, extraídos do
+   ClinicaTab — fonte única); o cabeçalho dos passos ganhou a
+   LINHA DE PROGRESSO que se preenche a cada passo concluído; e
+   a navegação ganhou portão: voltar é livre, avançar (Continuar
+   ou clique numa bolinha futura já destravada) exige o passo
+   atual válido — doneSteps/furthest/goTo no overlay.
+   Adendo da p56: o passo 3 segue a mesma lei — o editor de
+   modelo é o VtModeloConsultaEditor compartilhado com
+   Configurações › Modelos de consulta (anamnese, roteiro e
+   seções, salvando na hora como lá), os tipos de consulta com
+   valores por espécie ficam no fim de cada modelo, os campos
+   globais aparecem uma única vez no fim da página, e o portão
+   do passo é o da tela de Tipos de consulta: ao menos um tipo
+   com nome nos modelos escolhidos (sem "Pular por agora").
+
    Passos: 1 Clínica (grava em data.clinic — a MESMA fonte de
    Configurações › Clínica) · 2 Especialidades (modelos de
    consulta escolhidos; o seletor do Atendimento mostra só eles)
@@ -237,18 +254,41 @@
     btnGhost: { border: '1px solid var(--line, #dbe2ea)', borderRadius: 10, padding: '10px 17px', background: 'var(--card, #fff)', color: 'var(--ink, #16324a)', fontWeight: 700, fontSize: 14, cursor: 'pointer' },
     btnLink: { border: 0, background: 'none', color: 'var(--teal, #14a8a0)', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', padding: '6px 4px' },
   };
-  const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
   const PASSOS = ['Sua clínica', 'Especialidades', 'Consultas', 'Procedimentos', 'Plano e teste'];
 
-  function PassosHead({ step }) {
+  /* Cabeçalho dos passos (p56): as bolinhas de sempre, agora
+     LIGADAS por um traço que se PREENCHE conforme cada passo é
+     concluído (passo feito → o risco dele até o próximo aparece
+     cheio, com transição suave) — o desenho que o Gabriel pediu.
+     As bolinhas também viraram navegação: passo já alcançado pode
+     ser clicado para voltar/rever; passo ainda não alcançado fica
+     apagado e não clica — quem destrava o avanço é o portão de
+     validade do passo atual (goTo, no overlay). Em tela estreita
+     a fileira rola de lado para a linha não quebrar. */
+  function PassosHead({ step, doneSteps, furthest, onGo }) {
+    const feitos = Array.isArray(doneSteps) ? doneSteps : [];
+    const isDone = (n) => feitos.indexOf(n) >= 0;
     return (
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginTop: 12, overflowX: 'auto', paddingBottom: 2 }}>
         {PASSOS.map((l, i) => {
-          const n = i + 1, on = n === step, done = n < step;
+          const n = i + 1, on = n === step, done = isDone(n), can = n <= furthest && n !== step;
+          const pillStyle = { display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', background: on ? 'var(--teal, #14a8a0)' : 'var(--bg, #eef2f5)', color: on ? '#fff' : 'var(--muted, #64748b)', border: done && !on ? '1px solid var(--teal, #14a8a0)' : '1px solid transparent', cursor: can ? 'pointer' : 'default', opacity: n > furthest ? 0.55 : 1, whiteSpace: 'nowrap' };
+          const inner = (
+            <React.Fragment>
+              <span style={{ width: 19, height: 19, borderRadius: '50%', background: on ? 'rgba(255,255,255,.25)' : 'var(--card, #fff)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5 }}>{done && !on ? '✓' : n}</span>{l}
+            </React.Fragment>
+          );
           return (
-            <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, background: on ? 'var(--teal, #14a8a0)' : 'var(--bg, #eef2f5)', color: on ? '#fff' : 'var(--muted, #64748b)' }}>
-              <span style={{ width: 19, height: 19, borderRadius: '50%', background: on ? 'rgba(255,255,255,.25)' : 'var(--card, #fff)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11.5 }}>{done ? '✓' : n}</span>{l}
-            </span>
+            <React.Fragment key={l}>
+              {can
+                ? <button type="button" className="ob-step-pill" data-step={n} style={pillStyle} onClick={() => { if (onGo) onGo(n); }} title={n < step ? 'Voltar a este passo' : 'Ir para este passo'}>{inner}</button>
+                : <span className="ob-step-pill" data-step={n} style={pillStyle}>{inner}</span>}
+              {i < PASSOS.length - 1 ? (
+                <span className="ob-conn" data-conn={n} style={{ flex: '1 1 22px', minWidth: 10, height: 3, borderRadius: 99, background: 'var(--line, #e2e8f0)', overflow: 'hidden', margin: '0 3px' }}>
+                  <span className="ob-conn-fill" style={{ display: 'block', height: '100%', borderRadius: 99, background: 'var(--teal, #14a8a0)', width: isDone(n) ? '100%' : '0%', transition: 'width .55s ease' }} />
+                </span>
+              ) : null}
+            </React.Fragment>
           );
         })}
       </div>
@@ -259,6 +299,13 @@
   function VtOnboardingOverlay({ onDone }) {
     const [step, setStep] = obUseState(1);
     const [erro, setErro] = obUseState('');
+    /* Navegação (p56): passos já concluídos e o passo mais
+       distante alcançável (o primeiro ainda não concluído — todo
+       passo antes dele está feito). Voltar é livre e não apaga
+       nada: o estado de todos os passos mora neste componente. */
+    const [doneSteps, setDoneSteps] = obUseState([]);
+    const markDone = (n) => setDoneSteps((p) => (p.indexOf(n) >= 0 ? p : [...p, n]));
+    const furthest = (() => { let f = 1; while (doneSteps.indexOf(f) >= 0 && f < PASSOS.length) f += 1; return f; })();
 
     /* ---- pré-preenchimento (cadastro p40 + clínica existente) ---- */
     const [boot] = obUseState(() => {
@@ -281,10 +328,13 @@
     });
     const [clinic, setClinic] = obUseState(boot.clinic);
     const [specs, setSpecs] = obUseState(boot.preSpecs);
-    const sc = (k) => (e) => setClinic((p) => ({ ...p, [k]: e.target.value }));
+    /* Setter (campo) => (valor): o MESMO formato do `s` de
+       Configurações › Clínica — é o que o formulário
+       compartilhado VtClinicaFormFields recebe nas duas telas. */
+    const sClinic = (k) => (v) => setClinic((p) => ({ ...p, [k]: v }));
 
     /* ---- passo 3: estado das consultas (carrega ao entrar) ---- */
-    const [ct3, setCt3] = obUseState(null); // { rows:[], anm:{modelId:{list,dirty}} }
+    const [ct3, setCt3] = obUseState(null); // { rows:[] } — só os TIPOS; o modelo é do ct3m
     obUseEffect(() => {
       if (step !== 3 || ct3) return;
       const all = window.vtConsults ? window.vtConsults() : [];
@@ -301,10 +351,39 @@
           isNew: false, deleted: false,
         };
       });
-      const anm = {};
-      specs.forEach((mid) => { anm[mid] = { list: (window.vtAnamneseFor ? window.vtAnamneseFor(mid) : []).map((x) => ({ ...x })), dirty: false }; });
-      setCt3({ rows, anm });
+      setCt3({ rows });
     }, [step]);
+
+    /* ---- passo 3: bundle dos MODELOS (o mesmo que Configurações
+       › Modelos de consulta mantém: anamnese por modelo, roteiros,
+       inclusões de seções e campos globais). Os setters gravam NA
+       HORA, com as mesmas funções da aba (vtSaveAnamneseFor,
+       vtSaveConsultRoteiros, vtSaveConsultInclude) — é o que faz
+       o passo ser a mesma tela, e não uma prima dela. Os campos
+       globais gravam pelo botão do próprio editor compartilhado,
+       como nas Configurações. ---- */
+    const [ct3m, setCt3m] = obUseState(null);
+    obUseEffect(() => {
+      if (step !== 3 || ct3m) return;
+      const anameseMap = {};
+      (window.vtConsultModels ? window.vtConsultModels() : []).filter((m) => m.id !== 'livre').forEach((m) => { anameseMap[m.id] = (window.vtAnamneseFor ? window.vtAnamneseFor(m.id) : []).map((x) => ({ ...x })); });
+      setCt3m({
+        anameseMap,
+        roteiros: window.vtConsultRoteiros ? window.vtConsultRoteiros() : {},
+        globalExame: window.vtExamCfg ? window.vtExamCfg().map((x) => ({ ...x })) : [],
+        globalSistemas: window.vtSistemasCfg ? [...window.vtSistemasCfg()] : [],
+        globalDiag: window.vtDiagCfg ? window.vtDiagCfg().map((x) => ({ ...x })) : [],
+      });
+    }, [step]);
+    const getAnm3 = (id) => (ct3m && ct3m.anameseMap[id]) || [];
+    const setAnm3 = (id, list) => { setCt3m((p) => (p ? { ...p, anameseMap: { ...p.anameseMap, [id]: list } } : p)); if (window.vtSaveAnamneseFor) window.vtSaveAnamneseFor(id, list); };
+    const getRoteiro3 = (id) => ((ct3m && ct3m.roteiros[id]) || {}).items || [];
+    const setRoteiro3 = (id, items) => { setCt3m((p) => { if (!p) return p; const next = { ...p.roteiros, [id]: { ...(p.roteiros[id] || {}), items } }; if (window.vtSaveConsultRoteiros) window.vtSaveConsultRoteiros(next); return { ...p, roteiros: next }; }); };
+    const getInc3 = (id) => (window.vtConsultInclude ? window.vtConsultInclude(id) : {});
+    const toggleInc3 = (id, k) => { const cur = getInc3(id); if (window.vtSaveConsultInclude) window.vtSaveConsultInclude(id, { ...cur, [k]: !cur[k] }); };
+    const setGlobalExame3 = (list) => setCt3m((p) => (p ? { ...p, globalExame: list } : p));
+    const setGlobalSistemas3 = (list) => setCt3m((p) => (p ? { ...p, globalSistemas: list } : p));
+    const setGlobalDiag3 = (list) => setCt3m((p) => (p ? { ...p, globalDiag: list } : p));
 
     /* ---- passo 4: estado dos procedimentos (carrega ao entrar) ---- */
     const [ct4, setCt4] = obUseState(null); // { rows:[], valorHora:string, dirty:bool }
@@ -344,11 +423,19 @@
     };
     const saveStep3 = () => {
       if (!ct3) return true;
-      /* anamnese editada → override do modelo (mesma fonte do setor) */
-      Object.keys(ct3.anm).forEach((mid) => {
-        const a = ct3.anm[mid];
-        if (a.dirty && window.vtSaveAnamneseFor) window.vtSaveAnamneseFor(mid, a.list.filter((x) => x.q && x.q.trim()));
-      });
+      /* Portão do passo 3 (adendo da p56): o mesmo que a tela de
+         Tipos de consulta das Configurações exige para salvar —
+         ao menos UM tipo de consulta com nome ("Cadastre ao
+         menos um tipo de consulta."). O escopo aqui são os
+         modelos escolhidos no passo 2: vale tipo que já existia
+         nesses modelos ou tipo novo nomeado nesta tela (as
+         linhas de ct3 cobrem os dois casos). Sem nenhum tipo, o
+         agendamento não teria o que oferecer — por isso o
+         passo 3 não tem mais "Pular por agora". A anamnese e o
+         restante do modelo já foram gravados na hora pelo
+         editor compartilhado, como nas Configurações. */
+      const namedHere = ct3.rows.some((r) => !r.deleted && specs.indexOf(r.model) >= 0 && String(r.label || '').trim());
+      if (!namedHere) { setErro('Cadastre ao menos um tipo de consulta (com nome) em um dos modelos escolhidos — é esse tipo que o agendamento usa para marcar a consulta.'); return false; }
       const data = window.VtStore.getData() || {};
       const inv = data.inventory || [];
       const vh = window.vtPricingCfg ? (Number(window.vtPricingCfg().valorHora) || 0) : 0;
@@ -431,36 +518,69 @@
       if (window.vtToast) window.vtToast('Teste gratuito iniciado: ' + ct5.trialDias + ' dias com acesso total. Bom trabalho!', 'ok');
       if (onDone) onDone();
     };
+    /* Portão de avanço (p56): salvar o passo atual É validá-lo —
+       as validações são as que cada passo já tinha, sem
+       obrigatoriedade nova: passo 1, nome da clínica e CNPJ
+       válido se preenchido (saveStep1); passo 2, ao menos uma
+       especialidade (saveStep2); passo 3, ao menos um tipo de
+       consulta com nome nos modelos escolhidos — a regra que a
+       tela de Tipos de consulta já exige (saveStep3); passo 4,
+       sem portão — funciona com o catálogo que já existe e
+       mantém o "Pular por agora"; o passo 5 é o concluir(), que
+       já valida plano e forma de pagamento. */
+    const saveCurrent = () => {
+      if (step === 1) return saveStep1();
+      if (step === 2) return saveStep2();
+      if (step === 3) return saveStep3();
+      if (step === 4) { saveStep4(); return true; }
+      return true;
+    };
     const next = () => {
       setErro('');
-      if (step === 1 && !saveStep1()) return;
-      if (step === 2 && !saveStep2()) return;
-      if (step === 3) saveStep3();
-      if (step === 4) saveStep4();
+      if (!saveCurrent()) return;
+      markDone(step);
       setStep(step + 1);
     };
     const back = () => { setErro(''); setStep(step - 1); };
+    /* Clique numa bolinha: voltar é livre (nada se perde — o
+       estado dos passos mora neste componente); avançar só até o
+       passo mais distante já destravado e sempre passando pelo
+       portão do passo atual. Acima do destravado, não vai: é o
+       "não pula por cima de passo incompleto" do Gabriel. */
+    const goTo = (n) => {
+      if (n === step) return;
+      if (n < step) { setErro(''); setStep(n); return; }
+      if (n > furthest) { setErro('Para avançar, conclua o passo atual — os passos seguintes abrem conforme você conclui cada etapa.'); return; }
+      setErro('');
+      if (!saveCurrent()) return;
+      markDone(step);
+      setStep(n);
+    };
 
-    /* ================= PASSO 1 — Clínica ================= */
+    /* ================= PASSO 1 — Clínica =================
+       RÉPLICA EXATA de Configurações › Clínica (p56): o passo
+       renderiza o MESMO formulário da aba (VtClinicaFormFields)
+       e a MESMA prévia de documentos (VtClinicaDocPreview) —
+       fonte única extraída do ClinicaTab na p56. Mesmos campos,
+       mesmas máscaras, mesmos limites e mesmas regras, gravando
+       no mesmo data.clinic: o que se preenche aqui aparece nas
+       Configurações e vice-versa. O estado é o `clinic` deste
+       assistente (pré-preenchido do cadastro, como na p41); quem
+       salva é o Continuar (saveStep1), como nos demais passos —
+       nas Configurações, quem salva é o botão da aba. */
     const step1 = (
       <div>
         <h2 style={S.h}>Bem-vindo ao VetTooth Pro!</h2>
-        <p style={S.sub}>Antes de começar, vamos configurar a sua conta em 5 passos rápidos. Estes dados são os mesmos de <b>Configurações › Clínica</b> — você pode ajustá-los quando quiser. O CRMV, o nome e o documento já vieram do seu cadastro.</p>
-        <div style={S.row2}>
-          <div style={S.fld}><label style={S.lbl}>Nome da clínica *</label><input style={S.inp} value={clinic.name || ''} maxLength={80} onChange={sc('name')} placeholder="Ex.: Clínica Vet Vida" /></div>
-          <div style={S.fld}><label style={S.lbl}>Razão social</label><input style={S.inp} value={clinic.razao || ''} maxLength={120} onChange={sc('razao')} /></div>
-        </div>
-        <div style={S.row3}>
-          <div style={S.fld}><label style={S.lbl}>CRMV da clínica</label><input style={S.inp} value={clinic.crmv || ''} onChange={(e) => setClinic((p) => ({ ...p, crmv: window.onlyD ? window.onlyD(e.target.value).slice(0, 6) : e.target.value }))} placeholder="12345" inputMode="numeric" /></div>
-          <div style={S.fld}><label style={S.lbl}>Estado (UF)</label><select style={S.inp} value={clinic.crmvUF || 'SP'} onChange={sc('crmvUF')}>{UFS.map((uf) => <option key={uf}>{uf}</option>)}</select></div>
-          <div style={S.fld}><label style={S.lbl}>CNPJ</label><input style={S.inp} value={clinic.cnpj || ''} onChange={(e) => setClinic((p) => ({ ...p, cnpj: window.maskDoc ? window.maskDoc(e.target.value) : e.target.value }))} placeholder="00.000.000/0000-00" inputMode="numeric" /></div>
-        </div>
-        <div style={S.row3}>
-          <div style={S.fld}><label style={S.lbl}>Nº registro no MAPA</label><input style={S.inp} value={clinic.mapa || ''} maxLength={30} onChange={sc('mapa')} placeholder="00000000/0000" /></div>
-          <div style={S.fld}><label style={S.lbl}>Inscrição Municipal</label><input style={S.inp} value={clinic.inscMun || ''} maxLength={30} onChange={sc('inscMun')} /></div>
-          <div style={S.fld}><label style={S.lbl}>Inscrição Estadual</label><input style={S.inp} value={clinic.inscEst || ''} maxLength={30} onChange={sc('inscEst')} /></div>
-        </div>
-        <p style={{ fontSize: 12, color: 'var(--muted, #64748b)', margin: 0 }}>* Campo obrigatório. Se você não tem CRMV de clínica, deixe o seu CRMV pessoal — é o que sai nos documentos.</p>
+        <p style={S.sub}>Antes de começar, vamos configurar a sua conta em 5 passos rápidos. Este primeiro passo é a tela de <b>Configurações › Clínica</b> inteira — dados cadastrais, documentos, contato, divulgação, endereço e o restante — gravando nos mesmos lugares: o que você preencher aqui aparece lá, e vice-versa. O CRMV, o nome e o documento já vieram do seu cadastro.</p>
+        {typeof VtClinicaFormFields !== 'undefined' ? (
+          <div className="docs-split">
+            <div className="docs-left"><VtClinicaFormFields f={clinic} s={sClinic} /></div>
+            {typeof VtClinicaDocPreview !== 'undefined' ? <VtClinicaDocPreview f={clinic} /> : null}
+          </div>
+        ) : (
+          <p style={{ fontSize: 13, color: 'var(--red, #dc2626)', fontWeight: 600 }}>Não foi possível carregar o formulário da clínica. Feche e abra o assistente novamente.</p>
+        )}
+        <p style={{ fontSize: 12, color: 'var(--muted, #64748b)', margin: '12px 0 0' }}>* Campo obrigatório para avançar: o nome da clínica. Se você não tem CRMV de clínica, deixe o seu CRMV pessoal — é o que sai nos documentos.</p>
       </div>
     );
 
@@ -489,31 +609,38 @@
       </div>
     );
 
-    /* ================= PASSO 3 — Consultas por especialidade ================= */
+    /* ================= PASSO 3 — Modelos e tipos de consulta =================
+       A mesma lei do passo 1 (adendo da p56), na ordem que o
+       Gabriel ditou: PRIMEIRO o modelo de consulta de cada
+       especialidade escolhida — o editor compartilhado
+       VtModeloConsultaEditor, o mesmo de Configurações ›
+       Modelos de consulta (anamnese, roteiro e seções, salvando
+       na hora como lá) — e NO FIM DE CADA MODELO os tipos de
+       consulta dele, com nome, duração e VALOR POR ESPÉCIE (o
+       valor mora no Catálogo, via vtOnboardingTypePlan — fonte
+       única da p26 — e é o tipo que o agendamento lê). Os campos
+       globais, que nas Configurações vivem dentro do editor de
+       cada modelo, aparecem UMA vez no fim da página (editam os
+       mesmos dados globais). */
     const updRow = (id, patch) => setCt3((p) => ({ ...p, rows: p.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
-    const updAnm = (mid, list) => setCt3((p) => ({ ...p, anm: { ...p.anm, [mid]: { list, dirty: true } } }));
-    const step3 = !ct3 ? <p style={S.sub}>Carregando as suas consultas…</p> : (
+    const step3 = (!ct3 || !ct3m) ? <p style={S.sub}>Carregando as suas consultas…</p> : (
       <div>
-        <h2 style={S.h}>Configure as consultas de cada especialidade</h2>
-        <p style={S.sub}>Para cada especialidade escolhida: ajuste a <b>anamnese</b> do modelo e os <b>tipos de consulta</b> — nome, duração e valor por espécie (o valor de cada espécie mora no Catálogo de Serviços, como na Precificação; espécie sem valor próprio usa o valor geral). Ajustes finos ficam em Configurações › Modelos de consulta e › Tipos de consulta.</p>
+        <h2 style={S.h}>Configure os modelos e os tipos de consulta</h2>
+        <p style={S.sub}>Para cada especialidade escolhida: primeiro o <b>modelo de consulta</b> — o mesmo editor de <b>Configurações › Modelos de consulta</b>, gravando na hora e nos mesmos lugares — e, <b>no fim de cada modelo</b>, os <b>tipos de consulta</b> dele, com nome, duração e <b>valor por espécie</b> (espécie sem valor próprio usa o valor geral; o valor mora no Catálogo de Serviços, como na Precificação). No fim da página ficam os <b>campos globais</b>, compartilhados por todos os modelos.</p>
         {specs.map((mid) => {
           const m = boot.models.find((x) => x.id === mid) || { label: mid };
           const rows = ct3.rows.filter((r) => r.model === mid && !r.deleted);
-          const anm = ct3.anm[mid] || { list: [], dirty: false };
           return (
             <div key={mid} style={S.card}>
-              <h3 style={{ margin: '0 0 4px', fontSize: 15.5, color: 'var(--ink, #16324a)' }}>{m.label}</h3>
-              <div style={{ fontSize: 12.5, color: 'var(--muted, #64748b)', marginBottom: 8 }}>Anamnese deste modelo ({anm.list.length} perguntas)</div>
-              <div style={{ marginBottom: 14 }}>
-                {anm.list.map((q, i) => (
-                  <div key={q.k || i} style={{ display: 'flex', gap: 7, marginBottom: 6 }}>
-                    <input style={{ ...S.inp, flex: 1 }} value={q.q || ''} maxLength={120} onChange={(e) => { const nl = anm.list.slice(); nl[i] = { ...nl[i], q: e.target.value }; updAnm(mid, nl); }} placeholder="Pergunta da anamnese" />
-                    <button style={{ ...S.btnGhost, padding: '6px 11px' }} onClick={() => updAnm(mid, anm.list.filter((_, j) => j !== i))}>✕</button>
-                  </div>
-                ))}
-                <button style={S.btnLink} onClick={() => updAnm(mid, [...anm.list, { k: 'ob' + Date.now().toString(36) + anm.list.length, q: '', type: 'text' }])}>+ Adicionar pergunta</button>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--muted, #64748b)', marginBottom: 8 }}>Tipos de consulta desta especialidade</div>
+              <h3 style={{ margin: '0 0 10px', fontSize: 16, color: 'var(--ink, #16324a)' }}>{m.label}</h3>
+              {typeof VtModeloConsultaEditor !== 'undefined' ? (
+                <VtModeloConsultaEditor modelId={mid} model={m} getAnm={getAnm3} setAnm={setAnm3} getRoteiro={getRoteiro3} setRoteiro={setRoteiro3} getInc={getInc3} toggleInc={toggleInc3} globalExame={ct3m.globalExame} setGlobalExame={setGlobalExame3} globalSistemas={ct3m.globalSistemas} setGlobalSistemas={setGlobalSistemas3} globalDiag={ct3m.globalDiag} setGlobalDiag={setGlobalDiag3} showGlobais={false} />
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--red, #dc2626)', fontWeight: 600 }}>Não foi possível carregar o editor do modelo.</p>
+              )}
+              <div style={{ borderTop: '1px solid var(--line, #e2e8f0)', marginTop: 16, paddingTop: 12 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--ink, #16324a)' }}>Tipos de consulta deste modelo — valores por espécie</div>
+                <div style={{ fontSize: 12.5, color: 'var(--muted, #64748b)', margin: '2px 0 8px' }}>Nome, duração e quanto você cobra — no geral e por espécie. É este tipo que o agendamento oferece ao marcar uma consulta.</div>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead><tr style={{ textAlign: 'left', color: 'var(--muted, #64748b)', fontSize: 11.5 }}>
@@ -537,9 +664,17 @@
                 </table>
               </div>
               <button style={S.btnLink} onClick={() => setCt3((p) => ({ ...p, rows: [...p.rows, { id: 'NEW' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), orig: { model: mid }, model: mid, label: '', dur: '30', links: { base: null, cao: null, gato: null, equino: null }, resBase: 0, resCao: 0, resGato: 0, resEquino: 0, pBase: '', pCao: '', pGato: '', pEquino: '', isNew: true, deleted: false }] }))}>+ Adicionar tipo de consulta</button>
+              </div>
             </div>
           );
         })}
+        <div style={S.card}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 15.5, color: 'var(--ink, #16324a)' }}>Campos globais</h3>
+          <p style={{ fontSize: 12.5, color: 'var(--muted, #64748b)', margin: '0 0 10px' }}>Compartilhados por todos os modelos — os mesmos de Configurações › Modelos de consulta › Campos Globais, gravando nos mesmos lugares.</p>
+          {typeof VtCamposGlobaisEditor !== 'undefined' ? (
+            <VtCamposGlobaisEditor globalExame={ct3m.globalExame} setGlobalExame={setGlobalExame3} globalSistemas={ct3m.globalSistemas} setGlobalSistemas={setGlobalSistemas3} globalDiag={ct3m.globalDiag} setGlobalDiag={setGlobalDiag3} />
+          ) : null}
+        </div>
       </div>
     );
 
@@ -690,7 +825,7 @@
         <div style={S.panel}>
           <div style={S.head}>
             <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '.08em', color: 'var(--teal, #14a8a0)', textTransform: 'uppercase' }}>Primeiro acesso · Configuração inicial</div>
-            <PassosHead step={step} />
+            <PassosHead step={step} doneSteps={doneSteps} furthest={furthest} onGo={goTo} />
           </div>
           <div style={S.body}>
             {step === 1 ? step1 : step === 2 ? step2 : step === 3 ? step3 : step === 4 ? step4 : step5}
@@ -699,8 +834,7 @@
           <div style={S.foot}>
             {step > 1 ? <button style={S.btnGhost} onClick={back}>← Voltar</button> : null}
             <span style={{ flex: 1 }} />
-            {step === 3 ? <button style={S.btnLink} onClick={() => { setErro(''); setStep(4); }}>Pular por agora</button> : null}
-            {step === 4 ? <button style={S.btnLink} onClick={() => { setErro(''); setStep(5); }}>Pular por agora</button> : null}
+            {step === 4 ? <button style={S.btnLink} onClick={() => { setErro(''); markDone(4); setStep(5); }}>Pular por agora</button> : null}
             {step === 5 ? <button style={S.btnLink} onClick={() => { if (onDone) onDone(); }}>Decidir depois</button> : null}
             {step < 5 ? <button style={S.btn} onClick={next}>Continuar →</button> : <button style={S.btn} onClick={concluir}>Começar meu teste gratuito ✓</button>}
           </div>
