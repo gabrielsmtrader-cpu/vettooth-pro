@@ -121,6 +121,46 @@ window.vtConsultPriceFor = function (ct, species) {
   return window.vtConsultPrice(ct.price);
 };
 
+/* ---- p75: plano de gravação dos valores de UM tipo de consulta ----
+   Usado pela tela única Configurações › Especialidades e Consultas.
+   Mesma REGRA do passo 3 do assistente (vtOnboardingTypePlan): o
+   preço mora no serviço do Catálogo vinculado — slot com vínculo
+   atualiza o `preco` daquele serviço; slot sem vínculo e valor novo
+   cria o serviço da espécie e vincula; valor igual ao de referência
+   não toca em nada. A diferença é a REFERÊNCIA: aqui os vínculos e
+   os preços de referência são os GRAVADOS no tipo (não os que a
+   migração por nome de vtConsultSvcLinks chutaria). É isso que
+   desfaz o sombreamento: tipo legado sem vínculo gravado, com
+   `price` próprio, salva pelo valor do tipo — a migração por nome
+   nunca mais religa um tipo que passou por esta tela, porque o
+   salvamento sempre grava as chaves svcId/svcPorEspecie.
+   row: { label, links:{base,cao,gato,equino} (gravados),
+          resBase (valor base COBRADO hoje, migração inclusa),
+          resCao/resGato/resEquino (preço do serviço gravado da
+          espécie, ou null quando não há vínculo gravado) }.
+   edited: { base, cao, gato, equino } — números; espécie null =
+   campo vazio (não mexe: sem vínculo, herda o geral; com vínculo
+   desfeito pela tela, a espécie volta a herdar o geral). */
+window.vtConsultTypePlan = function (row, edited) {
+  const links = (row && row.links) || { base: null, cao: null, gato: null, equino: null };
+  const res = {
+    base: (row && row.resBase != null) ? Number(row.resBase) || 0 : null,
+    cao: (row && row.resCao != null) ? Number(row.resCao) : null,
+    gato: (row && row.resGato != null) ? Number(row.resGato) : null,
+    equino: (row && row.resEquino != null) ? Number(row.resEquino) : null,
+  };
+  const suf = { base: '', cao: ' Cães', gato: ' Felinos', equino: ' Equinos' };
+  const creates = [], updates = [];
+  ['base', 'cao', 'gato', 'equino'].forEach((slot) => {
+    const v = edited ? edited[slot] : null;
+    if (v == null) return;
+    const rv = res[slot];
+    if (rv != null && Math.abs(Number(v) - rv) < 0.005) return;
+    if (links[slot]) updates.push({ slot, id: links[slot], preco: Number(v) || 0 });
+    else creates.push({ slot, nome: ((row && row.label) || 'Consulta') + suf[slot], preco: Number(v) || 0 });
+  });
+  return { creates, updates };
+};
 /* ---- Catálogo de Protocolos / Procedimentos ----
    Cada protocolo descreve o procedimento e lista os insumos necessários.
    Schema: { id, name, categoria, preco, tempo, insumos: [{itemId,itemName,qty,unit}] } */
@@ -3817,15 +3857,13 @@ function ConfigModule() {
       { id: 'equipe',        icon: 'users',         label: 'Veterinários',          desc: 'Equipe, colaboradores e assinaturas' },
     ]},
     { title: 'Atendimento', items: [
-      { id: 'consultas',     icon: 'receipt',       label: 'Tipos de consulta',     desc: 'Categorias e formas de atendimento' },
-      { id: 'especialidades',icon: 'spark',         label: 'Especialidades',        desc: 'Áreas de atuação da clínica' },
+      { id: 'espconsultas',  icon: 'stethoscope',   label: 'Especialidades e Consultas', desc: 'Especialidades, tipos, valores e o modelo de cada consulta — num lugar só' },
       { id: 'catalogo',      icon: 'box',           label: 'Catálogo de Serviços',  desc: 'Procedimentos e tabela de preços' },
       { id: 'sedacao',       icon: 'syringe',       label: 'Sedação',               desc: 'Protocolos anestésicos padrão' },
       { id: 'protocolos',    icon: 'list',          label: 'Protocolos',            desc: 'Fluxos e checklists clínicos' },
       { id: 'odontograma',   icon: 'tooth',         label: 'Odontograma',           desc: 'Condições, achados e sugestões do exame' },
     ]},
     { title: 'Documentos & Modelos', items: [
-      { id: 'roteiros',      icon: 'pen',           label: 'Modelos de consulta',   desc: 'Roteiros, anamneses e campos personalizados' },
       { id: 'prescricoes',   icon: 'receipt',       label: 'Prescrições',           desc: 'Modelos de receituário médico' },
       { id: 'exames',        icon: 'search',        label: 'Exames',                desc: 'Solicitações padrão de exame complementar' },
       { id: 'modelos',       icon: 'file',          label: 'Modelos & PDF',         desc: 'Documentos, termos e layouts de impressão' },
@@ -3880,9 +3918,7 @@ function ConfigModule() {
         {tab === 'sistema'        && <SistemaTab />}
         {tab === 'conta'          && <ContaTab />}
         {tab === 'parceiras'      && <ParceirasTab />}
-        {tab === 'consultas'      && <ConsultasTab />}
-        {tab === 'especialidades' && <EspecialidadesTab />}
-        {tab === 'roteiros'       && <RoteirosTab />}
+        {tab === 'espconsultas'  && <EspecialidadesConsultasTab />}
         {tab === 'prescricoes'    && <RxPresetsTab />}
         {tab === 'exames'         && <ExamPresetsTab />}
         {tab === 'modelos'        && <ModelosTab />}
@@ -4616,85 +4652,6 @@ function EquipeTab() {
   );
 }
 
-function ConsultasTab() {
-  /* Rodada Precificação (p26): o tipo de consulta NÃO tem mais campo de
-     valor próprio. Ele se liga a serviços do Catálogo (serviço-base +
-     serviço por espécie) e o preço cobrado é o valor final do serviço
-     vinculado — exibido aqui SOMENTE para leitura (quem edita preço é a
-     Precificação). Os vínculos nascem da resolução vtConsultSvcLinks
-     (gravados ou migração suave por nome) e são gravados ao salvar. */
-  const money = window.vtMoney || ((n) => 'R$ ' + (Number(n) || 0).toFixed(2));
-  const svcOpts = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
-  const withLinks = (t) => { const l = window.vtConsultSvcLinks(t); return { ...t, svcId: l.base || '', svcPorEspecie: { cao: l.cao || '', gato: l.gato || '', equino: l.equino || '' } }; };
-  const [rows, setRows] = vtUseState(() => window.vtConsults().map((t) => withLinks(t)));
-  const MODEL_OPTS = (() => { const base = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).map((m) => ({ id: m.id, label: m.label })); const extra = { anest: 'Anestesia / Pré-operatório' }; const seen = new Set(base.map((o) => o.id)); rows.forEach((r) => { if (r.model && !seen.has(r.model)) { base.push({ id: r.model, label: extra[r.model] || r.model }); seen.add(r.model); } }); return base; })();
-  const [dirty, setDirty] = vtUseState(false);
-  const upd = (i, k, v) => { setRows(rows.map((r, j) => j === i ? { ...r, [k]: v } : r)); setDirty(true); };
-  const updLink = (i, campo, v) => { setRows(rows.map((r, j) => { if (j !== i) return r; if (campo === 'base') return { ...r, svcId: v }; const pe = { ...(r.svcPorEspecie || {}), [campo]: v }; return { ...r, svcPorEspecie: pe }; })); setDirty(true); };
-  const add = () => { setRows([...rows, { id: 'ct-' + Date.now().toString(36), label: '', dur: 30, model: 'geral', svcId: '', svcPorEspecie: { cao: '', gato: '', equino: '' } }]); setDirty(true); };
-  const del = (i) => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); };
-  const save = () => {
-    const clean = rows.filter((r) => r.label && r.label.trim()).map((r) => {
-      const porEsp = {};
-      ['cao', 'gato', 'equino'].forEach((k) => { if (r.svcPorEspecie && r.svcPorEspecie[k]) porEsp[k] = r.svcPorEspecie[k]; });
-      const out = { id: r.id, label: r.label.trim(), dur: Number(r.dur) || 0, model: r.model || 'geral', svcId: r.svcId || null, svcPorEspecie: porEsp };
-      /* price gravado = retrato do preço-base resolvido (compatibilidade
-         de leitura); a fonte viva é o serviço vinculado. Sem vínculo,
-         preserva o price que o tipo já tinha. */
-      const pBase = out.svcId ? window.vtSvcPreco(out.svcId) : null;
-      out.price = pBase != null ? pBase : window.vtConsultPrice(r.price);
-      return out;
-    });
-    if (!clean.length) { window.vtToast('Cadastre ao menos um tipo de consulta.', 'err'); return; }
-    window.vtSaveConsults(clean);
-    setRows(clean.map((r) => withLinks(r))); setDirty(false);
-    window.vtToast('Tipos de consulta atualizados.', 'ok');
-  };
-  const reset = () => { const def = window.VT_CONSULT_DEFAULTS || window.VtData.consultTypes; window.vtSaveConsults(def.map((t) => ({ ...t }))); setRows(def.map((t) => withLinks(t))); setDirty(false); window.vtToast('Tipos de consulta restaurados ao padrão.', 'ok'); };
-  const svcSelect = (val, onCh) => (
-    <select value={val || ''} onChange={(e) => onCh(e.target.value)} style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 12.5, width: '100%' }}>
-      <option value="">— sem vínculo —</option>
-      {svcOpts.map((sv) => <option key={sv.id} value={sv.id}>{sv.nome} · {money(sv.preco || 0)}</option>)}
-    </select>
-  );
-  const ESP = [['cao', 'Cão'], ['gato', 'Gato'], ['equino', 'Equino']];
-  return (
-    <div className="vt-card vt-sec">
-      <div className="vt-head-row" style={{ marginBottom: 6 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize os tipos de atendimento, a duração e o modelo de prontuário. O <b>valor</b> da consulta vem do <b>Catálogo de Serviços</b>: vincule cada tipo ao serviço que o cobra — no geral e por espécie — e o sistema lança o valor final do serviço ao abrir o atendimento (o preço em si é editado em <b>Precificação</b>). Espécie sem vínculo usa o serviço-base.</p></div>
-        <button className="vt-btn-primary" onClick={save} disabled={!dirty} style={!dirty ? { opacity: .5 } : null}><VtIcon name="plus" size={15} /> Salvar alterações</button>
-      </div>
-      <table className="pr-dtable" style={{ marginTop: 8 }}>
-        <thead><tr><th style={{ width: '26%' }}>Tipo de consulta</th><th style={{ width: 170 }}>Modelo do prontuário</th><th style={{ width: 110 }}>Duração (min)</th><th>Serviço que cobra (valor final do catálogo)</th><th style={{ width: 44 }}></th></tr></thead>
-        <tbody>
-          {rows.map((r, i) => {
-            const resolvido = ESP.map(([k, l]) => l + ' ' + money(window.vtConsultPriceFor(r, l === 'Cão' ? 'Cão' : l === 'Gato' ? 'Gato' : 'Cavalo'))).join(' · ');
-            return (
-              <tr key={r.id || i}>
-                <td><input value={r.label} maxLength={80} onChange={(e) => upd(i, 'label', e.target.value)} placeholder="Nome do atendimento" /></td>
-                <td><select value={r.model || 'geral'} onChange={(e) => upd(i, 'model', e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13, width: '100%' }}>{MODEL_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></td>
-                <td><input className="num" value={r.dur} onChange={(e) => upd(i, 'dur', e.target.value.replace(/\D/g, ''))} placeholder="30" /></td>
-                <td>
-                  <div style={{ display: 'grid', gridTemplateColumns: '52px 1fr', gap: 4, alignItems: 'center', minWidth: 280 }}>
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>Base</span>{svcSelect(r.svcId, (v) => updLink(i, 'base', v))}
-                    {ESP.map(([k, l]) => (<React.Fragment key={k}><span style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</span>{svcSelect(r.svcPorEspecie ? r.svcPorEspecie[k] : '', (v) => updLink(i, k, v))}</React.Fragment>))}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>Ao abrir: {resolvido}</div>
-                </td>
-                <td><button className="pr-del-btn" onClick={() => del(i)}>✕</button></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-        <button className="pr-addrow" onClick={add}><VtIcon name="plus" size={14} /> Adicionar tipo de consulta</button>
-        <button className="vt-link" style={{ marginLeft: 'auto' }} onClick={reset}>Restaurar padrão</button>
-      </div>
-    </div>
-  );
-}
-
 /* ── Campos Globais editor ──
    AB2: CamposGlobaisEditor e o acordeão foram elevados ao nível do
    módulo. Antes eram consts DENTRO de ModelosConsultaTab e de
@@ -4959,275 +4916,6 @@ function ModeloConsultaEditor({ modelId, model, getAnm, setAnm, getRoteiro, setR
 window.VtModeloConsultaEditor = ModeloConsultaEditor;
 window.VtCamposGlobaisEditor = CamposGlobaisEditor;
 
-function ModelosConsultaTab() {
-  const ALL_MODELS = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).filter((m) => m.id !== 'livre');
-  const [editing, setEditing] = vtUseState(null); // modelId being edited
-
-  /* ── dados por modelo ── */
-  const [roteiros, setRoteiros] = vtUseState(() => window.vtConsultRoteiros());
-  const [anameseMap, setAnameseMap] = vtUseState(() => {
-    const out = {};
-    ALL_MODELS.forEach((m) => { out[m.id] = window.vtAnamneseFor(m.id).map((x) => ({ ...x })); });
-    return out;
-  });
-  const [globalExame, setGlobalExame] = vtUseState(() => window.vtExamCfg().map((x) => ({ ...x })));
-  const [globalSistemas, setGlobalSistemas] = vtUseState(() => [...window.vtSistemasCfg()]);
-  const [globalDiag, setGlobalDiag] = vtUseState(() => window.vtDiagCfg().map((x) => ({ ...x })));
-
-  const openModel = (id) => { setEditing(id); };
-  const closeModel = () => setEditing(null);
-
-  const getAnm = (id) => anameseMap[id] || [];
-  const setAnm = (id, list) => {
-    setAnameseMap((m) => ({ ...m, [id]: list }));
-    window.vtSaveAnamneseFor(id, list);
-  };
-  const getRoteiro = (id) => (roteiros[id] || {}).items || [];
-  const setRoteiro = (id, items) => {
-    const next = { ...roteiros, [id]: { ...(roteiros[id] || {}), items } };
-    setRoteiros(next); window.vtSaveConsultRoteiros(next);
-  };
-  const getInc = (id) => window.vtConsultInclude(id);
-  const toggleInc = (id, k) => { const cur = getInc(id); window.vtSaveConsultInclude(id, { ...cur, [k]: !cur[k] }); };
-
-  /* ── Editor de um modelo (casca compartilhada, p56) ── */
-  if (editing) {
-    const model = ALL_MODELS.find((m) => m.id === editing);
-    return (
-      <ModeloConsultaEditor modelId={editing} model={model}
-        getAnm={getAnm} setAnm={setAnm} getRoteiro={getRoteiro} setRoteiro={setRoteiro}
-        getInc={getInc} toggleInc={toggleInc}
-        globalExame={globalExame} setGlobalExame={setGlobalExame}
-        globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas}
-        globalDiag={globalDiag} setGlobalDiag={setGlobalDiag}
-        onClose={closeModel} />
-    );
-  }
-
-  /* ── Lista de modelos ── */
-  return (
-    <div>
-      <div style={{ marginBottom: 18 }}>
-        <h2 style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--navy, #16395f)' }}>Modelos de Consulta</h2>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Clique em um modelo para configurar suas perguntas, botões, seções e campos de avaliação.</p>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
-        {ALL_MODELS.map((m) => {
-          const anmCount = getAnm(m.id).length;
-          const rotCount = getRoteiro(m.id).length;
-          const inc = getInc(m.id);
-          const secoesOn = ['exame','roteiro','sistemas'].filter((k) => inc[k]).length;
-          return (
-            <button key={m.id} onClick={() => openModel(m.id)}
-              style={{ textAlign: 'left', background: 'var(--card)', border: '1.5px solid var(--line)', borderRadius: 14, padding: 18, cursor: 'pointer', transition: 'border-color .15s, box-shadow .15s' }}
-              onMouseOver={(e) => { e.currentTarget.style.borderColor = 'var(--teal)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(20,168,160,.15)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.borderColor = 'var(--line)'; e.currentTarget.style.boxShadow = 'none'; }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--teal-t, #e2f4f3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <VtIcon name={m.icon || 'stethoscope'} size={18} />
-                </div>
-                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>{m.label}</div>
-              </div>
-              <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{m.desc}</p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 12, background: anmCount > 0 ? 'var(--teal-t, #e2f4f3)' : 'var(--bg)', color: anmCount > 0 ? 'var(--teal)' : 'var(--muted)', border: '1px solid var(--line)' }}>
-                  {anmCount} pergunta{anmCount !== 1 ? 's' : ''}
-                </span>
-                <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 12, background: rotCount > 0 ? 'var(--teal-t, #e2f4f3)' : 'var(--bg)', color: rotCount > 0 ? 'var(--teal)' : 'var(--muted)', border: '1px solid var(--line)' }}>
-                  {rotCount} item{rotCount !== 1 ? 's' : ''} roteiro
-                </span>
-                <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 12, background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--line)' }}>
-                  {secoesOn + 2} seção/seções
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/* ── ANTIGO RoteirosTab — substituído por ModelosConsultaTab acima ── */
-function RoteirosTab() {
-  return <ModelosConsultaTab />;
-}
-function _RoteirosTabOld() {
-  const models = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels).filter((m) => m.id !== 'livre');
-  const [data, setData] = vtUseState(() => {
-    const cur = window.vtConsultRoteiros();
-    const out = {};
-    models.forEach((m) => { out[m.id] = { label: (cur[m.id] || {}).label || m.label, items: [...(((cur[m.id]) || {}).items || [])] }; });
-    return out;
-  });
-  const [sel, setSel] = vtUseState(models[0].id);
-  const [dirty, setDirty] = vtUseState(false);
-  const cur = data[sel];
-  const [incTick, setIncTick] = vtUseState(0);
-  const incCur = window.vtConsultInclude(sel);
-  const toggleInc = (k) => { window.vtSaveConsultInclude(sel, { ...incCur, [k]: !incCur[k] }); setIncTick((n) => n + 1); };
-  const setItems = (items) => { setData((d) => ({ ...d, [sel]: { ...d[sel], items } })); setDirty(true); };
-  const upd = (i, v) => setItems(cur.items.map((it, j) => j === i ? v : it));
-  const add = () => setItems([...cur.items, '']);
-  const del = (i) => setItems(cur.items.filter((_, j) => j !== i));
-  const save = () => {
-    const clean = {};
-    Object.keys(data).forEach((k) => { clean[k] = { label: data[k].label, items: data[k].items.map((s) => s.trim()).filter(Boolean) }; });
-    window.vtSaveConsultRoteiros(clean);
-    setDirty(false); window.vtToast('Modelos de consulta salvos.', 'ok');
-  };
-  const reset = () => {
-    const def = window.PR_ROTEIROS_DEFAULT; const out = {};
-    models.forEach((m) => { out[m.id] = { label: (def[m.id] || {}).label || m.label, items: [...(((def[m.id]) || {}).items || [])] }; });
-    setData(out); window.vtSaveConsultRoteiros(JSON.parse(JSON.stringify(def))); setDirty(false);
-    window.vtToast('Roteiros restaurados ao padrão.', 'ok');
-  };
-  return (
-    <div>
-      <div className="vt-ai-note" style={{ marginBottom: 14, fontSize: 13, lineHeight: 1.6 }}>
-        <b>O que são os Modelos de Consulta?</b><br />
-        Cada tipo de atendimento (Clínica Geral, Odontologia, Pré-cirúrgico...) tem um <b>roteiro de avaliação</b> próprio — a lista de itens que o veterinário preenche durante a consulta. Aqui você personaliza esses itens para cada modelo. As alterações aparecem automaticamente na aba <b>Consulta</b> de cada atendimento.
-      </div>
-    <div className="vt-card vt-sec">
-      <div className="vt-head-row" style={{ marginBottom: 12 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Modelos de consulta · roteiros de avaliação</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Cada tipo de consulta avalia itens diferentes. Personalize o roteiro de cada modelo — ele aparece na aba Consulta.</p></div>
-        <button className="vt-btn-primary" onClick={save} disabled={!dirty} style={!dirty ? { opacity: .5 } : null}><VtIcon name="plus" size={15} /> Salvar</button>
-      </div>
-      <div className="vt-chip-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 16 }}>
-        {models.map((m) => <button key={m.id} onClick={() => setSel(m.id)} style={prChipStyle(sel === m.id)}>{m.label}</button>)}
-      </div>
-      <p className="pr-block-title" style={{ marginBottom: 8 }}>Seções incluídas neste modelo</p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9, marginBottom: 18 }}>
-        <span className="pr-check on" style={{ opacity: .6, cursor: 'default' }}><span className="pr-check-box" style={{ background: 'var(--teal)', borderColor: 'var(--teal)' }}>✓</span>Anamnese <i style={{ fontStyle: 'normal', fontSize: 11, marginLeft: 4 }}>(sempre)</i></span>
-        {[['roteiro', 'Roteiro de avaliação'], ['exame', 'Exame físico'], ['sistemas', 'Avaliação por sistemas']].map(([k, l]) => (
-          <button key={k} className={`pr-check${incCur[k] ? ' on' : ''}`} onClick={() => toggleInc(k)}><span className="pr-check-box" style={incCur[k] ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{incCur[k] ? '✓' : ''}</span>{l}</button>
-        ))}
-        <span className="pr-check on" style={{ opacity: .6, cursor: 'default' }}><span className="pr-check-box" style={{ background: 'var(--teal)', borderColor: 'var(--teal)' }}>✓</span>Diagnóstico <i style={{ fontStyle: 'normal', fontSize: 11, marginLeft: 4 }}>(sempre)</i></span>
-      </div>
-      <p className="pr-block-title" style={{ marginBottom: 10 }}>Itens do roteiro — {cur.label} ({cur.items.length})</p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {cur.items.map((it, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input value={it} maxLength={120} onChange={(e) => upd(i, e.target.value)} placeholder="Item de avaliação" style={{ flex: 1, fontFamily: 'inherit', fontSize: 14, border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px' }} />
-            <button className="pr-del-btn" onClick={() => del(i)}>✕</button>
-          </div>
-        ))}
-        {cur.items.length === 0 && <p className="pr-empty">Nenhum item neste modelo.</p>}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-        <button className="pr-addrow" onClick={add}><VtIcon name="plus" size={14} /> Adicionar item</button>
-        <button className="vt-link" style={{ marginLeft: 'auto' }} onClick={reset}>Restaurar padrão</button>
-      </div>
-      <div className="pr-divider" style={{ margin: '18px 0' }} />
-      <AnamnesePorModelo modelId={sel} modelLabel={cur.label} />
-      <div className="pr-divider" style={{ margin: '20px 0' }} />
-      <ConsultaCamposEditor />
-    </div>
-    </div>
-  );
-}
-
-/* editor de anamnese específico de cada modelo de consulta */
-function AnamnesePorModelo({ modelId, modelLabel }) {
-  const [over, setOver] = vtUseState(() => window.vtHasAnamneseOverride(modelId));
-  const [list, setList] = vtUseState(() => window.vtAnamneseFor(modelId).map((x) => ({ ...x })));
-  React.useEffect(() => { setOver(window.vtHasAnamneseOverride(modelId)); setList(window.vtAnamneseFor(modelId).map((x) => ({ ...x }))); }, [modelId]);
-  const persist = (l) => { setList(l); window.vtSaveAnamneseFor(modelId, l); };
-  const enable = () => { setOver(true); persist(window.vtAnamneseCfg().map((x) => ({ ...x }))); window.vtToast('Anamnese específica ativada para ' + modelLabel + '.', 'ok'); };
-  const disable = () => { setOver(false); window.vtSaveAnamneseFor(modelId, null); setList(window.vtAnamneseCfg().map((x) => ({ ...x }))); window.vtToast('Usando anamnese padrão.', 'ok'); };
-  const upd = (i, k, v) => persist(list.map((x, j) => j === i ? { ...x, [k]: v } : x));
-  return (
-    <div>
-      <div className="vt-head-row" style={{ marginBottom: 8 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Anamnese de {modelLabel}</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>{over ? 'Perguntas exclusivas deste modelo.' : 'Usando a anamnese padrão (Campos da consulta). Ative para personalizar só este modelo.'}</p></div>
-        {over ? <button className="vt-link" onClick={disable}>Usar padrão</button> : <button className="vt-btn-ghost" onClick={enable}><VtIcon name="plus" size={15} /> Anamnese específica</button>}
-      </div>
-      {over && (
-        <div>
-          {list.map((it, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input value={it.q} maxLength={120} onChange={(e) => upd(i, 'q', e.target.value)} placeholder="Pergunta" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />
-              <select value={it.type} onChange={(e) => upd(i, 'type', e.target.value)} style={{ padding: '8px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="text">Texto</option><option value="quick">Botões rápidos</option></select>
-              {it.type === 'quick' && <input value={(it.opts || []).join(', ')} maxLength={200} onChange={(e) => upd(i, 'opts', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} placeholder="Opções, vírgula" style={{ flex: 2, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />}
-              <button className="pr-del-btn" onClick={() => persist(list.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-          <button className="pr-addrow" onClick={() => persist([...list, { k: 'q' + Date.now().toString(36), q: '', type: 'text' }])}><VtIcon name="plus" size={14} /> Adicionar pergunta</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* editor global dos campos da consulta (anamnese, exame, sistemas, diagnóstico) */
-function ConsultaCamposEditor() {
-  const [anm, setAnm] = vtUseState(() => window.vtAnamneseCfg().map((x) => ({ ...x })));
-  const [exp, setExp] = vtUseState(() => window.vtExamCfg().map((x) => ({ ...x })));
-  const [sys, setSys] = vtUseState(() => [...window.vtSistemasCfg()]);
-  const [dia, setDia] = vtUseState(() => window.vtDiagCfg().map((x) => ({ ...x })));
-  const [open, setOpen] = vtUseState('anm');
-  const saveAll = () => {
-    window.vtSaveAnamneseCfg(anm.filter((x) => x.q && x.q.trim()));
-    window.vtSaveExamCfg(exp.filter((x) => x.l && x.l.trim()).map((x) => ({ ...x, k: x.k || x.l.toLowerCase().replace(/\s+/g, '_') })));
-    window.vtSaveSistemasCfg(sys.filter((x) => x && x.trim()));
-    window.vtSaveDiagCfg(dia.filter((x) => x.label && x.label.trim()).map((x) => ({ ...x, k: x.k || x.label.toLowerCase().replace(/\s+/g, '_') })));
-    window.vtToast('Campos da consulta salvos.', 'ok');
-  };
-  const Sec = ({ id, title, children }) => (
-    <div className="vt-card vt-sec" style={{ padding: 0, marginBottom: 10 }}>
-      <div className="pr-sys-head" onClick={() => setOpen(open === id ? '' : id)}><span className="pr-sys-name">{title}</span><VtIcon name="chevron" size={16} /></div>
-      {open === id && <div style={{ padding: '0 16px 16px' }}>{children}</div>}
-    </div>
-  );
-  const rowInput = (val, on, ph, w, ml) => <input value={val} maxLength={ml || undefined} onChange={(e) => on(e.target.value)} placeholder={ph} style={{ flex: w || 1, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', minWidth: 0 }} />;
-  return (
-    <div>
-      <div className="vt-head-row" style={{ marginBottom: 12 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Campos da consulta</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize as perguntas e campos que aparecem em todas as consultas.</p></div>
-        <button className="vt-btn-primary" onClick={saveAll}><VtIcon name="plus" size={15} /> Salvar campos</button>
-      </div>
-      <Sec id="anm" title={`Anamnese — perguntas (${anm.length})`}>
-        {anm.map((it, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {rowInput(it.q, (v) => setAnm(anm.map((x, j) => j === i ? { ...x, q: v } : x)), 'Pergunta', 2, 120)}
-            <select value={it.type} onChange={(e) => setAnm(anm.map((x, j) => j === i ? { ...x, type: e.target.value } : x))} style={{ padding: '8px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="text">Texto</option><option value="quick">Botões rápidos</option></select>
-            {it.type === 'quick' && rowInput((it.opts || []).join(', '), (v) => setAnm(anm.map((x, j) => j === i ? { ...x, opts: v.split(',').map((s) => s.trim()).filter(Boolean) } : x)), 'Opções, separadas por vírgula', 2, 200)}
-            <button className="pr-del-btn" onClick={() => setAnm(anm.filter((_, j) => j !== i))}>✕</button>
-          </div>
-        ))}
-        <button className="pr-addrow" onClick={() => setAnm([...anm, { k: 'q' + Date.now().toString(36), q: '', type: 'text' }])}><VtIcon name="plus" size={14} /> Adicionar pergunta</button>
-      </Sec>
-      <Sec id="exp" title={`Exame físico — parâmetros (${exp.length})`}>
-        {exp.map((it, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it.l, (v) => setExp(exp.map((x, j) => j === i ? { ...x, l: v } : x)), 'Parâmetro', 2, 80)}
-            {rowInput(it.u, (v) => setExp(exp.map((x, j) => j === i ? { ...x, u: v } : x)), 'Unidade', 1, 10)}
-            <button className="pr-del-btn" onClick={() => setExp(exp.filter((_, j) => j !== i))}>✕</button>
-          </div>
-        ))}
-        <button className="pr-addrow" onClick={() => setExp([...exp, { l: '', u: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar parâmetro</button>
-      </Sec>
-      <Sec id="sys" title={`Avaliação por sistemas (${sys.length})`}>
-        {sys.map((it, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it, (v) => setSys(sys.map((x, j) => j === i ? v : x)), 'Sistema', 1, 60)}
-            <button className="pr-del-btn" onClick={() => setSys(sys.filter((_, j) => j !== i))}>✕</button>
-          </div>
-        ))}
-        <button className="pr-addrow" onClick={() => setSys([...sys, ''])}><VtIcon name="plus" size={14} /> Adicionar sistema</button>
-      </Sec>
-      <Sec id="dia" title={`Diagnóstico — campos (${dia.length})`}>
-        {dia.map((it, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            {rowInput(it.label, (v) => setDia(dia.map((x, j) => j === i ? { ...x, label: v } : x)), 'Campo', 1, 80)}
-            <button className="pr-del-btn" onClick={() => setDia(dia.filter((_, j) => j !== i))}>✕</button>
-          </div>
-        ))}
-        <button className="pr-addrow" onClick={() => setDia([...dia, { k: 'd' + Date.now().toString(36), label: '', ph: '' }])}><VtIcon name="plus" size={14} /> Adicionar campo</button>
-      </Sec>
-    </div>
-  );
-}
 function ModelosTab() {
   const DEFAULTS = {
     // Rodada Documentos: os modelos são só o CORPO do documento —
@@ -5348,146 +5036,391 @@ function IntegracoesTab() {
 const ESPECIALIDADES_ICONS = ['grid','paw','users','calendar','tooth','pen','box','dollar','chart','gear','spark','bell','search','syringe','alert','receipt','stethoscope','pin','phone','mail','user','check'];
 const ESPECIALIDADES_COLORS = ['#14a8a0','#2563eb','#d97706','#7c3aed','#16a34a','#dc2626','#0891b2','#64748b'];
 
-function EspecialidadesTab() {
+/* ── Especialidades e Consultas (p75) ──────────────────────────
+   Tela ÚNICA das configurações de consulta (pedido do Gabriel,
+   2026-12-20): substitui as três abas que configuravam a mesma
+   coisa em lugares diferentes — Especialidades (a identidade do
+   modelo), Tipos de consulta (os tipos e o vínculo que definia o
+   valor) e Modelos de consulta (o conteúdo do modelo). Aqui é um
+   lugar só, na ordem que ele ditou: escolhe a ESPECIALIDADE → os
+   TIPOS dela, com nome, duração e VALOR por espécie editável → e,
+   na mesma tela, CONFIGURAR A CONSULTA pelo editor compartilhado
+   da p56 (window.VtModeloConsultaEditor — o mesmo do passo 3 do
+   assistente de primeiro acesso: anamnese com perguntas de texto
+   × botões, roteiro, seções e campos globais).
+   O valor continua guardado no serviço do Catálogo vinculado ao
+   tipo (é de lá que agenda, atendimento, orçamento e fechamento
+   leem, via vtConsultPriceFor) — mas quem edita é ESTA tela, pela
+   regra do window.vtConsultTypePlan. Tipo legado SEM vínculo
+   gravado aparece com o valor gravado NO TIPO (o que o usuário
+   configurou), mesmo que a migração por nome do Catálogo esteja
+   cobrando outro valor hoje: o aviso na linha mostra os dois e,
+   ao salvar, vale o valor desta tela. Nada é apagado do Catálogo
+   por esta tela. */
+function EspecialidadesConsultasTab() {
+  const money = window.vtMoney || ((n) => 'R$ ' + (Number(n) || 0).toFixed(2));
+  const fmtN = (n) => (n == null || !Number(n)) ? '' : String(Number(n)).replace('.', ',');
+  const parseN = (s) => window.vtConsultPrice(s);
+  const ESP = [['cao', 'Cão', 'Cão'], ['gato', 'Gato', 'Gato'], ['equino', 'Equino', 'Cavalo']];
+
+  /* ── especialidades (modelos de consulta) ── */
   const baseIds = [...window.PR.consultModels.map((m) => m.id), 'cardio']; // 'cardio' é modelo embutido (ver vtConsultModels)
   const getModels = () => (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
   const [models, setModels] = vtUseState(getModels);
-  const [sel, setSel] = vtUseState(null); // id do modelo em edição
-  const [form, setForm] = vtUseState(null); // campos do form
+  const [sel, setSel] = vtUseState(() => { const ms = getModels(); const f = ms.find((m) => m.id !== 'livre') || ms[0]; return f ? f.id : null; });
   const [newMode, setNewMode] = vtUseState(false);
-  /* p41: especialidades exibidas no atendimento (marca do
-     onboarding). Só existe em contas que passaram pelo
-     assistente de primeiro acesso; nas demais, nada muda. */
+  const [idForm, setIdForm] = vtUseState({ label: '', desc: '', icon: 'stethoscope', color: '#14a8a0' });
+  const selModel = newMode ? null : (models.find((m) => m.id === sel) || null);
+
+  vtUseEffect(() => {
+    if (newMode) return;
+    const m = getModels().find((x) => x.id === sel);
+    if (m) setIdForm({ label: m.label, desc: m.desc || '', icon: m.icon || 'stethoscope', color: m.color || '#14a8a0' });
+  }, [sel]);
+
+  /* especialidades exibidas no atendimento (marca do onboarding) —
+     o mesmo card que vivia na aba Especialidades */
   const obCfg = window.vtOnboardingCfg ? window.vtOnboardingCfg() : null;
   const [obSel, setObSel] = vtUseState(() => (obCfg && Array.isArray(obCfg.specialties)) ? obCfg.specialties.slice() : []);
   const toggleOb = (id) => { const next = obSel.indexOf(id) >= 0 ? obSel.filter((x) => x !== id) : [...obSel, id]; setObSel(next); if (window.vtOnboardingSaveCfg) window.vtOnboardingSaveCfg({ specialties: next }); };
 
-  const refresh = () => setModels(getModels());
+  const openNew = () => { setNewMode(true); setSel('__new__'); setIdForm({ label: '', desc: '', icon: 'stethoscope', color: '#14a8a0' }); };
+  const pickModel = (id) => { setNewMode(false); setSel(id); };
+  const sf = (k) => (v) => setIdForm((p) => ({ ...p, [k]: v }));
 
-  const openEdit = (m) => {
-    setSel(m.id);
-    setForm({ label: m.label, desc: m.desc || '', icon: m.icon || 'stethoscope', color: m.color || '#14a8a0' });
-    setNewMode(false);
-  };
-
-  const openNew = () => {
-    setSel('__new__');
-    setForm({ label: '', desc: '', icon: 'stethoscope', color: '#14a8a0' });
-    setNewMode(true);
-  };
-
-  const cancel = () => { setSel(null); setForm(null); setNewMode(false); };
-
-  const save = () => {
-    if (!form.label || !form.label.trim()) { window.vtToast('Informe o nome da especialidade.', 'err'); return; }
-    const id = newMode ? form.label.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') + '_' + Date.now().toString(36).slice(-4) : sel;
-    window.vtSaveConsultModel(id, { label: form.label.trim(), desc: form.desc.trim(), icon: form.icon, color: form.color });
+  const saveIdentity = () => {
+    if (!idForm.label || !idForm.label.trim()) { window.vtToast('Informe o nome da especialidade.', 'err'); return; }
+    const id = newMode ? idForm.label.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') + '_' + Date.now().toString(36).slice(-4) : sel;
+    window.vtSaveConsultModel(id, { label: idForm.label.trim(), desc: (idForm.desc || '').trim(), icon: idForm.icon, color: idForm.color });
     window.vtToast('Especialidade salva.', 'ok');
-    refresh(); cancel();
+    setModels(getModels());
+    if (newMode) { setNewMode(false); setSel(id); }
   };
-
-  const doReset = async (id) => {
+  const doResetModel = async () => {
     if (!(await window.vtConfirm('Restaurar os valores padrão desta especialidade?', { title: 'Restaurar especialidade', confirmLabel: 'Restaurar' }))) return;
-    window.vtResetConsultModel(id);
+    window.vtResetConsultModel(sel);
     window.vtToast('Especialidade restaurada.', 'ok');
-    refresh(); cancel();
+    setModels(getModels());
+    const m = getModels().find((x) => x.id === sel);
+    if (m) setIdForm({ label: m.label, desc: m.desc || '', icon: m.icon || 'stethoscope', color: m.color || '#14a8a0' });
+  };
+  const doDeleteModel = async () => {
+    if (!(await window.vtConfirm('Excluir esta especialidade personalizada? Os tipos dela passam para Clínica Geral.', { title: 'Excluir especialidade', confirmLabel: 'Excluir' }))) return;
+    window.vtDeleteConsultModel(sel);
+    window.vtToast('Especialidade excluída. Os tipos dela foram movidos para Clínica Geral — salve os tipos para gravar a mudança.', 'ok');
+    setRows((rs) => rs.map((r) => (r.model === sel ? { ...r, model: 'geral' } : r)));
+    setTypesDirty(true);
+    const rest = getModels();
+    setModels(rest);
+    const f = rest.find((m) => m.id !== 'livre') || rest[0];
+    setSel(f ? f.id : null);
   };
 
-  const doDelete = async (id) => {
-    if (!(await window.vtConfirm('Excluir esta especialidade personalizada?', { title: 'Excluir especialidade', confirmLabel: 'Excluir' }))) return;
-    window.vtDeleteConsultModel(id);
-    window.vtToast('Especialidade excluída.', 'ok');
-    refresh(); cancel();
+  /* ── tipos de consulta (todas as especialidades; a tela mostra
+        os da especialidade selecionada) ── */
+  const buildRows = () => {
+    const d = (window.VtStore && window.VtStore.getData()) || {};
+    const rawList = Array.isArray(d.consultTypes) ? d.consultTypes : ((window.VtData && window.VtData.consultTypes) || []);
+    const all = window.vtConsults ? window.vtConsults() : [];
+    return all.map((t) => {
+      const raw = rawList.find((x) => x.id === t.id) || {};
+      const recorded = ('svcId' in raw) || ('svcPorEspecie' in raw);
+      const links = recorded
+        ? { base: raw.svcId || null, cao: (raw.svcPorEspecie || {}).cao || null, gato: (raw.svcPorEspecie || {}).gato || null, equino: (raw.svcPorEspecie || {}).equino || null }
+        : { base: null, cao: null, gato: null, equino: null };
+      const rawPrice = window.vtConsultPrice(raw.price != null ? raw.price : t.price);
+      const resBase = window.vtConsultPriceFor ? window.vtConsultPriceFor(t, null) : rawPrice;
+      const chg = { cao: window.vtConsultPriceFor ? window.vtConsultPriceFor(t, 'Cão') : resBase, gato: window.vtConsultPriceFor ? window.vtConsultPriceFor(t, 'Gato') : resBase, equino: window.vtConsultPriceFor ? window.vtConsultPriceFor(t, 'Cavalo') : resBase };
+      const linkPreco = (id) => (id && window.vtSvcPreco) ? window.vtSvcPreco(id) : null;
+      /* Valor que a tela mostra no campo "Valor geral": com vínculo
+         gravado, o preço do serviço vinculado; com as chaves
+         gravadas e sem vínculo, o price do tipo; SEM nada gravado
+         (legado), o price do tipo — o que o usuário configurou —
+         e NÃO o que a migração por nome está cobrando (é o
+         sombreamento que esta tela desfaz ao salvar). Só cai no
+         resolvido quando o tipo não tem preço próprio nenhum. */
+      const baseField = links.base ? (linkPreco(links.base) || 0)
+        : recorded ? rawPrice
+        : (rawPrice > 0 ? rawPrice : resBase);
+      return {
+        id: t.id, label: t.label || '', dur: t.dur == null ? '' : String(t.dur), model: t.model || 'geral',
+        links,
+        resBase, resLinkCao: linkPreco(links.cao), resLinkGato: linkPreco(links.gato), resLinkEquino: linkPreco(links.equino),
+        chgCao: chg.cao, chgGato: chg.gato, chgEquino: chg.equino,
+        pBase: fmtN(baseField),
+        pCao: links.cao ? fmtN(linkPreco(links.cao)) : '',
+        pGato: links.gato ? fmtN(linkPreco(links.gato)) : '',
+        pEquino: links.equino ? fmtN(linkPreco(links.equino)) : '',
+        shadow: !recorded && rawPrice > 0 && (Math.abs(resBase - rawPrice) > 0.005 || Math.abs(chg.cao - rawPrice) > 0.005 || Math.abs(chg.gato - rawPrice) > 0.005 || Math.abs(chg.equino - rawPrice) > 0.005),
+        isNew: false, deleted: false,
+      };
+    });
   };
+  const [rows, setRows] = vtUseState(buildRows);
+  const [typesDirty, setTypesDirty] = vtUseState(false);
+  const updRow = (id, patch) => { setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r))); setTypesDirty(true); };
+  const addRow = () => { setRows((rs) => [...rs, { id: 'ct-' + Date.now().toString(36), label: '', dur: '30', model: sel, links: { base: null, cao: null, gato: null, equino: null }, resBase: 0, resLinkCao: null, resLinkGato: null, resLinkEquino: null, chgCao: 0, chgGato: 0, chgEquino: 0, pBase: '', pCao: '', pGato: '', pEquino: '', shadow: false, isNew: true, deleted: false }]); setTypesDirty(true); };
+  const delRow = (id) => { setRows((rs) => rs.map((r) => (r.id === id ? { ...r, deleted: true } : r))); setTypesDirty(true); };
 
-  const sf = (k) => (v) => setForm((p) => ({ ...p, [k]: v }));
+  const saveTypes = () => {
+    const named = rows.some((r) => !r.deleted && String(r.label || '').trim());
+    if (!named) { window.vtToast('Cadastre ao menos um tipo de consulta.', 'err'); return; }
+    const data = (window.VtStore && window.VtStore.getData()) || {};
+    const inv = data.inventory || [];
+    const vh = window.vtPricingCfg ? (Number(window.vtPricingCfg().valorHora) || 0) : 0;
+    const cat = window.vtServiceCatalog ? window.vtServiceCatalog() : [];
+    const nomesUsados = new Set(cat.map((s) => String(s.nome || '')));
+    const out = [];
+    rows.forEach((r) => {
+      if (r.deleted) return;
+      const label = String(r.label || '').trim();
+      if (!label) return;
+      const edited = {
+        base: parseN(r.pBase),
+        cao: String(r.pCao).trim() === '' ? null : parseN(r.pCao),
+        gato: String(r.pGato).trim() === '' ? null : parseN(r.pGato),
+        equino: String(r.pEquino).trim() === '' ? null : parseN(r.pEquino),
+      };
+      /* esvaziar o campo de uma espécie COM vínculo gravado =
+         desvincular: a espécie volta a usar o valor geral */
+      const links0 = { ...r.links };
+      ['cao', 'gato', 'equino'].forEach((k) => { if (edited[k] === null && links0[k]) links0[k] = null; });
+      const plan = window.vtConsultTypePlan(
+        { label, links: links0, resBase: r.resBase, resCao: r.resLinkCao, resGato: r.resLinkGato, resEquino: r.resLinkEquino },
+        edited
+      );
+      const finalLinks = { ...links0 };
+      plan.updates.forEach((u) => {
+        const svc = cat.find((s) => s.id === u.id);
+        if (!svc) return;
+        const item = { ...svc, preco: u.preco };
+        item.custo = window.vtPricComposicao ? window.vtPricComposicao(item, inv, vh).total : svc.custo;
+        window.vtSaveServiceItem(item);
+      });
+      plan.creates.forEach((c) => {
+        /* geral zerado e sem vínculo: vale o price do tipo, sem
+           nascer serviço de R$ 0 no Catálogo */
+        if (c.slot === 'base' && !(c.preco > 0)) return;
+        let nome = c.nome;
+        if (nomesUsados.has(nome)) {
+          const sufSlot = { base: ' Geral', cao: ' Cães', gato: ' Felinos', equino: ' Equinos' }[c.slot] || '';
+          if (sufSlot && nome.slice(-sufSlot.length) !== sufSlot) nome += sufSlot;
+          let k = 2;
+          while (nomesUsados.has(nome)) { nome = c.nome + (sufSlot && c.nome.slice(-sufSlot.length) !== sufSlot ? sufSlot : '') + ' (' + k + ')'; k += 1; }
+        }
+        nomesUsados.add(nome);
+        const saved = window.vtSaveServiceItem({ nome, tipo: 'Procedimento', preco: c.preco, custo: 0, insumos: [], tempoMin: Number(r.dur) || 0, ativo: true });
+        if (saved && saved.id) finalLinks[c.slot] = saved.id;
+      });
+      const t = { id: r.id, label, dur: Number(r.dur) || 0, model: r.model || 'geral', price: edited.base, svcId: finalLinks.base || null, svcPorEspecie: {} };
+      ['cao', 'gato', 'equino'].forEach((k) => { if (finalLinks[k]) t.svcPorEspecie[k] = finalLinks[k]; });
+      out.push(t);
+    });
+    window.vtSaveConsults(out);
+    setRows(buildRows());
+    setTypesDirty(false);
+    window.vtToast('Tipos e valores salvos.', 'ok');
+  };
+  const resetTypes = () => { const def = window.VT_CONSULT_DEFAULTS || window.VtData.consultTypes; window.vtSaveConsults(def.map((t) => ({ ...t }))); setRows(buildRows()); setTypesDirty(false); window.vtToast('Tipos de consulta restaurados ao padrão.', 'ok'); };
+
+  /* ── bundle do editor de modelo (o mesmo que a antiga aba
+        Modelos de consulta mantinha; os setters gravam na hora
+        pelas mesmas funções, como lá e no passo 3) ── */
+  const editorModels = models.filter((m) => m.id !== 'livre');
+  const [roteiros, setRoteiros] = vtUseState(() => (window.vtConsultRoteiros ? window.vtConsultRoteiros() : {}));
+  const [anameseMap, setAnameseMap] = vtUseState(() => { const out = {}; editorModels.forEach((m) => { out[m.id] = window.vtAnamneseFor ? window.vtAnamneseFor(m.id).map((x) => ({ ...x })) : []; }); return out; });
+  const [globalExame, setGlobalExame] = vtUseState(() => (window.vtExamCfg ? window.vtExamCfg().map((x) => ({ ...x })) : []));
+  const [globalSistemas, setGlobalSistemas] = vtUseState(() => (window.vtSistemasCfg ? [...window.vtSistemasCfg()] : []));
+  const [globalDiag, setGlobalDiag] = vtUseState(() => (window.vtDiagCfg ? window.vtDiagCfg().map((x) => ({ ...x })) : []));
+  const getAnm = (id) => anameseMap[id] || (window.vtAnamneseFor ? window.vtAnamneseFor(id).map((x) => ({ ...x })) : []);
+  const setAnm = (id, list) => { setAnameseMap((m) => ({ ...m, [id]: list })); window.vtSaveAnamneseFor(id, list); };
+  const getRoteiro = (id) => (roteiros[id] || {}).items || [];
+  const setRoteiro = (id, items) => { const next = { ...roteiros, [id]: { ...(roteiros[id] || {}), items } }; setRoteiros(next); window.vtSaveConsultRoteiros(next); };
+  const getInc = (id) => window.vtConsultInclude(id);
+  const toggleInc = (id, k) => { const cur = getInc(id); window.vtSaveConsultInclude(id, { ...cur, [k]: !cur[k] }); };
+
+  const selRows = rows.filter((r) => !r.deleted && r.model === sel);
+  const modelOpts = (() => {
+    const opts = models.map((m) => ({ id: m.id, label: m.label }));
+    const seen = new Set(opts.map((o) => o.id));
+    rows.forEach((r) => { if (r.model && !seen.has(r.model)) { opts.push({ id: r.model, label: r.model === 'anest' ? 'Anestesia / Pré-operatório' : r.model }); seen.add(r.model); } });
+    return opts;
+  })();
+  const moneyInp = { width: '100%', fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' };
+  /* tipo com sombreamento (legado × Catálogo) destrava o salvar:
+     salvar SEM editar nada já reconcilia — o valor da tela passa a valer */
+  const hasShadow = rows.some((r) => !r.deleted && r.shadow);
 
   return (
     <div>
-      <div className="vt-head-row" style={{ marginBottom: 16 }}>
-        <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Especialidades de consulta</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Personalize nome, ícone e cor de cada especialidade. Crie novas especialidades para o picker de consulta.</p></div>
-        <button className="vt-btn-primary" onClick={openNew}><VtIcon name="plus" size={15} /> Nova especialidade</button>
+      <div style={{ marginBottom: 18 }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--navy, #16395f)' }}>Especialidades e Consultas</h2>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Um lugar só: escolha a especialidade, configure os <b>tipos</b> dela com o <b>valor por espécie</b> e, na mesma tela, o <b>modelo da consulta</b> (perguntas, botões e seções). O valor salvo aqui é o valor que a agenda e o atendimento cobram.</p>
       </div>
-
-      {obCfg ? (
-        <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
-          <h3 className="vt-sec-title" style={{ marginTop: 0 }}>Especialidades exibidas no atendimento</h3>
-          <p className="vt-muted" style={{ margin: '4px 0 10px', fontSize: 13 }}>Definidas no assistente de primeiro acesso. O seletor de modelo de consulta do atendimento mostra somente as marcadas (o Modelo Livre fica sempre disponível).</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
-            {models.filter((m) => m.id !== 'livre').map((m) => { const on = obSel.indexOf(m.id) >= 0; return (<button key={m.id} className={`pr-check${on ? ' on' : ''}`} onClick={() => toggleOb(m.id)}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{m.label}</button>); })}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 260px) 1fr', gap: 16, alignItems: 'start' }}>
+        {/* ── coluna: as especialidades ── */}
+        <div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {models.map((m) => {
+              const c = m.color || '#14a8a0';
+              const on = !newMode && sel === m.id;
+              const n = rows.filter((r) => !r.deleted && r.model === m.id).length;
+              return (
+                <button key={m.id} onClick={() => pickModel(m.id)} style={{ textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `2px solid ${on ? c : 'var(--line)'}`, background: on ? `${c}0c` : 'var(--card)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ width: 34, height: 34, borderRadius: 9, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <VtIcon name={m.icon || 'stethoscope'} size={17} style={{ color: c }} />
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)', display: 'block' }}>{m.label}</b>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>{n} tipo{n !== 1 ? 's' : ''} de consulta</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        </div>
-      ) : null}
+          <button className="pr-addrow" onClick={openNew} style={{ marginTop: 10 }}><VtIcon name="plus" size={14} /> Nova especialidade</button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, marginBottom: 20 }}>
-        {models.map((m) => {
-          const c = m.color || '#14a8a0';
-          const isExtra = !baseIds.includes(m.id);
-          return (
-            <button key={m.id} onClick={() => openEdit(m)} style={{ textAlign: 'left', padding: '16px 18px', borderRadius: 13, border: `2px solid ${sel === m.id ? c : 'var(--line)'}`, background: sel === m.id ? `${c}0c` : 'var(--card)', cursor: 'pointer', transition: 'all 0.15s', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ width: 38, height: 38, borderRadius: 10, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <VtIcon name={m.icon} size={20} style={{ color: c }} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ fontSize: 14, fontWeight: 800, color: 'var(--ink)', display: 'block' }}>{m.label}</b>
-                  {isExtra && <span style={{ fontSize: 10.5, fontWeight: 700, color: c, background: `${c}18`, padding: '1px 7px', borderRadius: 999 }}>Personalizada</span>}
+          {obCfg ? (
+            <div className="vt-card vt-sec" style={{ marginTop: 16 }}>
+              <h3 className="vt-sec-title" style={{ marginTop: 0, fontSize: 13 }}>Especialidades exibidas no atendimento</h3>
+              <p className="vt-muted" style={{ margin: '4px 0 10px', fontSize: 12 }}>Definidas no assistente de primeiro acesso. O seletor de modelo de consulta do atendimento mostra somente as marcadas (o Modelo Livre fica sempre disponível).</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                {models.filter((m) => m.id !== 'livre').map((m) => { const on = obSel.indexOf(m.id) >= 0; return (<button key={m.id} className={`pr-check${on ? ' on' : ''}`} onClick={() => toggleOb(m.id)}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{m.label}</button>); })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* ── painel da especialidade selecionada ── */}
+        <div style={{ minWidth: 0 }}>
+          {/* identidade */}
+          <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+            <h3 className="vt-sec-title" style={{ marginTop: 0 }}>{newMode ? 'Nova especialidade' : 'Especialidade'}</h3>
+            <div className="vt-form-row">
+              <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={idForm.label} maxLength={80} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
+              <label className="vtf" style={{ flex: 3 }}><span className="vtf-label">Descrição</span><span className="vtf-inputwrap"><input className="vtf-input" value={idForm.desc} maxLength={120} onChange={(e) => sf('desc')(e.target.value)} placeholder="Breve descrição da especialidade" /></span></label>
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Ícone</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                {ESPECIALIDADES_ICONS.map((ic) => (
+                  <button key={ic} onClick={() => sf('icon')(ic)} title={ic} style={{ width: 38, height: 38, borderRadius: 9, border: `2px solid ${idForm.icon === ic ? (idForm.color || '#14a8a0') : 'var(--line)'}`, background: idForm.icon === ic ? `${idForm.color || '#14a8a0'}18` : 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                    <VtIcon name={ic} size={18} style={{ color: idForm.icon === ic ? (idForm.color || '#14a8a0') : 'var(--muted)' }} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Cor</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {ESPECIALIDADES_COLORS.map((c) => (
+                  <button key={c} onClick={() => sf('color')(c)} style={{ width: 30, height: 30, borderRadius: '50%', background: c, border: `3px solid ${idForm.color === c ? 'var(--ink)' : '#fff'}`, boxShadow: `0 0 0 1px ${idForm.color === c ? c : 'var(--line)'}`, cursor: 'pointer' }} title={c} />
+                ))}
+                <label title="Cor personalizada" style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <input type="color" value={idForm.color} onChange={(e) => sf('color')(e.target.value)} style={{ width: 30, height: 30, padding: 1, border: '1px solid var(--line)', borderRadius: 8, cursor: 'pointer' }} />
+                  <span className="vtf-label" style={{ fontSize: 11.5 }}>Custom</span>
+                </label>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button className="vt-btn-primary" onClick={saveIdentity}><VtIcon name="check" size={15} /> Salvar especialidade</button>
+              {!newMode && baseIds.includes(sel) && (
+                <button className="vt-btn-ghost" onClick={doResetModel} style={{ color: 'var(--amber)', borderColor: 'var(--amber)' }}>Restaurar padrão</button>
+              )}
+              {!newMode && sel && !baseIds.includes(sel) && (
+                <button className="vt-btn-ghost" onClick={doDeleteModel} style={{ color: 'var(--red)', borderColor: 'var(--red)', marginLeft: 'auto' }}>Excluir especialidade</button>
+              )}
+            </div>
+          </div>
+
+          {newMode ? (
+            <p className="vt-muted" style={{ fontSize: 13 }}>Salve a especialidade para adicionar os tipos de consulta dela e configurar o modelo.</p>
+          ) : (
+            <React.Fragment>
+              {/* tipos e valores */}
+              <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
+                <div className="vt-head-row" style={{ marginBottom: 6 }}>
+                  <div><h3 className="vt-sec-title" style={{ margin: 0 }}>Tipos de consulta — {selModel ? selModel.label : ''}</h3><p className="vt-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Nome, duração e quanto você cobra — no geral e por espécie. Espécie com o campo vazio usa o valor geral. É este tipo, com este valor, que a agenda e o atendimento usam.</p></div>
+                  <button className="vt-btn-primary" onClick={saveTypes} disabled={!typesDirty && !hasShadow} style={!typesDirty && !hasShadow ? { opacity: .5 } : null}><VtIcon name="check" size={15} /> Salvar tipos e valores</button>
+                </div>
+                {selRows.length === 0 && <p className="pr-empty">Nenhum tipo nesta especialidade ainda. Clique em "Adicionar tipo de consulta".</p>}
+                {selRows.map((r) => {
+                  const base = parseN(r.pBase);
+                  const aoAbrir = ESP.map(([k, l]) => {
+                    const v = String(r['p' + k.charAt(0).toUpperCase() + k.slice(1)]).trim() === '' ? base : parseN(r['p' + k.charAt(0).toUpperCase() + k.slice(1)]);
+                    return l + ' ' + money(v);
+                  }).join(' · ');
+                  return (
+                    <div key={r.id} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, marginTop: 12 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input value={r.label} maxLength={80} onChange={(e) => updRow(r.id, { label: e.target.value })} placeholder="Nome do tipo de consulta" style={{ flex: 2, minWidth: 180, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} />
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted)' }}>Duração
+                          <input value={r.dur} onChange={(e) => updRow(r.id, { dur: e.target.value.replace(/\D/g, '') })} placeholder="30" inputMode="numeric" style={{ width: 64, fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }} /> min
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted)' }}>Especialidade
+                          <select value={r.model} onChange={(e) => updRow(r.id, { model: e.target.value })} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 13 }}>
+                            {modelOpts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                          </select>
+                        </label>
+                        <button className="pr-del-btn" onClick={() => delRow(r.id)} title="Excluir tipo (some ao salvar)">✕</button>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginTop: 10 }}>
+                        <label style={{ fontSize: 11.5, color: 'var(--muted)' }}>Valor geral (R$)
+                          <input value={r.pBase} onChange={(e) => updRow(r.id, { pBase: e.target.value })} inputMode="decimal" placeholder="0,00" style={moneyInp} />
+                        </label>
+                        {ESP.map(([k, l]) => {
+                          const key = 'p' + k.charAt(0).toUpperCase() + k.slice(1);
+                          return (
+                            <label key={k} style={{ fontSize: 11.5, color: 'var(--muted)' }}>{l} (R$)
+                              <input value={r[key]} onChange={(e) => updRow(r.id, { [key]: e.target.value })} inputMode="decimal" placeholder="usa o geral" style={moneyInp} />
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 6 }}>Ao abrir o atendimento: {aoAbrir}</div>
+                      {r.shadow && (
+                        <div style={{ fontSize: 12, color: 'var(--amber, #b45309)', background: 'rgba(217,119,6,.08)', border: '1px solid rgba(217,119,6,.35)', borderRadius: 8, padding: '8px 10px', marginTop: 8 }}>
+                          ⚠ Hoje o app está cobrando <b>Cão {money(r.chgCao)} · Gato {money(r.chgGato)} · Equino {money(r.chgEquino)}</b> neste tipo, por um vínculo automático com serviços de mesmo nome no Catálogo. O valor gravado neste tipo é o do campo acima — <b>ao salvar, vale o valor desta tela</b>.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+                  <button className="pr-addrow" onClick={addRow}><VtIcon name="plus" size={14} /> Adicionar tipo de consulta</button>
+                  <button className="vt-link" style={{ marginLeft: 'auto' }} onClick={resetTypes}>Restaurar padrão</button>
                 </div>
               </div>
-              {m.desc && <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>{m.desc}</p>}
-            </button>
-          );
-        })}
-      </div>
 
-      {sel && form && (
-        <div className="vt-card vt-sec" style={{ marginTop: 4 }}>
-          <h3 className="vt-sec-title" style={{ marginTop: 0 }}>{newMode ? 'Nova especialidade' : `Editar — ${models.find((m) => m.id === sel) ? models.find((m) => m.id === sel).label : ''}`}</h3>
-          <div className="vt-form-row">
-            <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.label} maxLength={80} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
-            <label className="vtf" style={{ flex: 3 }}><span className="vtf-label">Descrição</span><span className="vtf-inputwrap"><input className="vtf-input" value={form.desc} maxLength={120} onChange={(e) => sf('desc')(e.target.value)} placeholder="Breve descrição da especialidade" /></span></label>
-          </div>
-
-          <div style={{ marginBottom: 14 }}>
-            <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Ícone</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-              {ESPECIALIDADES_ICONS.map((ic) => (
-                <button key={ic} onClick={() => sf('icon')(ic)} title={ic} style={{ width: 38, height: 38, borderRadius: 9, border: `2px solid ${form.icon === ic ? (form.color || '#14a8a0') : 'var(--line)'}`, background: form.icon === ic ? `${form.color || '#14a8a0'}18` : 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'all 0.12s' }}>
-                  <VtIcon name={ic} size={18} style={{ color: form.icon === ic ? (form.color || '#14a8a0') : 'var(--muted)' }} />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 18 }}>
-            <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Cor</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              {ESPECIALIDADES_COLORS.map((c) => (
-                <button key={c} onClick={() => sf('color')(c)} style={{ width: 30, height: 30, borderRadius: '50%', background: c, border: `3px solid ${form.color === c ? 'var(--ink)' : '#fff'}`, boxShadow: `0 0 0 1px ${form.color === c ? c : 'var(--line)'}`, cursor: 'pointer', transition: 'all 0.12s' }} title={c} />
-              ))}
-              <label title="Cor personalizada" style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-                <input type="color" value={form.color} onChange={(e) => sf('color')(e.target.value)} style={{ width: 30, height: 30, padding: 1, border: '1px solid var(--line)', borderRadius: 8, cursor: 'pointer' }} />
-                <span className="vtf-label" style={{ fontSize: 11.5 }}>Custom</span>
-              </label>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button className="vt-btn-primary" onClick={save}><VtIcon name="check" size={15} /> Salvar</button>
-            <button className="vt-btn-ghost" onClick={cancel}>Cancelar</button>
-            {!newMode && baseIds.includes(sel) && (
-              <button className="vt-btn-ghost" onClick={() => doReset(sel)} style={{ color: 'var(--amber)', borderColor: 'var(--amber)' }}>Restaurar padrão</button>
-            )}
-            {!newMode && !baseIds.includes(sel) && (
-              <button className="vt-btn-ghost" onClick={() => doDelete(sel)} style={{ color: 'var(--red)', borderColor: 'var(--red)', marginLeft: 'auto' }}>Excluir</button>
-            )}
-          </div>
+              {/* configurar a consulta (modelo) */}
+              {sel === 'livre' ? (
+                <div className="vt-card vt-sec">
+                  <h3 className="vt-sec-title" style={{ marginTop: 0 }}>Configurar a consulta</h3>
+                  <p className="vt-muted" style={{ fontSize: 13, margin: 0 }}>O Modelo Livre não tem estrutura configurável — a consulta é preenchida livremente, como sempre foi.</p>
+                </div>
+              ) : selModel ? (
+                <div>
+                  <h3 className="vt-sec-title" style={{ margin: '0 0 4px' }}>Configurar a consulta — {selModel.label}</h3>
+                  <p className="vt-muted" style={{ margin: '0 0 14px', fontSize: 13 }}>O modelo desta especialidade: as perguntas da anamnese (texto ou botões), o roteiro de avaliação, as seções visíveis e os campos globais. É o mesmo editor do assistente de primeiro acesso — o que mudar aqui vale nos dois lugares.</p>
+                  {typeof window.VtModeloConsultaEditor !== 'undefined' ? (
+                    <window.VtModeloConsultaEditor modelId={sel} model={selModel}
+                      getAnm={getAnm} setAnm={setAnm} getRoteiro={getRoteiro} setRoteiro={setRoteiro}
+                      getInc={getInc} toggleInc={toggleInc}
+                      globalExame={globalExame} setGlobalExame={setGlobalExame}
+                      globalSistemas={globalSistemas} setGlobalSistemas={setGlobalSistemas}
+                      globalDiag={globalDiag} setGlobalDiag={setGlobalDiag} />
+                  ) : (
+                    <p style={{ fontSize: 13, color: 'var(--red, #dc2626)', fontWeight: 600 }}>Não foi possível carregar o editor do modelo.</p>
+                  )}
+                </div>
+              ) : null}
+            </React.Fragment>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
-
 // ── ODONTOGRAMA CONFIG TAB ───────────────────────────────────────────────────
 function OdontogramaTab() {
   const getDefConds = () => (window.OD_CONDS || []).map((c) => ({ ...c }));

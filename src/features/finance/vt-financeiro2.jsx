@@ -478,7 +478,7 @@ function OrcamentoModal({ data, onClose, onSave, onConverter }) {
    coerente para todos os consumidores) — some o eco do custo digitado
    à mão no Catálogo e nesta tela. A aba Consultas é SOMENTE LEITURA:
    mostra o valor final que cada tipo resolve por espécie a partir dos
-   vínculos (Configurações › Tipos de consulta). */
+   vínculos (Configurações › Especialidades e Consultas). */
 window.vtPricingCfg = function () {
   const d = window.VtStore && window.VtStore.getData();
   return (d && d.pricingCfg) || {};
@@ -547,7 +547,7 @@ function PrecificacaoTab() {
   const valorHora = f2num(valorHoraTxt);
   const salvarValorHora = () => { window.vtSavePricingCfg({ ...window.vtPricingCfg(), valorHora }); window.vtToast('Valor da hora salvo.', 'ok'); };
 
-  /* ── Consultas — SOMENTE LEITURA (vínculos em Tipos de consulta) ── */
+  /* ── Consultas — SOMENTE LEITURA (a edição é em Configurações › Especialidades e Consultas) ── */
   const consultas = window.vtConsults ? window.vtConsults() : [];
 
   /* ── Catálogo de serviços — composição de custo e preço ── */
@@ -614,7 +614,7 @@ function PrecificacaoTab() {
       {/* ── Consultas — somente leitura ── */}
       {cat === 'consultas' && (
         <div className="vt-card vt-sec">
-          <p className="vt-muted" style={{ fontSize: 13, marginBottom: 12 }}>A consulta <b>não tem preço próprio</b>: o valor cobrado é o preço final do serviço do Catálogo vinculado ao tipo — por espécie, quando houver vínculo de espécie. Para mudar um valor, precifique o <b>serviço</b> (abas ao lado); para mudar o vínculo, vá em <b>Configurações › Tipos de consulta</b>. Ao abrir o atendimento, o sistema lança automaticamente o valor da espécie do paciente.</p>
+          <p className="vt-muted" style={{ fontSize: 13, marginBottom: 12 }}>O valor cobrado é o preço final do tipo de consulta — no geral e por espécie. Para mudar um valor, vá em <b>Configurações › Especialidades e Consultas</b>: tipo, valor e modelo se configuram lá, num lugar só (o preço continua guardado no serviço do Catálogo vinculado ao tipo). Ao abrir o atendimento, o sistema lança automaticamente o valor da espécie do paciente.</p>
           <table className="pr-dtable">
             <thead><tr><th>Tipo de consulta</th><th style={{ width: 110 }}>Duração</th><th style={{ width: 130 }}>Base</th><th style={{ width: 130 }}>Cão</th><th style={{ width: 130 }}>Gato</th><th style={{ width: 130 }}>Equino</th></tr></thead>
             <tbody>
