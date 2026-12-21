@@ -502,9 +502,60 @@ async function vtGerarFichaPDF(p, ownerData, history, includeInternal) {
   window.vtToast('Ficha aberta — use "Salvar como PDF" na janela de impressão.', 'ok');
 }
 
+/* ── p81 — DOCUMENTO do odontograma finalizado ─────────────
+   Prévia do PDF gerado sob demanda do exame (window.
+   vtOdontoPdfObjectUrl, no wizard): o iframe é o visualizador
+   de PDF do navegador — rola, amplia e tem o próprio baixar;
+   o botão Baixar PDF chama o download real do arquivo
+   (window.vtOdontoBaixarPdf). EDITAR reabre o wizard completo
+   com o exame reidratado (o mesmo caminho do Ver laudo). */
+function OdoDocPreview({ patient, entry, onClose, onEdit }) {
+  const [url, setUrl] = React.useState('');
+  const [erro, setErro] = React.useState('');
+  React.useEffect(() => {
+    let vivo = true; let objUrl = '';
+    (async () => {
+      if (window.vtOdontoPdfObjectUrl) objUrl = await window.vtOdontoPdfObjectUrl(entry, patient);
+      if (!vivo) { if (objUrl) URL.revokeObjectURL(objUrl); return; }
+      if (objUrl) setUrl(objUrl);
+      else setErro('Não foi possível gerar a prévia do PDF neste aparelho. Use o botão Baixar PDF.');
+    })();
+    return () => { vivo = false; if (objUrl) URL.revokeObjectURL(objUrl); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const baixar = async () => {
+    if (window.vtOdontoBaixarPdf) {
+      const ok = await window.vtOdontoBaixarPdf(entry, patient);
+      if (ok) window.vtToast && window.vtToast('PDF baixado.', 'ok');
+    }
+  };
+  return (
+    <div className="vt-modal-overlay" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+      <div className="vt-modal" style={{ maxWidth: 880, width: '94vw', height: '88vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+        <div className="vt-modal-hd" style={{ padding: '14px 20px 10px' }}>
+          <b>Odontograma — {patient.name} · {entry.date || ''} · PDF v{entry.pdfVersao || 1}</b>
+          <button className="vt-modal-x" onClick={onClose}>✕</button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, padding: '0 20px 12px', flexWrap: 'wrap' }}>
+          <button className="vt-btn" style={{ background: 'var(--teal)', color: '#fff' }} onClick={baixar}>⬇ Baixar PDF</button>
+          <button className="vt-btn-ghost" onClick={onEdit}>✏️ Editar</button>
+          <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center' }}>Exame finalizado{entry.finalizadoEm ? ' em ' + String(entry.finalizadoEm).slice(8, 10) + '/' + String(entry.finalizadoEm).slice(5, 7) + '/' + String(entry.finalizadoEm).slice(0, 4) : ''} — editar e finalizar de novo gera a próxima versão do documento.</span>
+        </div>
+        <div style={{ flex: 1, padding: '0 20px 20px', minHeight: 0 }}>
+          {url
+            ? <iframe title="Prévia do PDF do odontograma" src={url} style={{ width: '100%', height: '100%', border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
+            : <p className="pf-empty">{erro || 'Gerando a prévia do PDF…'}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OdoHistModal({ patient, onClose, onNewOdonto }) {
   /* p77 — fonte única do histórico (workspace + legado). */
   const hist = React.useMemo(() => (window.vtOdontoReadHist ? window.vtOdontoReadHist(patient.id) : []), [patient.id]);
+  /* p81 — exame finalizado abre como DOCUMENTO (prévia do PDF). */
+  const [docEntry, setDocEntry] = React.useState(null);
   const printEntry = (entry) => {
     // Exames salvos pelo wizard: abre no Step 5 e imprime o PDF fiel ao preview
     if (entry.source === 'wizard' && window._vtOpenOdontoEdit) {
@@ -554,12 +605,27 @@ ${rows ? `<table><thead><tr><th>Dente</th><th>Diagnóstico</th><th>Observação<
                   {entry.tratados ? ` · ${entry.tratados} tratamentos` : ''}
                   {entry.summary ? ` · ${entry.summary}` : ''}
                 </div>
+                {/* p81 — selo do documento: finalizado = PDF */}
+                {entry.source === 'wizard' && (entry.finalizado
+                  ? <div style={{ fontSize: 12, marginTop: 4 }}><span style={{ background: '#e6f7f4', color: '#0c7d76', borderRadius: 10, padding: '2px 9px', fontWeight: 700 }}>✓ Finalizado · PDF v{entry.pdfVersao || 1}</span></div>
+                  : <div style={{ fontSize: 12, marginTop: 4 }}><span style={{ background: '#fdf3e0', color: '#9a6a12', borderRadius: 10, padding: '2px 9px', fontWeight: 700 }}>Rascunho — concluir no Faturamento para gerar o PDF</span></div>)}
               </div>
-              <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => printEntry(entry)}>🖨 PDF</button>
+              {/* p81 — finalizado: Ver PDF (documento) + Editar
+                  (wizard completo). Não finalizado e legado:
+                  o botão de sempre. */}
+              {entry.source === 'wizard' && entry.finalizado ? (
+                <span style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => setDocEntry(entry)}>📄 Ver PDF</button>
+                  <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => { onClose(); if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(patient.id, entry.id, entry); }}>Editar</button>
+                </span>
+              ) : (
+                <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => printEntry(entry)}>🖨 PDF</button>
+              )}
             </div>
           ))}
         </div>
       </div>
+      {docEntry && <OdoDocPreview patient={patient} entry={docEntry} onClose={() => setDocEntry(null)} onEdit={() => { const en = docEntry; setDocEntry(null); onClose(); if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(patient.id, en.id, en); }} />}
     </div>
   );
 }
@@ -1094,6 +1160,8 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   })();
   const [tab, setTab] = vtUseState('geral');
   const [odoHistOpen, setOdoHistOpen] = vtUseState(false);
+  /* p81 — documento (PDF) aberto a partir da aba Odontograma. */
+  const [odoDocEntry, setOdoDocEntry] = vtUseState(null);
   const TABS = [['geral', 'Visão Geral'], ['odonto', 'Odontograma'], ['tratamentos', 'Tratamentos'], ['exames', 'Exames'], ['fotos', 'Fotos'], ['arquivos', 'Arquivos'], ['notas', 'Notas']];
   /* Rodada Anexos: o card de anexos da Visão Geral mostra os anexos
      da FICHA (patient.anexos, lidos frescos da store) junto aos do
@@ -1103,6 +1171,7 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
   return (
     <div>
       {odoHistOpen && <OdoHistModal patient={p} onClose={() => setOdoHistOpen(false)} onNewOdonto={guardAcaoNova((pid) => onOpenOdonto && onOpenOdonto(pid))} />}
+      {odoDocEntry && <OdoDocPreview patient={p} entry={odoDocEntry} onClose={() => setOdoDocEntry(null)} onEdit={() => { const en = odoDocEntry; setOdoDocEntry(null); if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, en.id, en); }} />}
       <OdontoOrfaosBanner patients={((window.VtStore && window.VtStore.getData()) || {}).patients || []} onLinked={() => setVTick((t) => t + 1)} />
       {docHub && (() => { const dH2 = (window.VtStore && window.VtStore.getData()) || {}; const atH2 = (dH2.atendimentos || []).find((x) => x.id === docHub.atId); return atH2 ? <DocEditor tipo={docHub.tipo} patient={p} at={atH2} initialBody={docHub.body != null ? docHub.body : undefined} savedDoc={!!docHub.docId} onClose={() => setDocHub(null)} onSave={saveDocHub} /> : null; })()}
       <div className="pf-crumb"><button onClick={onBack}>Pacientes</button> <span>›</span> {p.name}{onBackToAtendimento && <button onClick={onBackToAtendimento} style={{ marginLeft: 12 }}>↩ Voltar ao atendimento</button>}</div>
@@ -1444,15 +1513,29 @@ function PatientProfile({ patient, onBack, onOpenOdonto, goAgenda, atendimentos,
                           {((entry.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || entry.summary || 'Exame odontológico')}
                           {entry.volante && entry.parceiraNome ? ' · volante · ' + entry.parceiraNome : ''}
                         </div>
+                        {/* p81 — selo do documento */}
+                        {entry.source === 'wizard' && (entry.finalizado
+                          ? <div style={{ fontSize: 12, marginTop: 4 }}><span style={{ background: '#e6f7f4', color: '#0c7d76', borderRadius: 10, padding: '2px 9px', fontWeight: 700 }}>✓ Finalizado · PDF v{entry.pdfVersao || 1}</span></div>
+                          : <div style={{ fontSize: 12, marginTop: 4 }}><span style={{ background: '#fdf3e0', color: '#9a6a12', borderRadius: 10, padding: '2px 9px', fontWeight: 700 }}>Rascunho — concluir no Faturamento para gerar o PDF</span></div>)}
                       </div>
-                      {entry.source === 'wizard'
+                      {/* p81 — finalizado abre o DOCUMENTO (prévia do
+                          PDF + baixar + editar); rascunho segue abrindo
+                          o wizard pelo Ver laudo, como sempre. */}
+                      {entry.source === 'wizard' && entry.finalizado
+                        ? <span style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => setOdoDocEntry(entry)}>📄 Ver PDF</button>
+                            <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Editar</button>
+                          </span>
+                        : entry.source === 'wizard'
                         ? <button className="vt-btn-ghost" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Ver laudo</button>
                         : <span className="vt-muted" style={{ fontSize: 12 }}>Exame do gráfico</span>}
                     </div>
                   ))}
                 </div>
               )}
-              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3>{odoHist.length > 0 && <div style={{ marginBottom: 12 }}>{odoHist.map((entry, i) => (<div key={entry.id || i} className="vt-clin-row"><span><b>Odontograma</b>{entry.parceiraNome && entry.volante ? <span className="vt-muted"> · volante · {entry.parceiraNome}</span> : null}<span className="vt-muted"> · {((entry.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || entry.summary || 'Exame odontológico')}</span></span><span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}><span className="vt-muted">{entry.date || ''}</span>{entry.source === 'wizard' && <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Ver laudo</button>}</span></div>))}</div>}<AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
+              {tab === 'tratamentos' && <div><h3 className="vt-sec-title">Histórico de atendimentos <span className="vt-count-badge">{history.length}</span></h3>{odoHist.length > 0 && <div style={{ marginBottom: 12 }}>{odoHist.map((entry, i) => (<div key={entry.id || i} className="vt-clin-row"><span><b>Odontograma</b>{entry.parceiraNome && entry.volante ? <span className="vt-muted"> · volante · {entry.parceiraNome}</span> : null}<span className="vt-muted"> · {((entry.treatments || []).map((t) => t && t.name).filter(Boolean).join(' · ') || entry.summary || 'Exame odontológico')}</span></span><span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}><span className="vt-muted">{entry.date || ''}</span>{entry.source === 'wizard' && (entry.finalizado
+                        ? <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => setOdoDocEntry(entry)}>Ver PDF</button>
+                        : <button className="vt-btn-ghost" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => { if (window._vtOpenOdontoEdit) window._vtOpenOdontoEdit(p.id, entry.id, entry); }}>Ver laudo</button>)}</span></div>))}</div>}<AtendimentoHistory list={history} onOpen={(a) => openAtendimento(p.id, a.id, { module: 'pacientes', patientId: p.id })} /></div>}
               {tab === 'exames' && (
                 <div>
                   {(() => {

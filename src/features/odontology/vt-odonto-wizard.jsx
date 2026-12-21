@@ -2548,8 +2548,12 @@
        Recebe o estado a gravar, devolve o entry salvo (ou null:
        sem paciente / armazenamento cheio) e NÃO fecha o wizard —
        quem chama decide (o Faturamento fecha; o gráfico, não). */
-    const persistExam = (state) => {
+    const persistExam = (state, opts) => {
       const w = state || wizWithDate;
+      /* p81 — opts.finalizar: concluir pelo passo Faturamento
+         (saveExam) FINALIZA o exame (vira documento PDF na ficha);
+         salvar pelo gráfico (Adicionar/Salvar) nunca finaliza. */
+      const finalizar = !!(opts && opts.finalizar);
       if (!w.patientId) { window.vtToast && window.vtToast('Selecione um paciente antes de salvar.', 'err'); return null; }
       const odontoCfg = window.vtOdontoCfg ? window.vtOdontoCfg() : {};
       const examNum = w.examNum || odontoCfg.odonto_num_next || odontoCfg.odonto_num_start || 1;
@@ -2627,6 +2631,38 @@
          sincronizado; a chave legada deste paciente é aposentada
          ao gravar). */
       const hist = vtOdontoReadHist(w.patientId);
+      /* p81 — carimbo de FINALIZADO (o exame vira documento):
+         - finalizar (passo Faturamento): finalizado=true,
+           finalizadoEm=agora, pdfVersao = versão anterior + 1
+           (re-finalizar REGENERA o documento do MESMO exame —
+           o histórico não duplica, a versão sobe);
+         - salvar (gráfico) um exame aberto pelo EDITAR a partir
+           de um finalizado (initialData.finalizado): o exame
+           volta a RASCUNHO (finalizado=false,
+           editadoAposFinalizar=true) — o documento só renasce
+           na próxima finalização;
+         - qualquer outro salvamento preserva o estado anterior.
+         O PDF em si NÃO é gravado: ele é gerado sob demanda do
+         payload (vtOdontoGerarPdf) — o custo de armazenamento
+         do carimbo é < 60 caracteres por exame (a p78 pôs o
+         workspace de dieta; um blob de PDF por exame o
+         re-inflaria em ~150–200 mil caracteres). */
+      const prevEntry = w.examId ? hist.find(h => h.id === w.examId) : null;
+      if (finalizar) {
+        entry.finalizado = true;
+        entry.finalizadoEm = new Date().toISOString();
+        entry.pdfVersao = ((prevEntry && prevEntry.pdfVersao) || 0) + 1;
+      } else if (prevEntry && prevEntry.finalizado && initialData && initialData.finalizado) {
+        entry.finalizado = false;
+        entry.pdfVersao = prevEntry.pdfVersao || 0;
+        if (prevEntry.finalizadoEm) entry.finalizadoEm = prevEntry.finalizadoEm;
+        entry.editadoAposFinalizar = true;
+      } else if (prevEntry) {
+        entry.finalizado = !!prevEntry.finalizado;
+        entry.pdfVersao = prevEntry.pdfVersao || 0;
+        if (prevEntry.finalizadoEm) entry.finalizadoEm = prevEntry.finalizadoEm;
+        if (prevEntry.editadoAposFinalizar && !entry.finalizado) entry.editadoAposFinalizar = true;
+      }
       if (w.examId) {
         const idx = hist.findIndex(h => h.id === w.examId);
         if (idx >= 0) hist[idx] = entry; else hist.unshift(entry);
@@ -2646,15 +2682,17 @@
          por exame; ver vtVolanteReceberSync). */
       if (entry.volante) vtVolanteReceberAplicar(w.patientId, entry);
       window.dispatchEvent(new CustomEvent('vt-odonto-saved', { detail: { patientId: w.patientId } }));
-      window.vtToast && window.vtToast('Exame salvo com sucesso!', 'ok');
+      window.vtToast && window.vtToast(finalizar ? 'Exame finalizado! O documento PDF está na ficha do paciente, na aba Odontogramas.' : 'Exame salvo com sucesso!', 'ok');
       return entry;
     };
 
 
     /* Salvar do passo Faturamento (comportamento de sempre):
-       grava e fecha. */
+       grava e fecha. p81 — é ESTE o ato de finalizar: o exame
+       passa a existir como documento PDF na ficha (ver o carimbo
+       em persistExam). */
     const saveExam = () => {
-      const entry = persistExam(wizWithDate);
+      const entry = persistExam(wizWithDate, { finalizar: true });
       if (entry) { onClose && onClose(); }
     };
 
@@ -3504,7 +3542,251 @@
   }
 
   window.OdontogramaWizard = OdontogramaWizard;
-  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtOdontoWriteHist: vtOdontoWriteHist, vtOdontoMigrarLegado: vtOdontoMigrarLegado, vtOdontoDieta: vtOdontoDieta, vtOdontoPreviewDe: vtOdontoPreviewDe, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho });
+  /* ─── Rodada Odontograma → PDF (p81) ──────────────────────
+     Modelo Pimbury: exame FINALIZADO (carimbo de persistExam)
+     existe na ficha como DOCUMENTO — prévia rolável + download
+     do PDF real. O arquivo NÃO é armazenado em lugar nenhum:
+     ele é GERADO SOB DEMANDA, deterministicamente, do payload
+     gravado (chartImage + achados + identificação), pela
+     biblioteca que o app já carrega (jsPDF, o mesmo CDN dos
+     documentos da p61). Custo de armazenamento por exame =
+     zero além do carimbo (< 60 caracteres) — decisão tomada
+     por causa da cota medida na p78: um blob base64 do PDF
+     (~90–120 KB binários ≈ 120–160 mil caracteres) por exame
+     re-inflaria o workspace e reabriria a ferida da cota.
+     A prévia usa a URL do blob gerado na hora (visualizador
+     de PDF do próprio navegador: rola, amplia e baixa). */
+
+  /* Achados de um exame GRAVADO, nas mesmas linhas do laudo do
+     passo 5 (p76): os do gráfico (equiChart.marks/status, com o
+     nome do catálogo OD_CONDS + complementos), os tratamentos
+     (já resolvidos com nome na gravação) e as anomalias
+     assinaladas. Fonte única para o PDF — o laudo em tela do
+     wizard deriva do estado vivo (wiz), o documento deriva do
+     registro (entry); as duas derivações produzem as mesmas
+     linhas para o mesmo exame. */
+  function vtOdontoAchadosDoExame(entry) {
+    const e = entry || {};
+    const ec = e.equiChart || {};
+    const extra = { extraido: 'Extraído', restauracao: 'Restauração', bolsa: 'Bolsa periodontal', outros: 'Outros' };
+    const label = (fid) => (window.OD_COND_MAP && window.OD_COND_MAP[fid] && window.OD_COND_MAP[fid].label) || extra[fid] || fid;
+    const out = []; const seen = {};
+    const push = (name) => { if (!name || seen[name]) return; seen[name] = 1; out.push(name); };
+    const pushTooth = (tooth, fid) => {
+      if (!fid || fid === 'normal') return;
+      const note = (ec.notes || {})[tooth];
+      push(label(fid) + ' — dente ' + tooth + (note ? ' — ' + note : ''));
+    };
+    Object.entries(ec.marks || {}).forEach(([tooth, fids]) => (fids || []).forEach((fid) => pushTooth(tooth, fid)));
+    Object.entries(ec.status || {}).forEach(([tooth, st]) => { if (st && !((ec.marks || {})[tooth] || []).includes(st)) pushTooth(tooth, st); });
+    (e.anomalias || []).forEach((a) => { if (a && a.flag) push(a.flag + (a.note ? ' — ' + a.note : '')); });
+    if (!out.length && e.summary) push(e.summary);
+    return out;
+  }
+
+  /* jsPDF (fontes padrão) escreve em CP1252: acentos do pt-BR
+     passam; sinais fora da tabela viram equivalentes simples. */
+  function vtPdfTxt(s) {
+    return String(s == null ? '' : s)
+      .replace(/—/g, '-').replace(/–/g, '-').replace(/•/g, '-')
+      .replace(/✓/g, '').replace(/🦷/g, '').replace(/🐾/g, '')
+      .replace(/📋/g, '').replace(/✅/g, '').replace(/💰/g, '')
+      .replace(/📝/g, '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+  }
+  function vtPdfDataFmt(iso) {
+    const s = String(iso || '');
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[3] + '/' + m[2] + '/' + m[1];
+    return s;
+  }
+  function vtOdontoPdfNomeArquivo(entry, patient) {
+    const e = entry || {};
+    const nome = String((patient && patient.name) || e.patientName || 'paciente')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'paciente';
+    const data = String(e.date || '').slice(0, 10) || 'sem-data';
+    const num = String(e.examNum || 0).padStart(3, '0');
+    return 'odontograma-' + nome + '-' + data + '-laudo' + num + '.pdf';
+  }
+  function vtPdfImgSize(dataUrl) {
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || 0, h: img.naturalHeight || 0 });
+        img.onerror = () => resolve({ w: 0, h: 0 });
+        img.src = dataUrl;
+      } catch (e) { resolve({ w: 0, h: 0 }); }
+    });
+  }
+
+  /* Gera o documento do exame (jsPDF, A4). Devolve a Promise do
+     doc (ou null se a biblioteca não estiver disponível).
+     patient: o registro do paciente (identificação cai para os
+     campos congelados no próprio exame quando ele falta). */
+  async function vtOdontoGerarPdf(entry, patient) {
+    const e = entry || {};
+    const JsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    if (!JsPDFCtor) return null;
+    const clinic = window.vtClinic ? window.vtClinic() : {};
+    const cu = (window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser()) || {};
+    const clinicName = clinic.name || cu.clinic || 'Dentalis Vet';
+    const vetNome = clinic.vetName || e.vet || cu.name || 'M.V. Veterinário';
+    const crmv = clinic.crmv || (cu.crmv ? 'CRMV-' + (cu.crmvUF || 'SP') + ' ' + cu.crmv : '');
+    const fone = clinic.phone || clinic.tel || '';
+    const num = String(e.examNum || 0).padStart(3, '0');
+    const semValores = e.laudoValores === false;
+    const doc = new JsPDFCtor({ unit: 'mm', format: 'a4' });
+    const ML = 15, MW = 180; let y = 16;
+    const novaPaginaSe = (precisa) => { if (y + precisa > 282) { doc.addPage(); y = 16; } };
+    const titulo = (t) => {
+      novaPaginaSe(12);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(22, 57, 95);
+      doc.text(vtPdfTxt(t.toUpperCase()), ML, y); y += 2;
+      doc.setDrawColor(20, 168, 160); doc.setLineWidth(0.5); doc.line(ML, y, ML + MW, y); y += 5.5;
+      doc.setTextColor(30, 30, 30);
+    };
+    const linha = (rotulo, valor) => {
+      if (valor === undefined || valor === null || String(valor).trim() === '') return;
+      novaPaginaSe(6);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+      doc.text(vtPdfTxt(rotulo + ':'), ML, y);
+      doc.setFont('helvetica', 'normal');
+      doc.splitTextToSize(vtPdfTxt(valor), MW - 34).forEach((ln, i) => { doc.text(ln, ML + 34, y + i * 4.6); });
+      y += 4.6 * Math.max(1, doc.splitTextToSize(vtPdfTxt(valor), MW - 34).length) + 0.8;
+    };
+    const paragrafo = (txt) => {
+      if (!txt) return;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      const linhas = doc.splitTextToSize(vtPdfTxt(txt), MW);
+      linhas.forEach((ln) => { novaPaginaSe(5.4); doc.text(ln, ML, y); y += 4.6; });
+      y += 1.2;
+    };
+
+    /* cabeçalho */
+    doc.setFillColor(20, 168, 160); doc.rect(0, 0, 210, 3.2, 'F');
+    if (clinic.logo) { try { doc.addImage(clinic.logo, undefined, ML, y - 4, 16, 16); } catch (err) {} }
+    const hx = clinic.logo ? ML + 20 : ML;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(22, 57, 95);
+    doc.text(vtPdfTxt(clinicName), hx, y + 2);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 100, 100);
+    doc.text(vtPdfTxt([vetNome, crmv].filter(Boolean).join(' · ')), hx, y + 7.5);
+    if (fone) doc.text(vtPdfTxt('Tel: ' + fone), hx, y + 12);
+    y += 19;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(22, 57, 95);
+    doc.text(vtPdfTxt('LAUDO ODONTOLÓGICO — ODONTOGRAMA'), ML, y); y += 5.5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90, 90, 90);
+    const meta = ['Laudo n. ' + num, vtPdfDataFmt(e.date), 'Documento v' + (e.pdfVersao || 1)];
+    if (e.finalizadoEm) meta.push('Finalizado em ' + vtPdfDataFmt(e.finalizadoEm) + ' ' + String(e.finalizadoEm).slice(11, 16));
+    doc.text(vtPdfTxt(meta.join('  ·  ')), ML, y); y += 4;
+    doc.setDrawColor(210, 210, 210); doc.setLineWidth(0.3); doc.line(ML, y, ML + MW, y); y += 7;
+    doc.setTextColor(30, 30, 30);
+
+    /* identificação */
+    titulo('Identificação');
+    const p = patient || {};
+    linha('Paciente', e.patientName || p.name);
+    linha('Espécie', e.species || p.species);
+    linha('Raça', e.breed || p.breed);
+    linha('Sexo', e.sex || p.sex);
+    linha('Idade', e.age || p.age || p.idade);
+    linha('Peso', (e.weight || p.weight) ? String(e.weight || p.weight) + ' kg' : '');
+    linha('Responsável', e.ownerName || p.owner);
+    linha('Telefone', e.ownerPhone || p.phone || p.whats);
+    linha('E-mail', e.ownerEmail || p.email);
+    linha('Endereço', e.ownerAddress);
+    if (e.volante && e.parceiraNome) linha('Clínica parceira', e.parceiraNome + (e.parceiraEndereco ? ' - ' + e.parceiraEndereco : ''));
+    linha('Veterinário', e.vet);
+    linha('Data do exame', vtPdfDataFmt(e.date));
+    y += 2;
+
+    /* gráfico */
+    if (e.chartImage) {
+      const sz = await vtPdfImgSize(e.chartImage);
+      let wImg = MW, hImg = sz.w > 0 ? MW * (sz.h / sz.w) : MW * 0.42;
+      if (hImg > 100) { hImg = 100; wImg = sz.w > 0 ? 100 * (sz.w / sz.h) : MW; }
+      novaPaginaSe(hImg + 12);
+      titulo('Odontograma');
+      try { doc.addImage(e.chartImage, undefined, ML + (MW - wImg) / 2, y, wImg, hImg); y += hImg + 4; } catch (err) { y += 2; }
+    }
+
+    /* achados e tratamentos */
+    titulo('Achados');
+    const achados = vtOdontoAchadosDoExame(e);
+    if (!achados.length) paragrafo('Nenhum achado registrado.');
+    achados.forEach((a) => {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      const linhas = doc.splitTextToSize(vtPdfTxt('- ' + a), MW);
+      linhas.forEach((ln) => { novaPaginaSe(5.4); doc.text(ln, ML, y); y += 4.6; });
+    });
+    y += 1.5;
+    const trat = (e.treatments || []).filter((t) => t && t.name);
+    if (trat.length) {
+      titulo('Tratamentos');
+      trat.forEach((t) => {
+        let s = t.name;
+        if (t.note) s += ' - ' + t.note;
+        if (!semValores && parseFloat(t.price) > 0) s += ' - R$ ' + parseFloat(t.price).toFixed(2);
+        paragrafo(s);
+      });
+    }
+    if (e.clinicalNotes) { titulo('Notas clínicas'); paragrafo(e.clinicalNotes); }
+    if (e.chartNotes) { titulo('Observações'); paragrafo(e.chartNotes); }
+    const sed = e.sedacao || {};
+    const sedRows = (sed.rows || []).filter((r) => r && (r.tipo || r.tempo || r.quantidade));
+    if (sedRows.length || sed.tipo) {
+      titulo('Sedação');
+      sedRows.forEach((r) => paragrafo([r.tempo, r.tipo, r.quantidade].filter(Boolean).join(' - ')));
+      if (!sedRows.length && sed.tipo) paragrafo('Tipo: ' + sed.tipo + (sed.via ? ' · Via: ' + sed.via : '') + (sed.dose ? ' · Dose: ' + sed.dose : ''));
+      if (sed.obs) paragrafo(sed.obs);
+    }
+    if (!semValores) {
+      const total = parseFloat(e.charges !== '' && e.charges != null ? e.charges : (e.findingsTotal || 0)) || 0;
+      if (total > 0) {
+        titulo('Faturamento');
+        linha('Total', 'R$ ' + total.toFixed(2));
+        linha('Pagamento', e.paid ? 'Pago' + (e.paidType ? ' - ' + e.paidType : '') : 'Pendente');
+      }
+    }
+
+    /* assinatura */
+    if (e.signatureData) {
+      novaPaginaSe(30); y += 6;
+      try { doc.addImage(e.signatureData, undefined, ML, y, 46, 13); } catch (err) {}
+      y += 15;
+      doc.setDrawColor(120, 120, 120); doc.line(ML, y, ML + 62, y); y += 4.5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
+      doc.text(vtPdfTxt(vetNome + (crmv ? ' · ' + crmv : '')), ML, y);
+    }
+
+    /* rodapé em todas as páginas */
+    const totalPag = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPag; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(150, 150, 150);
+      doc.text(vtPdfTxt(clinicName + ' · Laudo ' + num + ' · VetTooth Pro'), ML, 291);
+      doc.text(vtPdfTxt('Página ' + i + ' de ' + totalPag), ML + MW, 291, { align: 'right' });
+    }
+    return doc;
+  }
+
+  /* Download do PDF real (o arquivo baixa — nada de toast
+     fingindo nem link morto). */
+  async function vtOdontoBaixarPdf(entry, patient) {
+    const doc = await vtOdontoGerarPdf(entry, patient);
+    if (!doc) { window.vtToast && window.vtToast('Não foi possível gerar o PDF neste aparelho.', 'err'); return false; }
+    doc.save(vtOdontoPdfNomeArquivo(entry, patient));
+    return true;
+  }
+
+  /* URL de objeto do PDF gerado — a prévia embutida na ficha
+     (iframe rolável do visualizador do navegador). Quem chama
+     revoga a URL ao fechar. */
+  async function vtOdontoPdfObjectUrl(entry, patient) {
+    const doc = await vtOdontoGerarPdf(entry, patient);
+    if (!doc) return '';
+    try { return URL.createObjectURL(doc.output('blob')); } catch (e) { return ''; }
+  }
+
+  Object.assign(window, { vtWizVolanteErros: wizVolanteErros, vtWizVolantePatient: wizVolanteBuildPatient, vtWizParceiraAddr: wizParceiraAddr, vtWizVolanteSpeciesWiz: wizVolanteSpeciesWiz, vtWizExamTotal: wizExamTotal, vtVolanteReceberSync: vtVolanteReceberSync, vtVolanteReceberReconciliar: vtVolanteReceberReconciliar, vtVolanteReceberAplicar: vtVolanteReceberAplicar, vtOdontoHistKey: vtOdontoHistKey, vtOdontoReadHist: vtOdontoReadHist, vtOdontoWriteHist: vtOdontoWriteHist, vtOdontoMigrarLegado: vtOdontoMigrarLegado, vtOdontoDieta: vtOdontoDieta, vtOdontoPreviewDe: vtOdontoPreviewDe, vtWizTemConteudo: vtWizTemConteudo, vtOdontoOrfaos: vtOdontoOrfaos, vtOdontoSugerePaciente: vtOdontoSugerePaciente, vtOdontoVincularOrfao: vtOdontoVincularOrfao, vtOdontoContaEmail: vtOdontoContaEmail, vtOdontoIgnorarOrfao: vtOdontoIgnorarOrfao, vtOdontoDonoAparelho: vtOdontoDonoAparelho, vtOdontoAchadosDoExame: vtOdontoAchadosDoExame, vtOdontoGerarPdf: vtOdontoGerarPdf, vtOdontoBaixarPdf: vtOdontoBaixarPdf, vtOdontoPdfObjectUrl: vtOdontoPdfObjectUrl });
 
   /* Gatilhos da migração p77 (idempotente — sem chave legada
      de paciente existente, a varredura não faz nada):
