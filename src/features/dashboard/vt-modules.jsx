@@ -272,6 +272,23 @@ window.PR_ROTEIROS_DEFAULT = {
   neuro:  { label: 'Neurologia',            items: ['Estado mental', 'Postura e marcha', 'Reflexos', 'Pares cranianos', 'Dor espinhal'] },
   nutri:  { label: 'Nutrição',              items: ['Peso e ECC', 'Massa muscular', 'Dieta atual', 'Apetite e ingestão hídrica'] },
   cardio: { label: 'Cardiologia',           items: ['Ausculta cardíaca', 'Pulso femoral', 'Ausculta pulmonar', 'Freq. cardíaca', 'Mucosas e TPC', 'Edema / ascite'] },
+  /* p80: roteiros das demais especialidades da prancha aprovada */
+  cirurgia: { label: 'Cirurgia',            items: ['Avaliação do sítio cirúrgico', 'Exames pré-operatórios', 'Plano cirúrgico', 'Risco anestésico / ASA', 'Consentimento do responsável'] },
+  onco:   { label: 'Oncológica',             items: ['Palpação da massa / nódulo', 'Linfonodos regionais', 'Estadiamento (exames de imagem)', 'Citologia / biópsia', 'Condição geral e dor'] },
+  oftalmo: { label: 'Oftalmológica',         items: ['Reflexos pupilares', 'Teste de Schirmer', 'Fluoresceína', 'Pressão intraocular (tonometria)', 'Fundo de olho', 'Ameaça / visão'] },
+  endo:   { label: 'Endocrinológica',        items: ['Peso e ECC', 'Ingestão hídrica e micção', 'Glicemia / frutosamina', 'T4 / função tireoidiana', 'Pele e pelagem', 'Pressão arterial'] },
+  nefro:  { label: 'Nefrológica',            items: ['Hidratação', 'Palpação renal', 'Pressão arterial', 'Ureia / creatinina / SDMA', 'Urinálise e densidade', 'Peso e ECC'] },
+  repro:  { label: 'Reprodução',             items: ['Exame do aparelho reprodutor', 'Ciclo estral / cio', 'Ultrassom gestacional', 'Próstata / testículos (macho)', 'Glândulas mamárias'] },
+  emerg:  { label: 'Emergência',             items: ['ABCDE / triagem', 'Vias aéreas e respiração', 'Circulação e pulso', 'Nível de consciência', 'Temperatura', 'Dor'] },
+  felina: { label: 'Medicina Felina',        items: ['Comportamento e estresse', 'Ausculta cardíaca e pulmonar', 'Palpação abdominal', 'Cavidade oral', 'Pele e pelagem', 'Peso e ECC'] },
+  equina: { label: 'Medicina Equina',        items: ['Escore corporal', 'Ausculta cardíaca e pulmonar', 'Motilidade intestinal', 'Pulso digital e cascos', 'Temperatura', 'Mucosas e TPC'] },
+  silvestres: { label: 'Animais Silvestres', items: ['Condição corporal', 'Plumagem / pele / carapaça', 'Cavidade oral e bico', 'Respiração', 'Fezes', 'Ambiente e manejo'] },
+  ruminantes: { label: 'Ruminantes',         items: ['Escore corporal', 'Ruminação e motilidade ruminal', 'Ausculta cardíaca e pulmonar', 'Úbere e leite', 'Cascos e locomoção', 'Temperatura'] },
+  suinos: { label: 'Suínos',                 items: ['Condição corporal', 'Pele e lesões', 'Respiração e tosse', 'Locomoção e cascos', 'Temperatura', 'Fezes'] },
+  aves:   { label: 'Aves (produção)',        items: ['Condição corporal e peito', 'Plumagem', 'Postura e ovos', 'Respiração', 'Fezes', 'Ambiente e lote'] },
+  acupuntura: { label: 'Acupuntura',        items: ['Pontos sensíveis / gatilho', 'Língua e pulso (MTC)', 'Dor e mobilidade', 'Resposta a sessões anteriores'] },
+  fisio:  { label: 'Fisioterapia',           items: ['Marcha e postura', 'Amplitude de movimento', 'Força e massa muscular', 'Dor à palpação', 'Testes funcionais'] },
+  homeopatia: { label: 'Homeopática',       items: ['Quadro geral e comportamento', 'Modalidades (melhora / piora)', 'Apetite e sede', 'Sono', 'Histórico de tratamentos'] },
 };
 
 /* ─── ANAMNESES ESPECÍFICAS POR ESPECIALIDADE ──────────────────────────── */
@@ -376,6 +393,169 @@ window.PR_ANAMNESE_BY_MODEL = {
     { k: 'edema', q: 'Edema / ascite / distensão abdominal?', type: 'quick', opts: ['Não', 'Sim'], ordem: 9 },
     { k: 'exercicio', q: 'Intolerância ao exercício?', type: 'quick', opts: ['Não', 'Sim'], ordem: 10 },
   ],
+  /* p80: anamneses das demais especialidades da prancha aprovada —
+     mesmo schema (k, q, type, opts, ordem); são o padrão quando o
+     usuário não tem override (ver vtAnamneseFor). */
+  cirurgia: [
+    { k: 'motivoCir', q: 'Procedimento cirúrgico indicado / desejado', type: 'text', ordem: 1 },
+    { k: 'cirurgiasAnt', q: 'Cirurgias anteriores?', type: 'quick', opts: ['Não', 'Sim'], ordem: 2 },
+    { k: 'jejumCir', q: 'Jejum pré-operatório', type: 'quick', opts: ['Adequado', 'Inadequado', 'Ainda não orientado'], ordem: 3 },
+    { k: 'examesPreCir', q: 'Exames pré-operatórios realizados?', type: 'quick', opts: ['Sim — normais', 'Sim — alterados', 'Não realizados'], ordem: 4 },
+    { k: 'alergiasCir', q: 'Alergias a medicamentos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'medicacoesCir', q: 'Medicamentos em uso', type: 'text', ordem: 6 },
+    { k: 'sangramentoCir', q: 'Sangramento anormal / problema de coagulação?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'doencasCir', q: 'Doenças atuais ou anteriores', type: 'text', ordem: 8 },
+  ],
+  onco: [
+    { k: 'massa', q: 'Nódulo / massa — localização e há quanto tempo?', type: 'text', ordem: 1 },
+    { k: 'crescimento', q: 'Crescimento da massa', type: 'quick', opts: ['Lento', 'Rápido', 'Não mudou'], ordem: 2 },
+    { k: 'ulceracao', q: 'Ulceração / sangramento da massa?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'perdaPesoOnco', q: 'Perda de peso / apetite reduzido?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'biopsiaAnt', q: 'Citologia ou biópsia anterior?', type: 'quick', opts: ['Não', 'Sim — benigno', 'Sim — maligno'], ordem: 5 },
+    { k: 'cancerAnt', q: 'Câncer anterior (ele ou parentes)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'tratOnco', q: 'Tratamento oncológico anterior (cirurgia / quimio)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'sinaisOnco', q: 'Outros sinais (tosse, cansaço, dor)?', type: 'text', ordem: 8 },
+  ],
+  oftalmo: [
+    { k: 'olhoAfetado', q: 'Olho afetado', type: 'quick', opts: ['Direito', 'Esquerdo', 'Ambos'], ordem: 1 },
+    { k: 'secrecaoOlho', q: 'Secreção ocular?', type: 'quick', opts: ['Não', 'Aquosa', 'Mucoide / purulenta'], ordem: 2 },
+    { k: 'vermelhidao', q: 'Vermelhidão / olho fechado?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'visao', q: 'Perda de visão / esbarra em objetos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'traumaOlho', q: 'Trauma ou corpo estranho no olho?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'coceiraOlho', q: 'Coça / esfrega os olhos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'colirio', q: 'Colírios ou medicamentos em uso', type: 'text', ordem: 7 },
+    { k: 'inicioOlho', q: 'Início dos sinais', type: 'quick', opts: ['Hoje', 'Há 2–3 dias', 'Há 1 semana', '+ de 1 mês'], ordem: 8 },
+  ],
+  endo: [
+    { k: 'sedeUrina', q: 'Sede e urina aumentadas?', type: 'quick', opts: ['Não', 'Sim'], ordem: 1 },
+    { k: 'pesoEndo', q: 'Ganho ou perda de peso recente?', type: 'quick', opts: ['Não', 'Ganhou', 'Perdeu'], ordem: 2 },
+    { k: 'apetiteEndo', q: 'Apetite', type: 'quick', opts: ['Normal', 'Aumentado', 'Reduzido'], ordem: 3 },
+    { k: 'pelagemEndo', q: 'Queda de pelo / pelagem alterada?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'letargia', q: 'Cansaço / letargia?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'diagEndo', q: 'Diagnóstico endócrino prévio (diabetes, tireoide, Cushing)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'medicacaoEndo', q: 'Medicação em uso (insulina, tireoide etc.)', type: 'text', ordem: 7 },
+    { k: 'glicemiaCasa', q: 'Medição de glicemia em casa?', type: 'quick', opts: ['Não', 'Sim'], ordem: 8 },
+  ],
+  nefro: [
+    { k: 'sedeUrinaNefro', q: 'Sede e volume de urina', type: 'quick', opts: ['Normais', 'Aumentados', 'Reduzidos'], ordem: 1 },
+    { k: 'apetiteNefro', q: 'Apetite', type: 'quick', opts: ['Normal', 'Reduzido', 'Ausente'], ordem: 2 },
+    { k: 'vomitoNefro', q: 'Vômitos / náusea?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'perdaPesoNefro', q: 'Perda de peso?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'diagRenal', q: 'Doença renal já diagnosticada?', type: 'quick', opts: ['Não', 'Sim — em acompanhamento'], ordem: 5 },
+    { k: 'dietaRenal', q: 'Dieta renal / específica?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'medicacaoNefro', q: 'Medicação em uso', type: 'text', ordem: 7 },
+    { k: 'halitoUremico', q: 'Hálito forte / úlceras na boca?', type: 'quick', opts: ['Não', 'Sim'], ordem: 8 },
+  ],
+  repro: [
+    { k: 'sexoEstado', q: 'Sexo e estado reprodutivo', type: 'quick', opts: ['Fêmea inteira', 'Fêmea castrada', 'Macho inteiro', 'Macho castrado'], ordem: 1 },
+    { k: 'ultimoCio', q: 'Último cio (fêmea)', type: 'text', ordem: 2 },
+    { k: 'cruzamento', q: 'Cruzamento / cobertura recente?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'gestacao', q: 'Gestação suspeita ou confirmada?', type: 'quick', opts: ['Não', 'Suspeita', 'Confirmada'], ordem: 4 },
+    { k: 'partos', q: 'Partos anteriores / problemas?', type: 'text', ordem: 5 },
+    { k: 'secrecaoRepro', q: 'Secreção vulvar / prepucial?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'mamas', q: 'Alteração em mamas / testículos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'objetivoRepro', q: 'Objetivo (gestação, castração, problema)?', type: 'text', ordem: 8 },
+  ],
+  emerg: [
+    { k: 'motivoEmerg', q: 'Motivo da emergência', type: 'text', required: true, ordem: 1 },
+    { k: 'inicioEmerg', q: 'Início / há quanto tempo?', type: 'quick', opts: ['Agora', 'Há minutos', 'Há horas', 'Hoje'], required: true, ordem: 2 },
+    { k: 'traumaEmerg', q: 'Trauma / atropelamento / queda?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'respiracaoEmerg', q: 'Dificuldade para respirar?', type: 'quick', opts: ['Não', 'Sim'], required: true, ordem: 4 },
+    { k: 'sangramentoEmerg', q: 'Sangramento ativo?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'consciencia', q: 'Nível de consciência', type: 'quick', opts: ['Alerta', 'Apático', 'Não responde'], required: true, ordem: 6 },
+    { k: 'ingestao', q: 'Ingestão de tóxico / corpo estranho?', type: 'quick', opts: ['Não', 'Sim', 'Suspeita'], ordem: 7 },
+    { k: 'vomitoDiarreia', q: 'Vômito / diarreia intensos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 8 },
+    { k: 'medicacaoEmerg', q: 'Medicação já administrada', type: 'text', ordem: 9 },
+  ],
+  felina: [
+    { k: 'ambienteFel', q: 'Ambiente (interno / acesso à rua)', type: 'quick', opts: ['Só interno', 'Acesso à rua', 'Ambos'], ordem: 1 },
+    { k: 'convivioFel', q: 'Convive com outros gatos?', type: 'quick', opts: ['Não', 'Sim'], ordem: 2 },
+    { k: 'apetiteFel', q: 'Apetite', type: 'quick', opts: ['Normal', 'Reduzido', 'Ausente'], ordem: 3 },
+    { k: 'miccaoFel', q: 'Micção (esforço, sangue, fora da caixa)?', type: 'quick', opts: ['Normal', 'Alterada'], ordem: 4 },
+    { k: 'vomitoFel', q: 'Vômitos / bolas de pelo?', type: 'quick', opts: ['Não', 'Ocasional', 'Frequente'], ordem: 5 },
+    { k: 'estresseFel', q: 'Mudanças recentes (casa, rotina, novo animal)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'espirrosFel', q: 'Espirros / secreção nasal ou ocular?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'fivFelv', q: 'Teste FIV/FeLV?', type: 'quick', opts: ['Negativo', 'Positivo', 'Não testado'], ordem: 8 },
+  ],
+  equina: [
+    { k: 'motivoEq', q: 'Motivo da consulta', type: 'text', ordem: 1 },
+    { k: 'colica', q: 'Sinais de cólica (rolar, olhar o flanco, sudorese)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 2 },
+    { k: 'claudicacaoEq', q: 'Claudicação — qual membro?', type: 'quick', opts: ['Não', 'Anterior direito', 'Anterior esquerdo', 'Posterior direito', 'Posterior esquerdo'], ordem: 3 },
+    { k: 'apetiteEq', q: 'Apetite e ingestão hídrica', type: 'quick', opts: ['Normais', 'Reduzidos', 'Ausentes'], ordem: 4 },
+    { k: 'fezesEq', q: 'Fezes (quantidade / aspecto)', type: 'quick', opts: ['Normais', 'Reduzidas', 'Diarreia', 'Secas'], ordem: 5 },
+    { k: 'trabalhoEq', q: 'Trabalho / esporte atual', type: 'text', ordem: 6 },
+    { k: 'ferrageamento', q: 'Último ferrageamento / casqueamento', type: 'text', ordem: 7 },
+    { k: 'vermifugoEq', q: 'Vermifugação e vacinação', type: 'quick', opts: ['Em dia', 'Atrasadas'], ordem: 8 },
+    { k: 'dietaEq', q: 'Dieta (volumoso / concentrado)', type: 'text', ordem: 9 },
+  ],
+  silvestres: [
+    { k: 'especieSilv', q: 'Espécie e origem (nascido em cativeiro / resgate)', type: 'text', ordem: 1 },
+    { k: 'ambienteSilv', q: 'Ambiente / recinto (tamanho, substrato, temperatura)', type: 'text', ordem: 2 },
+    { k: 'dietaSilv', q: 'Dieta oferecida', type: 'text', ordem: 3 },
+    { k: 'apetiteSilv', q: 'Apetite', type: 'quick', opts: ['Normal', 'Reduzido', 'Ausente'], ordem: 4 },
+    { k: 'comportamentoSilv', q: 'Mudança de comportamento / atividade?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'fezesSilv', q: 'Fezes / uratos alterados?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'mudaSilv', q: 'Muda / ecdise ou plumagem alterada?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'tempoSilv', q: 'Há quanto tempo com o responsável?', type: 'text', ordem: 8 },
+  ],
+  ruminantes: [
+    { k: 'motivoRum', q: 'Motivo da consulta / animal ou rebanho?', type: 'text', ordem: 1 },
+    { k: 'producao', q: 'Produção de leite (queda / alteração)?', type: 'quick', opts: ['Normal', 'Reduzida', 'Não lactante'], ordem: 2 },
+    { k: 'ruminacao', q: 'Ruminação e apetite', type: 'quick', opts: ['Normais', 'Reduzidos', 'Ausentes'], ordem: 3 },
+    { k: 'fezesRum', q: 'Fezes', type: 'quick', opts: ['Normais', 'Diarreia', 'Secas', 'Com sangue'], ordem: 4 },
+    { k: 'partoRum', q: 'Parto recente / retenção de placenta?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'ubere', q: 'Úbere (inchaço, dor, leite alterado)?', type: 'quick', opts: ['Normal', 'Alterado'], ordem: 6 },
+    { k: 'locomocaoRum', q: 'Claudicação / problema de casco?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'dietaRum', q: 'Dieta e mudanças recentes de alimentação', type: 'text', ordem: 8 },
+  ],
+  suinos: [
+    { k: 'motivoSui', q: 'Motivo da consulta / animal ou lote?', type: 'text', ordem: 1 },
+    { k: 'apetiteSui', q: 'Apetite', type: 'quick', opts: ['Normal', 'Reduzido', 'Ausente'], ordem: 2 },
+    { k: 'tosseSui', q: 'Tosse / dificuldade respiratória?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'diarreiaSui', q: 'Diarreia?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'peleSui', q: 'Lesões de pele / coceira?', type: 'quick', opts: ['Não', 'Sim'], ordem: 5 },
+    { k: 'reproSui', q: 'Problema reprodutivo (retorno ao cio, aborto)?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'mortalidade', q: 'Mortalidade recente no lote?', type: 'quick', opts: ['Não', 'Sim'], ordem: 7 },
+    { k: 'vacinacaoSui', q: 'Vacinação e vermifugação do lote', type: 'quick', opts: ['Em dia', 'Atrasadas'], ordem: 8 },
+  ],
+  aves: [
+    { k: 'motivoAve', q: 'Motivo da consulta / ave ou lote?', type: 'text', ordem: 1 },
+    { k: 'postura', q: 'Postura de ovos (queda / ovos anormais)?', type: 'quick', opts: ['Normal', 'Reduzida', 'Interrompida', 'Não se aplica'], ordem: 2 },
+    { k: 'respiratorioAve', q: 'Sinais respiratórios no lote?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'fezesAve', q: 'Fezes alteradas?', type: 'quick', opts: ['Não', 'Sim'], ordem: 4 },
+    { k: 'consumoAve', q: 'Consumo de ração e água', type: 'quick', opts: ['Normal', 'Reduzido'], ordem: 5 },
+    { k: 'mortalidadeAve', q: 'Mortalidade recente no lote?', type: 'quick', opts: ['Não', 'Sim'], ordem: 6 },
+    { k: 'ambienteAve', q: 'Ambiente (ventilação, cama, densidade)', type: 'text', ordem: 7 },
+    { k: 'vacinacaoAve', q: 'Programa vacinal do lote', type: 'quick', opts: ['Em dia', 'Atrasado'], ordem: 8 },
+  ],
+  acupuntura: [
+    { k: 'queixaAcu', q: 'Queixa principal (dor / mobilidade / outra)', type: 'text', ordem: 1 },
+    { k: 'dorAcu', q: 'Dor — onde e intensidade?', type: 'text', ordem: 2 },
+    { k: 'inicioAcu', q: 'Início do quadro', type: 'quick', opts: ['Agudo', 'Crônico', 'Recorrente'], ordem: 3 },
+    { k: 'tratAcu', q: 'Tratamentos anteriores / em curso', type: 'text', ordem: 4 },
+    { k: 'sessoesAnt', q: 'Sessões de acupuntura anteriores e resposta?', type: 'quick', opts: ['Primeira vez', 'Sim — boa resposta', 'Sim — sem resposta'], ordem: 5 },
+    { k: 'medicacaoAcu', q: 'Medicação em uso', type: 'text', ordem: 6 },
+    { k: 'comportamentoAcu', q: 'Comportamento / disposição geral', type: 'quick', opts: ['Normal', 'Apático', 'Agitado'], ordem: 7 },
+  ],
+  fisio: [
+    { k: 'motivoFisio', q: 'Motivo do encaminhamento (pós-cirúrgico, dor, lesão)?', type: 'text', ordem: 1 },
+    { k: 'cirurgiaFisio', q: 'Cirurgia recente — qual e quando?', type: 'text', ordem: 2 },
+    { k: 'dorFisio', q: 'Dor ao movimento / à palpação?', type: 'quick', opts: ['Não', 'Sim'], ordem: 3 },
+    { k: 'marchaFisio', q: 'Marcha e apoio do membro', type: 'quick', opts: ['Normal', 'Claudica leve', 'Claudica evidente', 'Não apoia'], ordem: 4 },
+    { k: 'atividadeFisio', q: 'Atividade atual (repouso / exercícios em casa)', type: 'text', ordem: 5 },
+    { k: 'sessoesFisio', q: 'Sessões anteriores e evolução?', type: 'quick', opts: ['Primeira vez', 'Em curso — evoluindo', 'Em curso — sem evolução'], ordem: 6 },
+    { k: 'metaFisio', q: 'Meta da reabilitação', type: 'text', ordem: 7 },
+  ],
+  homeopatia: [
+    { k: 'queixaHomeo', q: 'Queixa principal', type: 'text', ordem: 1 },
+    { k: 'inicioHomeo', q: 'Início e evolução do quadro', type: 'text', ordem: 2 },
+    { k: 'modalidades', q: 'Modalidades (o que melhora / piora os sinais)?', type: 'text', ordem: 3 },
+    { k: 'comportamentoHomeo', q: 'Comportamento e temperamento', type: 'text', ordem: 4 },
+    { k: 'apetiteHomeo', q: 'Apetite, sede e preferências alimentares', type: 'text', ordem: 5 },
+    { k: 'sonoHomeo', q: 'Sono e rotina', type: 'text', ordem: 6 },
+    { k: 'tratHomeo', q: 'Tratamentos anteriores (alopáticos / homeopáticos)', type: 'text', ordem: 7 },
+    { k: 'historicoHomeo', q: 'Histórico de doenças e supressões', type: 'text', ordem: 8 },
+  ],
 };
 window.vtConsultRoteiros = function () {
   const d = window.VtStore && window.VtStore.getData();
@@ -476,6 +656,44 @@ window.vtSistemasForModel = function (modelId) {
   return window.vtSistemasCfg();
 };
 /* ---- Sistema dinâmico de modelos de consulta ---- */
+/* ─── p80: especialidades da prancha aprovada (24) ─────────────────────
+   Ícones: os 24 aprovados pelo Gabriel, um por especialidade, FIXOS
+   do aplicativo (não editáveis). Viajam embutidos em
+   assets/icons-data.js (window.VT_ICON_DATA, data-URI PNG — o conector
+   do GitHub não grava binário) e o mapa abaixo resolve por id
+   de modelo; 'livre' (Modelo Livre) não é especialidade e não tem
+   ícone. Modelos novos: VT_EXTRA_MODELS entra em vtConsultModels como
+   embutido (mesmo padrão do vtCardioModel) — o usuário personaliza por
+   cima via overrides (vtSaveConsultModel) e NADA do que ele já salvou
+   é sobrescrito: override e extra do usuário sempre vencem o padrão. */
+window.VT_SPECIALTY_ICON_IDS = ['geral', 'odonto', 'cirurgia', 'cardio', 'derma', 'onco', 'oftalmo', 'neuro', 'endo', 'anest', 'nefro', 'orto', 'repro', 'emerg', 'felina', 'equina', 'silvestres', 'ruminantes', 'suinos', 'aves', 'acupuntura', 'fisio', 'nutri', 'homeopatia'];
+window.VT_SPECIALTY_ICONS = {};
+window.VT_SPECIALTY_ICON_IDS.forEach((id) => { const d = window.VT_ICON_DATA && window.VT_ICON_DATA[id]; if (d) window.VT_SPECIALTY_ICONS[id] = d; });
+window.VT_EXTRA_MODELS = [
+  { id: 'cirurgia', label: 'Cirurgia', icon: 'stethoscope', desc: 'Avaliação e planejamento cirúrgico', color: '#0e7490' },
+  { id: 'onco', label: 'Oncologia', icon: 'stethoscope', desc: 'Investigação, estadiamento e acompanhamento oncológico', color: '#b45309' },
+  { id: 'oftalmo', label: 'Oftalmologia', icon: 'stethoscope', desc: 'Exame oftalmológico completo', color: '#2563eb' },
+  { id: 'endo', label: 'Endocrinologia', icon: 'stethoscope', desc: 'Doenças hormonais e metabólicas', color: '#7c3aed' },
+  { id: 'anest', label: 'Anestesiologia', icon: 'stethoscope', desc: 'Avaliação e plano anestésico', color: '#0891b2' },
+  { id: 'nefro', label: 'Nefrologia', icon: 'stethoscope', desc: 'Função renal e trato urinário', color: '#0f766e' },
+  { id: 'repro', label: 'Reprodução', icon: 'stethoscope', desc: 'Manejo reprodutivo, gestação e parto', color: '#db2777' },
+  { id: 'emerg', label: 'Emergência e Intensivismo', icon: 'stethoscope', desc: 'Atendimento de urgência e terapia intensiva', color: '#dc2626' },
+  { id: 'felina', label: 'Medicina Felina', icon: 'stethoscope', desc: 'Atendimento especializado de gatos', color: '#9333ea' },
+  { id: 'equina', label: 'Medicina Equina', icon: 'stethoscope', desc: 'Atendimento clínico de equinos', color: '#92400e' },
+  { id: 'silvestres', label: 'Animais Silvestres', icon: 'stethoscope', desc: 'Atendimento de pets não convencionais e silvestres', color: '#16a34a' },
+  { id: 'ruminantes', label: 'Ruminantes', icon: 'stethoscope', desc: 'Clínica de bovinos e pequenos ruminantes', color: '#65a30d' },
+  { id: 'suinos', label: 'Suínos', icon: 'stethoscope', desc: 'Clínica e sanidade de suínos', color: '#e11d48' },
+  { id: 'aves', label: 'Aves', icon: 'stethoscope', desc: 'Clínica e sanidade de aves', color: '#ea580c' },
+  { id: 'acupuntura', label: 'Acupuntura', icon: 'stethoscope', desc: 'Acupuntura e medicina tradicional chinesa', color: '#0d9488' },
+  { id: 'fisio', label: 'Fisioterapia', icon: 'stethoscope', desc: 'Reabilitação e fisioterapia animal', color: '#0284c7' },
+  { id: 'homeopatia', label: 'Homeopatia', icon: 'stethoscope', desc: 'Atendimento homeopático', color: '#059669' },
+];
+/* 'cardio' fica fora de propósito: o salvamento dele já flui como extra
+   (comportamento vigente) — mexer nisso mudaria o formato salvo. */
+window.vtIsBaseModel = function (id) {
+  if (window.PR.consultModels.some((m) => m.id === id)) return true;
+  return (window.VT_EXTRA_MODELS || []).some((m) => m.id === id);
+};
 window.vtConsultModels = function () {
   const d = window.VtStore && window.VtStore.getData();
   const custom = d && d.customConsultModels;
@@ -489,12 +707,18 @@ window.vtConsultModels = function () {
     list = [...base, ...(custom.extra || [])];
   }
   if (!list.some((m) => m.id === 'cardio')) list.push({ ...window.vtCardioModel });
+  (window.VT_EXTRA_MODELS || []).forEach((bm) => {
+    if (!list.some((m) => m.id === bm.id)) {
+      const ov = custom && custom.overrides && custom.overrides[bm.id];
+      list.push(ov ? { ...bm, ...ov } : { ...bm });
+    }
+  });
   return list;
 };
 window.vtSaveConsultModel = function (id, fields) {
   const d = window.VtStore && window.VtStore.getData();
   const custom = Object.assign({}, (d && d.customConsultModels) || {});
-  const isBase = window.PR.consultModels.some((m) => m.id === id);
+  const isBase = window.vtIsBaseModel ? window.vtIsBaseModel(id) : window.PR.consultModels.some((m) => m.id === id);
   if (isBase) {
     custom.overrides = Object.assign({}, custom.overrides || {}, { [id]: fields });
   } else {
@@ -5064,7 +5288,7 @@ function EspecialidadesConsultasTab() {
   const ESP = [['cao', 'Cão', 'Cão'], ['gato', 'Gato', 'Gato'], ['equino', 'Equino', 'Cavalo']];
 
   /* ── especialidades (modelos de consulta) ── */
-  const baseIds = [...window.PR.consultModels.map((m) => m.id), 'cardio']; // 'cardio' é modelo embutido (ver vtConsultModels)
+  const baseIds = [...window.PR.consultModels.map((m) => m.id), 'cardio', ...(window.VT_EXTRA_MODELS || []).map((m) => m.id)]; // 'cardio' e os modelos p80 são embutidos (ver vtConsultModels)
   const getModels = () => (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
   const [models, setModels] = vtUseState(getModels);
   const [sel, setSel] = vtUseState(() => { const ms = getModels(); const f = ms.find((m) => m.id !== 'livre') || ms[0]; return f ? f.id : null; });
@@ -5089,9 +5313,14 @@ function EspecialidadesConsultasTab() {
   const sf = (k) => (v) => setIdForm((p) => ({ ...p, [k]: v }));
 
   const saveIdentity = () => {
-    if (!idForm.label || !idForm.label.trim()) { window.vtToast('Informe o nome da especialidade.', 'err'); return; }
+    /* p80: embutida tem nome/ícone fixos — salva só descrição e cor,
+       preservando o nome e o ícone do aplicativo. */
+    const fixed = !newMode && selModel && baseIds.includes(sel);
+    if (!fixed && (!idForm.label || !idForm.label.trim())) { window.vtToast('Informe o nome da especialidade.', 'err'); return; }
     const id = newMode ? idForm.label.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') + '_' + Date.now().toString(36).slice(-4) : sel;
-    window.vtSaveConsultModel(id, { label: idForm.label.trim(), desc: (idForm.desc || '').trim(), icon: idForm.icon, color: idForm.color });
+    window.vtSaveConsultModel(id, fixed
+      ? { label: selModel.label, desc: (idForm.desc || '').trim(), icon: selModel.icon, color: idForm.color }
+      : { label: idForm.label.trim(), desc: (idForm.desc || '').trim(), icon: idForm.icon, color: idForm.color });
     window.vtToast('Especialidade salva.', 'ok');
     setModels(getModels());
     if (newMode) { setNewMode(false); setSel(id); }
@@ -5246,6 +5475,11 @@ function EspecialidadesConsultasTab() {
     rows.forEach((r) => { if (r.model && !seen.has(r.model)) { opts.push({ id: r.model, label: r.model === 'anest' ? 'Anestesia / Pré-operatório' : r.model }); seen.add(r.model); } });
     return opts;
   })();
+  /* p80: especialidade embutida = nome e ícone FIXOS do aplicativo;
+     o usuário edita só descrição e cor. Personalizada (extra do
+     usuário) e nova seguem com o formulário livre de hoje. */
+  const selFixed = !newMode && !!selModel && baseIds.includes(sel);
+  const selIconImg = selModel && window.VT_SPECIALTY_ICONS ? (window.VT_SPECIALTY_ICONS[selModel.id] || null) : null;
   const moneyInp = { width: '100%', fontFamily: 'inherit', fontSize: 13.5, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' };
   /* tipo com sombreamento (legado × Catálogo) destrava o salvar:
      salvar SEM editar nada já reconcilia — o valor da tela passa a valer */
@@ -5267,9 +5501,13 @@ function EspecialidadesConsultasTab() {
               const n = rows.filter((r) => !r.deleted && r.model === m.id).length;
               return (
                 <button key={m.id} onClick={() => pickModel(m.id)} style={{ textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `2px solid ${on ? c : 'var(--line)'}`, background: on ? `${c}0c` : 'var(--card)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {(window.VT_SPECIALTY_ICONS && window.VT_SPECIALTY_ICONS[m.id]) ? (
+                    <img src={window.VT_SPECIALTY_ICONS[m.id]} alt="" style={{ width: 34, height: 34, borderRadius: 9, flexShrink: 0, border: '1px solid var(--line)' }} />
+                  ) : (
                   <span style={{ width: 34, height: 34, borderRadius: 9, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <VtIcon name={m.icon || 'stethoscope'} size={17} style={{ color: c }} />
                   </span>
+                  )}
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)', display: 'block' }}>{m.label}</b>
                     <span style={{ fontSize: 11, color: 'var(--muted)' }}>{n} tipo{n !== 1 ? 's' : ''} de consulta</span>
@@ -5297,9 +5535,22 @@ function EspecialidadesConsultasTab() {
           <div className="vt-card vt-sec" style={{ marginBottom: 16 }}>
             <h3 className="vt-sec-title" style={{ marginTop: 0 }}>{newMode ? 'Nova especialidade' : 'Especialidade'}</h3>
             <div className="vt-form-row">
-              <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={idForm.label} maxLength={80} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
+              {selFixed ? (
+                <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><span className="vtf-input" style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg)', fontWeight: 700 }}>{selIconImg ? <img src={selIconImg} alt="" style={{ width: 24, height: 24, borderRadius: 6 }} /> : null}{selModel.label}</span></span><span className="vt-muted" style={{ fontSize: 11 }}>Nome e ícone fixos do aplicativo</span></label>
+              ) : (
+                <label className="vtf" style={{ flex: 2 }}><span className="vtf-label">Nome</span><span className="vtf-inputwrap"><input className="vtf-input" value={idForm.label} maxLength={80} onChange={(e) => sf('label')(e.target.value)} placeholder="Ex.: Cardiologia" /></span></label>
+              )}
               <label className="vtf" style={{ flex: 3 }}><span className="vtf-label">Descrição</span><span className="vtf-inputwrap"><input className="vtf-input" value={idForm.desc} maxLength={120} onChange={(e) => sf('desc')(e.target.value)} placeholder="Breve descrição da especialidade" /></span></label>
             </div>
+            {selFixed ? (
+            <div style={{ marginBottom: 12 }}>
+              <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Ícone</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {selIconImg ? <img src={selIconImg} alt="" style={{ width: 46, height: 46, borderRadius: 11, border: '1px solid var(--line)' }} /> : <VtIcon name={selModel.icon || 'stethoscope'} size={22} style={{ color: selModel.color || '#14a8a0' }} />}
+                <span className="vt-muted" style={{ fontSize: 12 }}>Ícone padrão do aplicativo — não editável.</span>
+              </div>
+            </div>
+            ) : (
             <div style={{ marginBottom: 12 }}>
               <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Ícone</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
@@ -5310,6 +5561,7 @@ function EspecialidadesConsultasTab() {
                 ))}
               </div>
             </div>
+            )}
             <div style={{ marginBottom: 16 }}>
               <span className="vtf-label" style={{ display: 'block', marginBottom: 8 }}>Cor</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
