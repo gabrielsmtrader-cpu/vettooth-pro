@@ -725,8 +725,8 @@ const GX_TIPS = {
   'mk-protub': 'Clique em um dente para ciclar: normal → aumentado → reduzido → ausente.',
   'mk-wave': 'Clique em um dente de bochecha para ciclar a ondulação (6 estágios).',
   'mk-incis': 'Ferramenta dos incisivos — use a Vista de Incisivos abaixo do gráfico.',
-  'mk-move': 'Arraste um marcador para mover; use ↶ ↷ para girar.',
-  'mk-frac': 'Clique em um dente para aplicar a fratura com o corte e a profundidade ativos.',
+  'mk-move': 'Arraste o dente para reposicionar. Selecione uma peça para usar os controles de rotação.',
+  'mk-frac': 'Fratura: arraste sobre o dente para desenhar a linha livre; depois escolha marcar, remover ou separar o fragmento.',
   'st-diastema': 'Clique entre dois dentes para marcar o diastema.',
   'st-wolf': 'Clique em um dente para marcar o dente de lobo.',
   'st-cap': 'Clique em um dente para marcar a capa.',
@@ -782,7 +782,7 @@ const OWNER_COLORS = ['#0f766e', '#2f6fed', '#b97e10', '#7c3aed', '#0e7490', '#1
 const ownerColor = (name) => OWNER_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % OWNER_COLORS.length];
 
 /* ---------- estado do exame (um por paciente, como no app) ---------- */
-function emptyChart() { return { marks: {}, status: {}, notes: {}, severity: {}, strokes: [], fills: {}, gmarks: [], clinical: {}, layers: { anatomia: true, achados: true, tratamentos: true, anotacoes: false } }; }
+function emptyChart() { return { marks: {}, status: {}, notes: {}, severity: {}, strokes: [], fills: {}, gmarks: [], clinical: {}, viewEdits: {}, layers: { anatomia: true, achados: true, tratamentos: true, anotacoes: false } }; }
 function emptyExam() {
   return {
     step2: { condScore: null, condTouched: false, lastTx: 'n/a', info: '', clinicalNotes: '', sedOn: false, sedLugar: '', sedVet: '', sedRows: [{}, {}, {}, {}] },
@@ -897,8 +897,8 @@ function renderStep1() {
 function selectPatient(key) {
   W.patient = PATIENTS.find(p => p.key === key);
   W.activeCat4 = 'incisivos';
-  GX.selected = null; GX.undoStack = []; GX.attachPhotos = []; GX.showAttach = false; GX.showIncisor = false;
-  GX.activeGmark = null; GX.tool = 'select'; GX.incisor = { active: null, mode: 'select', off: {}, rot: {} };
+  GX.selected = null; GX.activeTooth = null; GX.suppressClick = false; GX.undoStack = []; GX.attachPhotos = []; GX.showAttach = false; GX.showIncisor = false;
+  GX.tool = 'select'; GX.incisor = { active: null, mode: 'select', off: {}, rot: {} };
   renderAttach(); renderIncisor();
   updateFotosBadge();
   goStep(2); /* clicar no paciente avança sozinho — comportamento atual */
@@ -967,7 +967,7 @@ $('#sed-add').addEventListener('click', () => { exam().step2.sedRows.push({}); r
    Mesmos dentes, mesmas ferramentas, mesma ordem. O desenho dos dentes
    usa as formas vetoriais do próprio app (vt-species-arch.jsx).
    ===================================================================== */
-const GX = { tool: 'select', color: '#111111', width: 3, selected: null, activeGmark: null, fracDepth: 0.5, showAttach: false, showIncisor: false, attachPhotos: [], undoStack: [], incisor: { active: null, mode: 'select', off: {}, rot: {} }, history: {} };
+const GX = { tool: 'select', color: '#111111', width: 3, selected: null, activeTooth: null, suppressClick: false, fracDepth: 0.5, showAttach: false, showIncisor: false, attachPhotos: [], undoStack: [], incisor: { active: null, mode: 'select', off: {}, rot: {} }, history: {} };
 const chart = () => exam().chart;
 function gxSnapshot() { return JSON.stringify(chart()); }
 function gxPushUndo() { GX.undoStack.push(gxSnapshot()); if (GX.undoStack.length > 80) GX.undoStack.shift(); }
@@ -1029,14 +1029,21 @@ function buildArchSVG(ch, pat) {
       const f = (ch.marks[t.id] || []).filter(m => m !== 'normal');
       const tint = f.length ? statusMeta(f[0]).color : null;
       const ausente = f.includes('ausente');
+      const cl = ch.clinical[t.id] || {};
+      const missing = !!cl.missing;
+      const box = { x: z.x - w / 2, y: z.y - h / 2, w, h };
       let marksSvg = '';
       if (lay.achados && tint && !ausente) marksSvg = `<circle cx="${z.x + w / 2 - 2}" cy="${z.y - h / 2 + 2}" r="8.5" fill="${tint}" stroke="#fff" stroke-width="1.6"/>` + (f.length > 1 ? `<text x="${z.x + w / 2 - 2}" y="${z.y - h / 2 + 5}" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">+${f.length - 1}</text>` : '');
       if (lay.achados && ausente) marksSvg = `<circle cx="${z.x}" cy="${z.y}" r="9" fill="none" stroke="#9aa6b2" stroke-width="2" stroke-dasharray="3 3"/>`;
-      return `<g class="eq-tooth" data-tooth="${t.id}" style="cursor:pointer">
+      const clinSvg = missing ? '' : (clinicalShapes(box, t.triadan < 300, cl) + (cl.fracMode === 'cycle' ? fracCycleSvg(box, Number(cl.fracStage) || 0) : ''));
+      const body = missing
+        ? `<rect x="${box.x}" y="${box.y}" width="${w}" height="${h}" rx="${inc ? 9 : 7}" fill="none" stroke="${sel ? '#0f8f88' : '#9aa6b2'}" stroke-width="${sel ? 3 : 1.8}" stroke-dasharray="4 3"/>`
+        : `<rect x="${box.x}" y="${box.y}" width="${w}" height="${h}" rx="${inc ? 9 : 7}" fill="${base}" fill-opacity="${fillPaint ? .8 : 1}" stroke="${sel ? '#0f8f88' : '#8b9aa5'}" stroke-width="${sel ? 3 : 1.6}"/>${clinSvg}`;
+      return `<g data-toothwrap="${t.id}" transform="${wrapT(z.x, z.y, ch.viewEdits[t.id], cl)}"><g class="eq-tooth" data-tooth="${t.id}" style="cursor:pointer">
         <title>${t.triadan} · ${t.name}</title>
-        <rect x="${z.x - w / 2}" y="${z.y - h / 2}" width="${w}" height="${h}" rx="${inc ? 9 : 7}" fill="${base}" fill-opacity="${fillPaint ? .8 : 1}" stroke="${sel ? '#0f8f88' : '#8b9aa5'}" stroke-width="${sel ? 3 : 1.6}"/>
+        ${body}
         <text x="${z.x}" y="${z.y + (inc ? h / 2 + 15 : -h / 2 - 6)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#40566a">${t.triadan}</text>
-        ${marksSvg}</g>`;
+        ${missing ? '' : marksSvg}</g></g>`;
     }).join('');
     inner = `<rect width="1390" height="511" fill="#f7fafb"/>
       <text x="240" y="60" font-size="15" font-weight="800" fill="#8ba0ae" letter-spacing="2">PERFIL DIREITO</text>
@@ -1050,7 +1057,7 @@ function buildArchSVG(ch, pat) {
   const mkJaw = (ids, jaw) => {
     const pos = archPositions(ids.length, jaw === 'upper' ? 128 : 432, 52, jaw, W2, 70);
     return ids.map((tri, i) => {
-      const t = makeToothDC(tri), p = pos[i], sp = toothPath(toothTypeDC(tri % 100));
+      const t = makeToothDC(tri), p = pos[i], type = toothTypeDC(tri % 100), sp = toothPath(type);
       toothCenter[t.id] = { x: p.tx, y: p.ty };
       const fillPaint = lay.tratamentos ? toothFillFor(t.id) : null;
       const f = (ch.marks[t.id] || []).filter(m => m !== 'normal');
@@ -1060,17 +1067,31 @@ function buildArchSVG(ch, pat) {
       const stroke = sel ? '#0f8f88' : (fillPaint ? fillPaint : '#aeb9c2');
       const flip = jaw === 'lower' ? ' scale(1,-1)' : '';
       const labelY = jaw === 'upper' ? -27 : 27;
-      return `<g class="dc-tooth" data-tooth="${t.id}" transform="translate(${p.tx} ${p.ty}) rotate(${p.rot})" style="cursor:pointer">
+      const cl = ch.clinical[t.id] || {};
+      const missing = !!cl.missing;
+      const bodyPath = `<path d="${sp.body}" fill="${missing ? '#f3f5f8' : baseFill}" fill-opacity="${fillPaint && !ausente && !missing ? .45 : 1}" stroke="${missing ? '#9aa6b2' : stroke}" stroke-width="${sel ? 3 : 1.6}" stroke-linejoin="round" ${missing ? 'stroke-dasharray="4 3"' : ''}/>`;
+      const cuspsPath = (!missing && sp.cusps) ? `<path d="${sp.cusps}" fill="none" stroke="#9fb0bc" stroke-width="1.1" stroke-linecap="round" opacity=".75"/>` : '';
+      let innerBody = bodyPath + cuspsPath;
+      if (cl.frac && !missing) {
+        const g = fracGeom(TOOTH_BOX[type], jaw === 'upper', cl.fracDepth, cl.fracPath);
+        const linePath = `<path d="${g.line}" fill="none" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>`;
+        if (cl.fracMode === 'cut') {
+          const frag = cl.fragVisible ? `<g clip-path="url(#ffrag-${t.id})" transform="translate(${cl.fragX || 0} ${cl.fragY || 0}) rotate(${cl.fragAngle || 0} ${g.cx} ${g.cy})">${bodyPath}${cuspsPath}</g>` : '';
+          innerBody = `<defs><clipPath id="fret-${t.id}"><polygon points="${g.retainedPts.map(q => q.join(',')).join(' ')}"/></clipPath><clipPath id="ffrag-${t.id}"><polygon points="${g.fragmentPts.map(q => q.join(',')).join(' ')}"/></clipPath></defs><g clip-path="url(#fret-${t.id})">${bodyPath}${cuspsPath}</g>${frag}${linePath}`;
+        } else {
+          innerBody = bodyPath + cuspsPath + linePath;
+        }
+      }
+      return `<g data-toothwrap="${t.id}" transform="${wrapT(p.tx, p.ty, ch.viewEdits[t.id], cl)}"><g class="dc-tooth" data-tooth="${t.id}" transform="translate(${p.tx} ${p.ty}) rotate(${p.rot})" style="cursor:pointer">
         <title>${t.triadan} · ${t.name}</title>
-        <g transform="${flip}">
-          <path d="${sp.body}" fill="${baseFill}" fill-opacity="${fillPaint && !ausente ? .45 : 1}" stroke="${stroke}" stroke-width="${sel ? 3 : 1.6}" stroke-linejoin="round"/>
-          ${sp.cusps ? `<path d="${sp.cusps}" fill="none" stroke="#9fb0bc" stroke-width="1.1" stroke-linecap="round" opacity=".75"/>` : ''}
+        <g data-flip="${t.id}" transform="${flip}">
+          ${innerBody}
           ${ausente ? '<g stroke="#d8443c" stroke-width="2" stroke-linecap="round"><line x1="-7" y1="-8" x2="7" y2="12"/><line x1="7" y1="-8" x2="-7" y2="12"/></g>' : ''}
         </g>
         ${sel ? `<circle r="${sp.w / 2 + 10}" fill="none" stroke="#00c9a7" stroke-width="1.5" stroke-dasharray="3 3" opacity=".8"/>` : ''}
         <text y="${labelY}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#40566a">${t.triadan}</text>
         ${lay.anotacoes && f.length > 1 ? `<circle cx="${sp.w / 2 + 3}" cy="${jaw === 'upper' ? 8 : -8}" r="7" fill="#0f8f88"/><text x="${sp.w / 2 + 3}" y="${(jaw === 'upper' ? 8 : -8) + 3}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">+${f.length - 1}</text>` : ''}
-      </g>`;
+      </g></g>`;
     }).join('');
   };
   inner = `<rect width="${W2}" height="${H}" fill="#fdfefe"/>
@@ -1086,13 +1107,16 @@ function renderGmarks() {
   const g = $('#layer-gmarks'); if (!g) return;
   const lay = chart().layers;
   g.setAttribute('opacity', lay.achados ? '1' : '0.12');
-  g.innerHTML = chart().gmarks.map((gm, i) => `<g data-gmark="${i}" transform="translate(${gm.x} ${gm.y}) rotate(${gm.rot || 0})" style="cursor:pointer">
-    <circle r="13" fill="${gm.color}" opacity="0.92"/><text y="5" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">${MARK_GLYPH[gm.kind] || '•'}</text></g>`).join('');
+  /* selos como no original: o ícone da ferramenta desenhado no centro do dente, na cor ativa */
+  g.innerHTML = chart().gmarks.map((gm, i) => `<g data-gmark="${i}" data-gtooth="${gm.tooth || ''}" transform="translate(${gm.x} ${gm.y}) rotate(${gm.rot || 0})" style="cursor:pointer">
+    <text y="0" text-anchor="middle" dominant-baseline="central" font-size="${gm.fs || 22}" font-weight="800" fill="${gm.color}" stroke="#fff" stroke-width="0.7" style="paint-order:stroke">${MARK_GLYPH[gm.kind] || '•'}</text></g>`).join('');
   $$('#layer-gmarks [data-gmark]').forEach(el => el.addEventListener('pointerdown', (ev) => {
-    ev.stopPropagation();
+    GX.suppressClick = false;
     const i = +el.dataset.gmark;
-    if (GX.tool === 'mk-move') { GX.activeGmark = i; renderControls(); return; }
-    if (GX.tool === 'select' || GX.tool === 'eraser') { gxPushUndo(); chart().gmarks.splice(i, 1); GX.activeGmark = null; renderChart(); }
+    if (GX.tool === 'select' || GX.tool === 'eraser') { ev.stopPropagation(); gxPushUndo(); chart().gmarks.splice(i, 1); renderChart(); return; }
+    const delegate = el.dataset.gtooth && GX.tool !== 'mk-move' && (GX.tool.startsWith('st-') || (GX.tool.startsWith('mk-') && !(GX.tool === 'mk-frac' && W.patient.sp !== 'horse')));
+    if (delegate) { ev.stopPropagation(); handleToothClick(toothObjById(el.dataset.gtooth)); }
+    /* demais ferramentas: o evento segue para o palco (desenho livre por cima, como no original) */
   }));
 }
 function renderStrokes() {
@@ -1125,19 +1149,97 @@ function stagePoint(ev) {
   const vb = svg.viewBox.baseVal;
   return { x: (ev.clientX - r.left) / r.width * vb.width, y: (ev.clientY - r.top) / r.height * vb.height };
 }
+/* v2 — fratura cão/gato: arrastar sobre o dente desenha a linha livre (como no original) */
+function startFracDrag(ev, toothEl) {
+  const svg = $('#gx-stage svg.arch'); if (!svg) return;
+  const id = toothEl.dataset.tooth;
+  const flipEl = toothEl.querySelector('[data-flip]'); if (!flipEl) return;
+  const tooth = toothObjById(id);
+  const type = toothTypeDC(tooth.triadan % 100), box = TOOTH_BOX[type];
+  const upper = tooth.jaw === 'upper';
+  const local = (e) => {
+    const ctm = flipEl.getScreenCTM(); if (!ctm) return null;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    return [Math.max(0, Math.min(1, (pt.x - box.x) / box.w)), Math.max(0, Math.min(1, (pt.y - box.y) / box.h))];
+  };
+  const first = local(ev); if (!first) return;
+  ev.preventDefault();
+  svg.setPointerCapture(ev.pointerId);
+  const pts = [first];
+  const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  tmp.setAttribute('fill', 'none'); tmp.setAttribute('stroke', '#dc2626'); tmp.setAttribute('stroke-width', '2.4'); tmp.setAttribute('stroke-linecap', 'round'); tmp.setAttribute('pointer-events', 'none');
+  flipEl.appendChild(tmp);
+  const drawTmp = () => { tmp.setAttribute('points', pts.map(p => `${box.x + box.w * p[0]},${box.y + box.h * p[1]}`).join(' ')); };
+  drawTmp();
+  const onMove = (e) => {
+    const p = local(e); if (!p) return;
+    const last = pts[pts.length - 1];
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= .035) { pts.push(p); drawTmp(); }
+  };
+  const onUp = () => {
+    svg.removeEventListener('pointermove', onMove);
+    svg.removeEventListener('pointerup', onUp);
+    tmp.remove();
+    gxPushUndo();
+    const prev = chart().clinical[id] || {};
+    chart().clinical[id] = { ...prev, frac: true, fracMode: 'line', fracDepth: GX.fracDepth, fracPath: pts.length > 1 ? pts : null, color: prev.color || GX.color };
+    GX.selected = tooth; GX.activeTooth = id; GX.suppressClick = true;
+    renderChart();
+  };
+  svg.addEventListener('pointermove', onMove);
+  svg.addEventListener('pointerup', onUp);
+}
+/* v2 — mover: arrastar reposiciona a peça do dente (viewEdits), como no original */
+function startMoveDrag(ev, toothEl) {
+  const svg = $('#gx-stage svg.arch'); if (!svg) return;
+  const id = toothEl.dataset.tooth;
+  const wrap = svg.querySelector(`[data-toothwrap="${id}"]`); if (!wrap) return;
+  const tooth = toothObjById(id);
+  GX.selected = tooth; GX.activeTooth = id;
+  renderToothPanel(); renderFindingsSummary(); renderControls();
+  const startPt = stagePoint(ev);
+  const prev = (chart().viewEdits[id]) || {};
+  const base = { x: prev.x || 0, y: prev.y || 0 };
+  let moved = false, pushed = false;
+  svg.setPointerCapture(ev.pointerId);
+  const onMove = (e) => {
+    const p = stagePoint(e);
+    const dx = p.x - startPt.x, dy = p.y - startPt.y;
+    if (!moved && Math.hypot(dx, dy) < 1.5) return;
+    moved = true;
+    if (!pushed) { gxPushUndo(); pushed = true; }
+    const cl = chart().clinical[id] || {};
+    wrap.setAttribute('transform', wrapT(toothCenter[id].x + base.x + dx, toothCenter[id].y + base.y + dy, { x: base.x + dx, y: base.y + dy, angle: prev.angle || 0 }, cl));
+  };
+  const onUp = (e) => {
+    svg.removeEventListener('pointermove', onMove);
+    svg.removeEventListener('pointerup', onUp);
+    if (!moved) return;
+    const p = stagePoint(e);
+    chart().viewEdits[id] = { ...prev, x: base.x + (p.x - startPt.x), y: base.y + (p.y - startPt.y) };
+    GX.suppressClick = true;
+    renderChart();
+  };
+  svg.addEventListener('pointermove', onMove);
+  svg.addEventListener('pointerup', onUp);
+}
 function bindStage() {
   const svg = $('#gx-stage svg.arch'); if (!svg) return;
   $$('#gx-stage [data-tooth]').forEach(el => el.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    const id = el.dataset.tooth;
-    const tooth = W.patient.sp === 'horse' ? EQ_Z.find(z => z.tooth.id === id).tooth : makeToothDC(+id);
-    handleToothClick(tooth);
+    if (GX.suppressClick) { GX.suppressClick = false; return; }
+    handleToothClick(toothObjById(el.dataset.tooth));
   }));
   svg.addEventListener('click', (ev) => { if (ev.target.closest('[data-gmark]') || ev.target.closest('[data-stroke]')) return; if (GX.tool === 'select') { GX.selected = null; $('#gx-toothpanel').style.display = 'none'; renderChart(); } });
   /* desenho livre sobre o palco */
   let drawing = null;
   svg.addEventListener('pointerdown', (ev) => {
-    if (ev.target.closest('[data-tooth]') || ev.target.closest('[data-gmark]') || ev.target.closest('[data-stroke]')) return;
+    /* gesto novo: desarma a trava do clique pós-arrasto (o clique do arrasto anterior pode não ter caído no dente, pois o palco é reconstruído) */
+    GX.suppressClick = false;
+    const gmEl = ev.target.closest('[data-gmark]');
+    const toothEl = ev.target.closest('[data-tooth]') || (gmEl && gmEl.dataset.gtooth ? svg.querySelector(`[data-tooth="${gmEl.dataset.gtooth}"]`) : null);
+    if (toothEl && GX.tool === 'mk-frac' && W.patient.sp !== 'horse') { startFracDrag(ev, toothEl); return; }
+    if (toothEl && GX.tool === 'mk-move') { startMoveDrag(ev, toothEl); return; }
     const drawTools = ['pencil', 'fcircle', 'circle', 'line', 'arrow'];
     if (!drawTools.includes(GX.tool)) return;
     const p = stagePoint(ev);
@@ -1178,59 +1280,147 @@ function bindStage() {
   });
 }
 const CLIN_STAGES = { atr: 3, sharp: 4, ramp: 6, hook: 6, wave: 6 };
-const CLIN_COLORS = ['#ef4444', '#f59e0b', '#84cc16', '#22c55e', '#2a6fdb', '#7c3aed'];
+/* ---------- v2: geometria clínica/fratura espelhando o EquiChart original ---------- */
+function toothObjById(id) { return W.patient.sp === 'horse' ? EQ_Z.find(z => z.tooth.id === id).tooth : makeToothDC(+id); }
+function clinStage(cl, finding, max) {
+  const s = Number(cl && cl[finding + 'Stage']);
+  if (Number.isFinite(s) && s > 0) return Math.min(max, Math.floor(s));
+  return cl && cl[finding] ? 1 : 0;
+}
+/* formas clínicas preenchidas na borda oclusal do dente (clinicalGeometry do original) */
+function clinicalShapes(box, upper, cl) {
+  if (!cl) return '';
+  const { x, y, w, h } = box;
+  const edge = upper ? y + h : y, inward = upper ? -1 : 1;
+  const atr = clinStage(cl, 'atr', 3), sharp = clinStage(cl, 'sharp', 4), ramp = clinStage(cl, 'ramp', 6), hook = clinStage(cl, 'hook', 6), wave = clinStage(cl, 'wave', 6);
+  if (!atr && !sharp && !ramp && !hook && !wave) return '';
+  const col = cl.color || '#ef4444';
+  let out = '';
+  if (atr) { const d = h * ([0, .14, .22, .32][atr] || 0); out += `<rect x="${x}" y="${upper ? edge - d : edge}" width="${w}" height="${d}" fill="${col}"/>`; }
+  if (sharp) { const d = h * (.16 + sharp * .055); out += `<path d="M${x} ${edge} L${x + w * .25} ${edge + inward * d} L${x + w * .5} ${edge} L${x + w * .75} ${edge + inward * d} L${x + w} ${edge} Z" fill="${col}"/>`; }
+  if (ramp) { const d = h * (.18 + ramp * .075); out += `<path d="M${x} ${edge} L${x} ${edge + inward * d} L${x + w} ${edge} Z" fill="${col}"/>`; }
+  if (hook) { const d = h * (.2 + hook * .075); out += `<path d="M${x} ${edge} L${x} ${edge + inward * d} Q${x + w * (.38 + .025 * hook)} ${edge + inward * d * .16} ${x + w} ${edge} Z" fill="${col}"/>`; }
+  if (wave) { const d = h * (.14 + wave * .07); out += `<path d="M${x} ${edge} Q${x + w * .25} ${edge + inward * d} ${x + w * .5} ${edge} Q${x + w * .75} ${edge - inward * d * .55} ${x + w} ${edge} L${x + w} ${edge + inward * h * .05} Q${x + w * .75} ${edge - inward * d * .15} ${x + w * .5} ${edge + inward * h * .05} Q${x + w * .25} ${edge + inward * d * .55} ${x} ${edge + inward * h * .05} Z" fill="${col}"/>`; }
+  return `<g pointer-events="none">${out}</g>`;
+}
+/* fratura equina em ciclo (fractureCycleGeometry): cobre regiões do dente e desenha as bordas em vermelho */
+function fracCycleSvg(box, stage) {
+  if (!stage) return '';
+  const { x, y, w, h } = box;
+  const pts = (f) => [[x - 2, y + h * f], [x + w * .22, y + h * (f + .025)], [x + w * .43, y + h * (f - .055)], [x + w * .62, y + h * (f + .035)], [x + w * .81, y + h * (f - .025)], [x + w + 2, y + h * f]];
+  const lineD = (f) => 'M' + pts(f).map(p => p.join(' ')).join('L');
+  const top = lineD(.28), bottom = lineD(.7);
+  const aboveTop = top + `L${x + w + 2} ${y - 2}L${x - 2} ${y - 2}Z`;
+  const belowBottom = bottom + `L${x + w + 2} ${y + h + 2}L${x - 2} ${y + h + 2}Z`;
+  const middle = top + 'L' + pts(.7).reverse().map(p => p.join(' ')).join('L') + 'Z';
+  let cover = '', edges = '';
+  if (stage === 1) { cover = aboveTop; edges = top; }
+  else if (stage === 2) { cover = aboveTop + belowBottom; edges = top + bottom; }
+  else if (stage === 3) { cover = middle; edges = top + bottom; }
+  else if (stage === 4) { cover = belowBottom; edges = bottom; }
+  return `<g pointer-events="none"><path d="${cover}" fill="#f7fafb"/><path d="${edges}" fill="none" stroke="#dc2626" stroke-width="1.8"/></g>`;
+}
+/* fratura cão/gato (fractureGeometry): linha livre ou corte padrão + polígonos retido/fragmento */
+function fracGeom(box, upper, depth, pathPts) {
+  const frac = Math.max(.1, Math.min(.9, Number.isFinite(depth) ? depth : .5));
+  const { x, y, w, h } = box;
+  const baseline = upper ? y + h * (1 - frac) : y + h * frac;
+  let pts;
+  if (Array.isArray(pathPts) && pathPts.length > 1) {
+    pts = pathPts.map(p => [x + w * p[0], y + h * p[1]]);
+    pts[0] = [x, pts[0][1]]; pts[pts.length - 1] = [x + w, pts[pts.length - 1][1]];
+  } else {
+    pts = [[x, baseline], [x + w * .25, baseline - h * .06], [x + w * .5, baseline + h * .06], [x + w * .75, baseline - h * .04], [x + w, baseline]];
+  }
+  const line = 'M' + pts.map(p => p.join(' ')).join('L');
+  const rootEdge = upper ? y - 2 : y + h + 2, crownEdge = upper ? y + h + 2 : y - 2;
+  const retainedPts = [...pts, [x + w + 2, rootEdge], [x - 2, rootEdge]];
+  const fragmentPts = [...pts, [x + w + 2, crownEdge], [x - 2, crownEdge]];
+  return { line, retainedPts, fragmentPts, cx: x + w / 2, cy: y + h / 2 };
+}
+/* caixas locais por tipo de dente (mesmas do original: incisor/canino/pré-molar/molar) */
+const TOOTH_BOX = { incisor: { x: -8, y: -16, w: 16, h: 34 }, canine: { x: -9, y: -20, w: 18, h: 42 }, premolar: { x: -12, y: -16, w: 24, h: 32 }, molar: { x: -17, y: -15, w: 34, h: 31 } };
+/* transform do invólucro do dente: mover (viewEdits) + escala da protuberância */
+function wrapT(cx, cy, ve, cl) {
+  ve = ve || {};
+  const s = cl && cl.growth ? 1.25 : cl && cl.reduced ? .75 : 1;
+  let t = '';
+  if (ve.x || ve.y) t += `translate(${ve.x || 0} ${ve.y || 0}) `;
+  if (ve.angle) t += `rotate(${ve.angle} ${cx} ${cy}) `;
+  if (s !== 1) t += `translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})`;
+  return t.trim();
+}
+/* alvos das ferramentas clínicas (gxClinicalTargetIds do original) */
+function clinTargetIds(tooth, kind) {
+  const id = tooth.id, q = id[0], pos = tooth.triadan % 100;
+  if (pos < 6 || pos > 11) return [];
+  if (kind === 'hook') return (pos === 6 || pos === 11) ? [id] : [];
+  if (kind === 'wave') { const qs = (q === '1' || q === '4') ? ['1', '4'] : ['2', '3']; return qs.flatMap(qq => [6, 7, 8, 9, 10, 11].map(p => qq + String(p).padStart(2, '0'))); }
+  if (kind === 'sharp') return [6, 7, 8, 9, 10, 11].map(p => q + String(p).padStart(2, '0'));
+  return [id];
+}
+/* edição clínica equina (gxClinicalEdit): cicla o estágio; lote usa o estágio do dente clicado como âncora */
+function applyClinicalGx(tooth, kind) {
+  const ch = chart(), id = tooth.id;
+  const targets = clinTargetIds(tooth, kind);
+  if (!targets.length) { toast(kind === 'hook' ? 'O gancho é aplicado apenas nos dentes posteriores terminais.' : 'Esta ferramenta é aplicada nos dentes posteriores.'); return; }
+  gxPushUndo();
+  const key = kind + 'Stage', max = CLIN_STAGES[kind];
+  const nx = (clinStage(ch.clinical[id] || {}, kind, max) + 1) % (max + 1);
+  targets.forEach(tid => {
+    const prev = ch.clinical[tid] || {};
+    const cl = { ...prev, color: GX.color, [key]: nx, [kind]: nx > 0 };
+    if (nx === 0) delete cl[kind];
+    ch.clinical[tid] = cl;
+  });
+  GX.selected = tooth;
+  renderChart();
+}
 function handleToothClick(tooth) {
   const ch = chart(), id = tooth.id, pos = tooth.triadan % 100;
-  const cheek = pos >= 6;
+  GX.activeTooth = id;
   if (GX.tool === 'select') { GX.selected = tooth; renderChart(); return; }
   if (GX.tool === 'tooth-fill') { gxPushUndo(); ch.fills[id] = GX.color; renderChart(); return; }
   if (GX.tool === 'eraser') { gxPushUndo(); delete ch.fills[id]; renderChart(); return; }
   if (GX.tool.startsWith('st-')) {
     const c = toothCenter[id]; if (!c) return;
-    gxPushUndo(); ch.gmarks.push({ kind: GX.tool, x: c.x + 16, y: c.y - 16, color: GX.color, rot: 0 }); renderChart(); return;
+    gxPushUndo(); ch.gmarks.push({ kind: GX.tool, tooth: id, x: c.x, y: c.y, color: GX.color, rot: 0, fs: 18 + GX.width * 2 }); renderChart(); return;
   }
   if (GX.tool.startsWith('mk-')) {
     const kind = GX.tool.slice(3);
-    if (kind === 'protub') {
-      gxPushUndo();
-      const cur = (ch.clinical[id] && ch.clinical[id].protubStage) || 0;
-      const nx = (cur + 1) % 4;
-      ch.clinical[id] = Object.assign({}, ch.clinical[id], { protub: nx > 0, protubStage: nx });
-      const mk = (ch.marks[id] || []).filter(m => m !== 'ausente');
-      if (nx === 3) mk.push('ausente');
-      ch.marks[id] = mk;
-      renderChart(); return;
-    }
     if (kind === 'incis') {
       if (W.patient.sp === 'horse' && pos <= 3) { GX.incisor.active = id; openIncisor(); }
       return;
     }
-    if (kind === 'frac') {
+    if (kind === 'move') { GX.selected = tooth; renderChart(); return; }
+    if (kind === 'protub') {
       gxPushUndo();
-      if (W.patient.sp === 'horse') {
-        const cur = (ch.clinical[id] && ch.clinical[id].fracStage) || 0;
-        const nx = (cur + 1) % 4;
-        ch.clinical[id] = Object.assign({}, ch.clinical[id], { frac: nx > 0, fracStage: nx, color: CLIN_COLORS[nx % CLIN_COLORS.length] });
-        if (nx > 0 && !(ch.marks[id] || []).includes('fratura')) ch.marks[id] = [...(ch.marks[id] || []), 'fratura'];
-        if (nx === 0) ch.marks[id] = (ch.marks[id] || []).filter(m => m !== 'fratura');
-      } else {
-        ch.clinical[id] = Object.assign({}, ch.clinical[id], { fracCut: true, fracDepth: GX.fracDepth });
-        if (!(ch.marks[id] || []).includes('fratura')) ch.marks[id] = [...(ch.marks[id] || []), 'fratura'];
-        if (!ch.status[id]) ch.status[id] = 'fratura';
-        GX.selected = tooth;
-      }
+      const prev = ch.clinical[id] || {};
+      const cur = prev.missing ? 3 : prev.reduced ? 2 : prev.growth ? 1 : 0;
+      const nx = (cur + 1) % 4;
+      const cl = { ...prev, color: GX.color, protubStage: nx, growth: nx === 1, reduced: nx === 2, missing: nx === 3 };
+      if (nx === 0) { delete cl.growth; delete cl.reduced; delete cl.missing; }
+      ch.clinical[id] = cl;
       renderChart(); return;
+    }
+    if (kind === 'frac') {
+      if (W.patient.sp === 'horse') {
+        gxPushUndo();
+        const prev = ch.clinical[id] || {};
+        const nx = ((Number(prev.fracStage) || 0) + 1) % 5;
+        const cl = { ...prev, frac: nx > 0, fracStage: nx, fracMode: 'cycle', color: GX.color };
+        if (nx === 0) delete cl.frac;
+        ch.clinical[id] = cl;
+        renderChart();
+      }
+      /* cão/gato: a fratura é desenhada arrastando sobre o dente (startFracDrag) */
+      return;
     }
     if (CLIN_STAGES[kind]) {
-      if (W.patient.sp === 'horse' && !cheek) { toast('Ferramenta clínica dos dentes de bochecha (posições 6–11).'); return; }
-      gxPushUndo();
-      const key = kind + 'Stage';
-      const cur = (ch.clinical[id] && ch.clinical[id][key]) || 0;
-      const nx = (cur + 1) % (CLIN_STAGES[kind] + 1);
-      ch.clinical[id] = Object.assign({}, ch.clinical[id], { [kind]: nx > 0, [key]: nx, color: CLIN_COLORS[nx % CLIN_COLORS.length] });
-      renderChart(); return;
+      if (W.patient.sp !== 'horse') return;
+      applyClinicalGx(tooth, kind);
+      return;
     }
-    if (kind === 'move') { GX.selected = tooth; renderChart(); return; }
   }
 }
 function renderTools() {
@@ -1239,7 +1429,7 @@ function renderTools() {
   const statuses = GX_STATUS.filter(s => horse || !['st-wolf', 'st-cap'].includes(s.id));
   const mod = (title, tools) => `<div class="gx-mod"><span class="gx-mod-t">${title}</span>${tools.map(t => `<button class="gx-tool ${GX.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${t.t}">${t.g}</button>`).join('')}</div>`;
   $('#gx-tools').innerHTML = mod('Desenho', GX_TOOLS) + mod('Marcadores', markers) + mod('Status', statuses);
-  $$('#gx-tools [data-tool]').forEach(b => b.addEventListener('click', () => { GX.tool = b.dataset.tool; GX.activeGmark = null; renderTools(); renderControls(); }));
+  $$('#gx-tools [data-tool]').forEach(b => b.addEventListener('click', () => { GX.tool = b.dataset.tool; renderTools(); renderControls(); }));
 }
 function renderControls() {
   const ch = chart();
@@ -1253,43 +1443,57 @@ function renderControls() {
         <button class="gx-mini" id="fc-mark">Marcar fratura</button>
         <button class="gx-mini" id="fc-unmark">Remover fragmento</button>
         <button class="gx-mini" id="fc-std">Usar corte padrão</button>
-        ${[0.25, 0.5, 0.75].map(d => `<button class="gx-mini ${GX.fracDepth === d ? 'on' : ''}" data-depth="${d}">${d * 100}%</button>`).join('')}
-        ${cl.fracCut ? `<button class="gx-mini ${cl.fragSep ? 'teal-on' : ''}" id="fc-sep">Fragmento separado</button>` : ''}
-        ${cl.fragSep ? `<span class="cg-t">Mover</span><button class="gx-mini" data-frag="left">←</button><button class="gx-mini" data-frag="right">→</button><button class="gx-mini" data-frag="up">↑</button><button class="gx-mini" data-frag="down">↓</button><button class="gx-mini" data-frag="rl">↶</button><button class="gx-mini" data-frag="rr">↷</button><button class="gx-mini" id="fc-zero">Zerar fragmento</button>` : ''}
+        ${[0.25, 0.5, 0.75].map(d => `<button class="gx-mini ${(cl.fracDepth || GX.fracDepth) === d ? 'on' : ''}" data-depth="${d}">${d * 100}%</button>`).join('')}
+        ${cl.fracMode === 'cut' ? `<button class="gx-mini ${cl.fragVisible ? 'teal-on' : ''}" id="fc-sep">Fragmento separado</button>` : ''}
+        ${cl.fracMode === 'cut' && cl.fragVisible ? `<span class="cg-t">Mover</span><button class="gx-mini" data-frag="left">←</button><button class="gx-mini" data-frag="right">→</button><button class="gx-mini" data-frag="up">↑</button><button class="gx-mini" data-frag="down">↓</button><button class="gx-mini" data-frag="rl">↶</button><button class="gx-mini" data-frag="rr">↷</button><button class="gx-mini" id="fc-zero">Zerar fragmento</button>` : ''}
       </span>`;
     } else {
       groups += `<span class="gx-ctl-group"><span style="font-size:12.5px;color:#5f7484">Selecione um dente para configurar a fratura.</span></span>`;
     }
   }
-  if (GX.tool === 'mk-move' && GX.activeGmark != null) {
-    groups += `<span class="gx-ctl-group"><span class="cg-t">Mover marcador</span><button class="gx-mini" id="gm-rl">↶ Girar −15°</button><button class="gx-mini" id="gm-rr">↷ Girar +15°</button><span style="font-size:12px;color:#5f7484">Arraste o marcador no gráfico para mover.</span></span>`;
+  if (GX.tool === 'mk-move' && GX.activeTooth) {
+    groups += `<span class="gx-ctl-group"><span class="cg-t">Mover · ${GX.activeTooth}</span><button class="gx-mini" id="mv-rl">↶ 15°</button><button class="gx-mini" id="mv-rr">↷ 15°</button><span style="font-size:12px;color:#5f7484">Arraste o dente no gráfico para reposicionar.</span></span>`;
   }
   $('#gx-controls').innerHTML = groups +
     `<button class="gx-sel-btn ${GX.tool === 'select' ? 'on' : ''}" id="gx-select-btn">↖ Selecionar Dente</button>
      <button class="gx-loadprev" id="gx-loadprev">+ LOAD PREVIOUS</button>
      <span class="gx-colors">${GX_COLORS.map(c => `<button class="gx-color ${GX.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}</span>
      <span class="gx-thick">Espessura · <span id="gx-width-val">${GX.width}px</span> <input type="range" id="gx-width" min="1" max="8" step="1" value="${GX.width}"></span>`;
-  $('#gx-tip').textContent = GX_TIPS[GX.tool] || '';
+  $('#gx-tip').textContent = GX.tool === 'mk-frac' && W.patient.sp === 'horse'
+    ? 'Fratura: clique na vista oclusal. Borda superior → faixa central → duas bordas → borda inferior → normal.'
+    : (GX_TIPS[GX.tool] || '');
   const sb = $('#gx-select-btn'); if (sb) sb.addEventListener('click', () => { GX.tool = 'select'; renderTools(); renderControls(); });
   const lp = $('#gx-loadprev'); if (lp) lp.addEventListener('click', loadPreviousChart);
   $$('#gx-controls [data-color]').forEach(b => b.addEventListener('click', () => { GX.color = b.dataset.color; renderControls(); }));
   const wr = $('#gx-width'); if (wr) wr.addEventListener('input', () => { GX.width = +wr.value; const lv = $('#gx-width-val'); if (lv) lv.textContent = GX.width + 'px'; });
-  $$('#gx-controls [data-depth]').forEach(b => b.addEventListener('click', () => { GX.fracDepth = +b.dataset.depth; renderControls(); }));
-  const fm = $('#fc-mark'); if (fm) fm.addEventListener('click', () => { GX.tool = 'mk-frac'; handleToothClick(GX.selected); });
-  const fu = $('#fc-unmark'); if (fu) fu.addEventListener('click', () => { gxPushUndo(); const id = GX.selected.id; delete chart().clinical[id]; chart().marks[id] = (chart().marks[id] || []).filter(m => m !== 'fratura'); renderChart(); });
-  const fs = $('#fc-std'); if (fs) fs.addEventListener('click', () => { GX.fracDepth = 0.5; renderControls(); toast('Corte padrão aplicado (50%).'); });
-  const fsep = $('#fc-sep'); if (fsep) fsep.addEventListener('click', () => { gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragSep = !cl.fragSep; renderChart(); });
-  const fz = $('#fc-zero'); if (fz) fz.addEventListener('click', () => { gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragOff = { x: 0, y: 0 }; cl.fragRot = 0; renderChart(); });
-  $$('#gx-controls [data-frag]').forEach(b => b.addEventListener('click', () => {
-    gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragOff = cl.fragOff || { x: 0, y: 0 };
-    const d = b.dataset.frag;
-    if (d === 'left') cl.fragOff.x -= 4; if (d === 'right') cl.fragOff.x += 4;
-    if (d === 'up') cl.fragOff.y -= 4; if (d === 'down') cl.fragOff.y += 4;
-    if (d === 'rl') cl.fragRot = (cl.fragRot || 0) - 15; if (d === 'rr') cl.fragRot = (cl.fragRot || 0) + 15;
-    renderChart();
+  $$('#gx-controls [data-depth]').forEach(b => b.addEventListener('click', () => {
+    GX.fracDepth = +b.dataset.depth;
+    if (GX.selected && (chart().clinical[GX.selected.id] || {}).frac) { gxPushUndo(); chart().clinical[GX.selected.id].fracDepth = GX.fracDepth; renderChart(); return; }
+    renderControls();
   }));
-  const grl = $('#gm-rl'); if (grl) grl.addEventListener('click', () => { gxPushUndo(); chart().gmarks[GX.activeGmark].rot = (chart().gmarks[GX.activeGmark].rot || 0) - 15; renderGmarks(); });
-  const grr = $('#gm-rr'); if (grr) grr.addEventListener('click', () => { gxPushUndo(); chart().gmarks[GX.activeGmark].rot = (chart().gmarks[GX.activeGmark].rot || 0) + 15; renderGmarks(); });
+  const setFrac = (fn) => { if (!GX.selected) return; gxPushUndo(); const id = GX.selected.id; const prev = chart().clinical[id] || {}; chart().clinical[id] = fn({ ...prev }); renderChart(); };
+  const fm = $('#fc-mark'); if (fm) fm.addEventListener('click', () => setFrac(cl => ({ ...cl, frac: true, fracMode: 'line', fracDepth: cl.fracDepth || GX.fracDepth })));
+  const fu = $('#fc-unmark'); if (fu) fu.addEventListener('click', () => setFrac(cl => ({ ...cl, fracMode: 'cut' })));
+  const fs = $('#fc-std'); if (fs) fs.addEventListener('click', () => setFrac(cl => ({ ...cl, fracPath: null })));
+  const fsep = $('#fc-sep'); if (fsep) fsep.addEventListener('click', () => setFrac(cl => ({ ...cl, fragVisible: !cl.fragVisible })));
+  const fz = $('#fc-zero'); if (fz) fz.addEventListener('click', () => setFrac(cl => ({ ...cl, fragX: 0, fragY: 0, fragAngle: 0 })));
+  $$('#gx-controls [data-frag]').forEach(b => b.addEventListener('click', () => setFrac(cl => {
+    const d = b.dataset.frag;
+    if (d === 'left') cl.fragX = (cl.fragX || 0) - 3; if (d === 'right') cl.fragX = (cl.fragX || 0) + 3;
+    if (d === 'up') cl.fragY = (cl.fragY || 0) - 3; if (d === 'down') cl.fragY = (cl.fragY || 0) + 3;
+    if (d === 'rl') cl.fragAngle = (cl.fragAngle || 0) - 8; if (d === 'rr') cl.fragAngle = (cl.fragAngle || 0) + 8;
+    return cl;
+  })));
+  const mrl = $('#mv-rl'); if (mrl) mrl.addEventListener('click', () => rotateActiveTooth(-15));
+  const mrr = $('#mv-rr'); if (mrr) mrr.addEventListener('click', () => rotateActiveTooth(15));
+}
+function rotateActiveTooth(delta) {
+  const id = GX.activeTooth; if (!id) return;
+  gxPushUndo();
+  const ve = { ...(chart().viewEdits[id] || {}) };
+  ve.angle = (ve.angle || 0) + delta;
+  chart().viewEdits[id] = ve;
+  renderChart();
 }
 function renderFindingsSummary() {
   const ch = chart();
@@ -1304,7 +1508,7 @@ function renderFindingsSummary() {
   });
   Object.keys(ch.clinical || {}).forEach(id => {
     const cl = ch.clinical[id]; const names = { atr: 'ATR/ETR', sharp: 'Bordas afiadas', ramp: 'Rampa', hook: 'Gancho', wave: 'Ondulação', frac: 'Fratura' };
-    Object.keys(names).forEach(k => { if (cl[k]) rows.push({ id, color: cl.color || '#ef4444', text: `${id} — ${names[k]} (estágio ${cl[k + 'Stage'] || 1})` }); });
+    Object.keys(names).forEach(k => { if (cl[k]) rows.push({ id, color: cl.color || '#ef4444', text: k === 'frac' && !cl.fracStage ? `${id} — ${names[k]}` : `${id} — ${names[k]} (estágio ${cl[k + 'Stage'] || 1})` }); });
   });
   rows.sort((a, b) => a.id.localeCompare(b.id));
   $('#gx-findings').innerHTML = rows.length ? rows.map(r => `<div class="find-row"><span class="fdot" style="background:${r.color}"></span><span class="ftri">${r.id}</span><span>${r.text.replace(r.id + ' — ', '')}</span></div>`).join('')
@@ -1570,6 +1774,11 @@ function buildPdfPages() {
   Object.keys(ex.chart.marks).forEach(id => {
     const f = (ex.chart.marks[id] || []).filter(m => m !== 'normal');
     if (f.length) toothRows.push(`${id} — ${f.map(x => findingMeta(x).label).join(', ')}${ex.chart.notes[id] ? ' · ' + ex.chart.notes[id] : ''}`);
+  });
+  const clinNames = { atr: 'ATR/ETR', sharp: 'Bordas afiadas', ramp: 'Rampa', hook: 'Gancho', wave: 'Ondulação', frac: 'Fratura' };
+  Object.keys(ex.chart.clinical || {}).forEach(id => {
+    const cl = ex.chart.clinical[id];
+    Object.keys(clinNames).forEach(k => { if (cl[k]) toothRows.push(`${id} — ${clinNames[k]}${k === 'frac' && !cl.fracStage ? '' : ` (estágio ${cl[k + 'Stage'] || 1})`}`); });
   });
   const chartBlock = GX.visitedChart
     ? `<div style="border:1px solid #dde5ea;border-radius:8px;padding:6px">${buildArchSVG(JSON.parse(JSON.stringify(ex.chart)), p)}</div>`
