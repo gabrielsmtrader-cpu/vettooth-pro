@@ -638,6 +638,15 @@ function SpecialtyPicker({ models, onSelect }) {
 function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSistemas, setDiag, patient, onPickOdonto }) {
   const fmtDate = (d) => window.vtDate ? window.vtDate(d) : (d || '');
   const models  = (window.vtConsultModels ? window.vtConsultModels() : window.PR.consultModels);
+  /* p84: especialidades LIGADAS (Configurações › Especialidades e
+     Consultas). enabledIds84 = null quando o resolvedor não existe
+     (aí vale o comportamento de hoje: todas aparecem). A lista
+     COMPLETA (models) segue resolvendo o modelo ATIVO — atendimento
+     em curso de especialidade recém-desligada continua abrindo e
+     lendo normalmente; o filtro vale só para a ESCOLHA nova. */
+  const enabledIds84 = window.vtEnabledSpecialtyIds ? window.vtEnabledSpecialtyIds() : null;
+  const specModels84 = enabledIds84 ? models.filter((m) => m.id !== 'livre' && enabledIds84.indexOf(m.id) >= 0) : models.filter((m) => m.id !== 'livre');
+  const pickModels84 = enabledIds84 ? models.filter((m) => m.id === 'livre' || enabledIds84.indexOf(m.id) >= 0) : models;
   /* Rodada Consulta Travada (p33): a view é local e renasce a cada
      montagem (trocar de módulo desmonta o PrConsulta) — por isso a
      trava do modelo é lida do REGISTRO: atendimento com o modelo já
@@ -787,12 +796,37 @@ function PrConsulta({ at, patch, go, integrated, setAnamnese, setExame, setSiste
     window.vtToast(`Especialidade "${m.label}" selecionada.${precoConsulta ? ' Valor: ' + precoConsulta : ''}`, 'ok');
   };
 
+  /* p84: com UMA só especialidade ligada, a consulta entra DIRETO
+     nela — o mesmo caminho de tocar no cartão (useModel), uma vez,
+     na abertura de um atendimento ainda sem escolha e sem conteúdo.
+     Depois de escolhido, o "trocar especialidade" volta à escolha
+     filtrada normalmente (este efeito não prende o usuário). */
+  const autoPick84 = React.useRef(false);
+  React.useEffect(() => {
+    if (autoPick84.current) return;
+    if (!enabledIds84 || view !== 'pick' || escolhido || conteudoReal) return;
+    if (specModels84.length === 1) { autoPick84.current = true; useModel(specModels84[0]); }
+    // eslint-disable-next-line
+  }, []);
+
   /* tela de seleção */
-  /* p41: o seletor mostra só as especialidades escolhidas no
-     onboarding (contas com a marca). Sem a marca, o filtro devolve
-     a lista intacta — a trava/seleção da p37 não é tocada: o
-     filtro age só na LISTA do pick, nunca no modelo ativo. */
-  if (view === 'pick') return <SpecialtyPicker models={window.vtOnboardingFilterModels ? window.vtOnboardingFilterModels(models) : models} onSelect={useModel} />;
+  /* p84: a escolha mostra só as especialidades LIGADAS (+ Modelo
+     Livre). O resolvedor vtEnabledSpecialtyIds SUBSUME o filtro do
+     onboarding da p41: sem estado gravado, o conjunto ligado de
+     quem passou pelo primeiro acesso É a seleção dele (a mesma
+     lista que o vtOnboardingFilterModels devolvia); com a chave
+     mexida em Configurações, vale o estado gravado — um filtro só,
+     sem divergência. Sem NENHUMA ligada: estado vazio orientado
+     (o seletor nunca trava o atendimento). */
+  if (view === 'pick') {
+    if (enabledIds84 && specModels84.length === 0) return (
+      <div style={{ padding: '40px 28px', background: 'var(--card)', borderRadius: 14, border: '1px solid var(--line)', boxShadow: '0 2px 14px rgba(0,0,0,0.07)', textAlign: 'center' }}>
+        <h2 style={{ margin: '0 0 8px', fontSize: 19, fontWeight: 800, color: 'var(--ink)' }}>Nenhuma especialidade ligada</h2>
+        <p style={{ margin: '0 auto', fontSize: 13.5, color: 'var(--muted)', lineHeight: 1.55, maxWidth: 460 }}>Todas as especialidades estão desligadas para o atendimento, então não há formulário de consulta para abrir aqui. Ligue as que você atende em <b>Configurações › Especialidades e Consultas</b> — é só virar a chave da especialidade. Atendimentos já registrados não são afetados.</p>
+      </div>
+    );
+    return <SpecialtyPicker models={pickModels84} onSelect={useModel} />;
+  }
 
   /* ── MODELO LIVRE ── */
   if (activeId === 'livre') {

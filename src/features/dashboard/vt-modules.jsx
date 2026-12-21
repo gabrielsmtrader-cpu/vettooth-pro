@@ -738,6 +738,86 @@ window.vtResetConsultModel = function (id) {
   if (custom.overrides) { delete custom.overrides[id]; }
   if (window.VtStore) window.VtStore.setData({ customConsultModels: custom });
 };
+/* ─── p84: liga/desliga por especialidade ─────────────────────────
+   Cada especialidade tem uma chave liga/desliga (Configurações ›
+   Especialidades e Consultas): só as LIGADAS aparecem na escolha
+   de consulta nova do atendimento (PrConsulta); com UMA só ligada,
+   a consulta entra direto nela; com NENHUMA, a escolha mostra o
+   estado vazio orientado. Desligar NÃO apaga nada — modelos, tipos
+   e históricos ficam intactos e atendimentos antigos da
+   especialidade continuam abrindo; Configurações segue listando
+   TODAS (é lá que se liga/desliga).
+   O estado mora na MESMA casa dos overrides da p80:
+   customConsultModels.enabledIds = o conjunto ligado GRAVADO
+   (array de ids), escrito pela primeira vez quando o usuário mexe
+   numa chave (materializa a resolução daquele momento + a mudança).
+   Sem nada gravado, a resolução é:
+     1) seleção do primeiro acesso (onboardingCfg.specialties —
+        a fonte da verdade de quem passou pelos 5 passos: o que
+        ele marcou nasce LIGADO, o que não marcou nasce DESLIGADO);
+     2) contas sem essa seleção (existentes): a especialidade de
+        cadastro da conta + as especialidades com DADO PRÓPRIO do
+        usuário (modelo personalizado, override de desc/cor da
+        p80, tipo de consulta gravado na conta) — padrão semeado
+        de fábrica NÃO conta como dado próprio.
+   O 'livre' (Modelo Livre) não é especialidade: nunca entra no
+   conjunto e segue sempre disponível na escolha, como hoje. */
+window.VT_SPECIALTY_SIGNUP_MODELS = {
+  'Odontologia Veterinária': 'odonto', 'Clínica Geral': 'geral', 'Cirurgia': 'cirurgia',
+  'Oncologia': 'onco', 'Cardiologia': 'cardio', 'Dermatologia': 'derma',
+  'Oftalmologia': 'oftalmo', 'Neurologia': 'neuro', 'Endocrinologia': 'endo',
+  /* 'Diagnóstico por Imagem' e 'Outro' não têm modelo de consulta */
+};
+window.vtSpecialtyOwnDataIds = function () {
+  const d = (window.VtStore && window.VtStore.getData()) || {};
+  const ids = new Set();
+  const ccm = d.customConsultModels || {};
+  (ccm.extra || []).forEach((m) => { if (m && m.id) ids.add(m.id); });
+  Object.keys(ccm.overrides || {}).forEach((id) => ids.add(id));
+  /* tipos de consulta GRAVADOS na conta (a lista em data.consultTypes
+     só existe depois que o usuário salvou tipos; sem ela, o app cai
+     nos padrões de fábrica, que não são dado próprio) */
+  if (Array.isArray(d.consultTypes)) d.consultTypes.forEach((t) => { if (t && t.model) ids.add(t.model); });
+  ids.delete('livre');
+  return Array.from(ids);
+};
+window.vtEnabledSpecialtyIds = function () {
+  const all = (window.vtConsultModels ? window.vtConsultModels() : []).map((m) => m.id).filter((id) => id !== 'livre');
+  const d = (window.VtStore && window.VtStore.getData()) || {};
+  const gravado = d.customConsultModels && d.customConsultModels.enabledIds;
+  if (Array.isArray(gravado)) return all.filter((id) => gravado.indexOf(id) >= 0);
+  const ob = window.vtOnboardingSpecialties ? window.vtOnboardingSpecialties() : null;
+  if (ob && ob.length) return all.filter((id) => ob.indexOf(id) >= 0);
+  const own = new Set(window.vtSpecialtyOwnDataIds ? window.vtSpecialtyOwnDataIds() : []);
+  try {
+    const u = window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser();
+    const mid = u && window.VT_SPECIALTY_SIGNUP_MODELS[u.specialty];
+    if (mid) own.add(mid);
+  } catch (e) {}
+  return all.filter((id) => own.has(id));
+};
+window.vtSpecialtyEnabled = function (id) {
+  if (id === 'livre') return true;
+  return window.vtEnabledSpecialtyIds().indexOf(id) >= 0;
+};
+window.vtSetSpecialtyEnabled = function (id, on) {
+  if (!id || id === 'livre' || !window.VtStore) return;
+  const cur = window.vtEnabledSpecialtyIds();
+  const next = on ? cur.concat([id]) : cur.filter((x) => x !== id);
+  const order = (window.vtConsultModels ? window.vtConsultModels() : []).map((m) => m.id);
+  const sorted = order.filter((x) => next.indexOf(x) >= 0);
+  const d = window.VtStore.getData() || {};
+  const ccm = Object.assign({}, d.customConsultModels || {});
+  ccm.enabledIds = sorted;
+  window.VtStore.setData({ customConsultModels: ccm });
+};
+/* lista da ESCOLHA de consulta nova: só especialidades ligadas +
+   o Modelo Livre (sempre disponível, como hoje) */
+window.vtEnabledConsultModels = function (list) {
+  const src = Array.isArray(list) ? list : (window.vtConsultModels ? window.vtConsultModels() : []);
+  const en = window.vtEnabledSpecialtyIds();
+  return src.filter((m) => m.id === 'livre' || en.indexOf(m.id) >= 0);
+};
 /* veterinário logado no sistema */
 window.vtCurrentVet = function () {
   try { const u = window.VtStore && window.VtStore.currentUser && window.VtStore.currentUser(); if (u && (u.name || u.nome)) return (u.name || u.nome).replace(/^M\.?V\.?\s*/i, ''); } catch (e) {}
@@ -5302,11 +5382,19 @@ function EspecialidadesConsultasTab() {
     if (m) setIdForm({ label: m.label, desc: m.desc || '', icon: m.icon || 'stethoscope', color: m.color || '#14a8a0' });
   }, [sel]);
 
-  /* especialidades exibidas no atendimento (marca do onboarding) —
-     o mesmo card que vivia na aba Especialidades */
-  const obCfg = window.vtOnboardingCfg ? window.vtOnboardingCfg() : null;
-  const [obSel, setObSel] = vtUseState(() => (obCfg && Array.isArray(obCfg.specialties)) ? obCfg.specialties.slice() : []);
-  const toggleOb = (id) => { const next = obSel.indexOf(id) >= 0 ? obSel.filter((x) => x !== id) : [...obSel, id]; setObSel(next); if (window.vtOnboardingSaveCfg) window.vtOnboardingSaveCfg({ specialties: next }); };
+  /* p84: liga/desliga por especialidade — a chave de cada linha da
+     lista. O cartão "Especialidades exibidas no atendimento" (p41)
+     saiu: ele era a MESMA configuração por outro controle (e só
+     existia para contas com a marca do onboarding). Agora a chave
+     na própria especialidade é o controle único, para qualquer
+     conta; a seleção do primeiro acesso segue valendo como o
+     conjunto inicial (vtEnabledSpecialtyIds), sem ser regravada. */
+  const [enabledIds, setEnabledIds] = vtUseState(() => (window.vtEnabledSpecialtyIds ? window.vtEnabledSpecialtyIds() : []));
+  const toggleSpec = (id) => {
+    if (!window.vtSetSpecialtyEnabled) return;
+    window.vtSetSpecialtyEnabled(id, enabledIds.indexOf(id) < 0);
+    setEnabledIds(window.vtEnabledSpecialtyIds ? window.vtEnabledSpecialtyIds() : []);
+  };
 
   const openNew = () => { setNewMode(true); setSel('__new__'); setIdForm({ label: '', desc: '', icon: 'stethoscope', color: '#14a8a0' }); };
   const pickModel = (id) => { setNewMode(false); setSel(id); };
@@ -5499,34 +5587,35 @@ function EspecialidadesConsultasTab() {
               const c = m.color || '#14a8a0';
               const on = !newMode && sel === m.id;
               const n = rows.filter((r) => !r.deleted && r.model === m.id).length;
+              const ligada = m.id === 'livre' || enabledIds.indexOf(m.id) >= 0;
               return (
-                <button key={m.id} onClick={() => pickModel(m.id)} style={{ textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `2px solid ${on ? c : 'var(--line)'}`, background: on ? `${c}0c` : 'var(--card)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {(window.VT_SPECIALTY_ICONS && window.VT_SPECIALTY_ICONS[m.id]) ? (
-                    <img src={window.VT_SPECIALTY_ICONS[m.id]} alt="" style={{ width: 34, height: 34, borderRadius: 9, flexShrink: 0, border: '1px solid var(--line)' }} />
-                  ) : (
-                  <span style={{ width: 34, height: 34, borderRadius: 9, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <VtIcon name={m.icon || 'stethoscope'} size={17} style={{ color: c }} />
-                  </span>
-                  )}
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <b style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)', display: 'block' }}>{m.label}</b>
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>{n} tipo{n !== 1 ? 's' : ''} de consulta</span>
-                  </span>
-                </button>
+                <div key={m.id} style={{ borderRadius: 12, border: `2px solid ${on ? c : 'var(--line)'}`, background: on ? `${c}0c` : 'var(--card)', display: 'flex', alignItems: 'stretch', overflow: 'hidden' }}>
+                  <button onClick={() => pickModel(m.id)} style={{ textAlign: 'left', padding: '11px 4px 11px 13px', border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, fontFamily: 'inherit' }}>
+                    {(window.VT_SPECIALTY_ICONS && window.VT_SPECIALTY_ICONS[m.id]) ? (
+                      <img src={window.VT_SPECIALTY_ICONS[m.id]} alt="" style={{ width: 34, height: 34, borderRadius: 9, flexShrink: 0, border: '1px solid var(--line)', opacity: ligada ? 1 : 0.4 }} />
+                    ) : (
+                    <span style={{ width: 34, height: 34, borderRadius: 9, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, opacity: ligada ? 1 : 0.4 }}>
+                      <VtIcon name={m.icon || 'stethoscope'} size={17} style={{ color: c }} />
+                    </span>
+                    )}
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <b style={{ fontSize: 13.5, fontWeight: 700, color: ligada ? 'var(--ink)' : 'var(--muted)', display: 'block' }}>{m.label}</b>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>{m.id === 'livre' ? 'sempre disponível no atendimento' : `${n} tipo${n !== 1 ? 's' : ''} de consulta${ligada ? '' : ' · desligada'}`}</span>
+                    </span>
+                  </button>
+                  {m.id !== 'livre' ? (
+                    <button role="switch" aria-checked={ligada} aria-label={`Exibir ${m.label} no atendimento`} title={ligada ? 'Ligada no atendimento — clique para desligar' : 'Desligada no atendimento — clique para ligar'} onClick={() => toggleSpec(m.id)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0 12px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                      <span style={{ width: 36, height: 21, borderRadius: 999, background: ligada ? c : 'var(--line)', position: 'relative', transition: 'background 0.15s', flexShrink: 0 }}>
+                        <span style={{ position: 'absolute', top: 3, left: ligada ? 18 : 3, width: 15, height: 15, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', transition: 'left 0.15s' }} />
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
               );
             })}
           </div>
+          <p className="vt-muted" style={{ margin: '10px 2px 0', fontSize: 11.5, lineHeight: 1.45 }}>A chave é o liga/desliga da especialidade no <b>atendimento</b>: desligada, ela não aparece na escolha da consulta nova — e, com uma só ligada, a consulta entra direto nela. Desligar não apaga tipos, modelos nem históricos.</p>
           <button className="pr-addrow" onClick={openNew} style={{ marginTop: 10 }}><VtIcon name="plus" size={14} /> Nova especialidade</button>
-
-          {obCfg ? (
-            <div className="vt-card vt-sec" style={{ marginTop: 16 }}>
-              <h3 className="vt-sec-title" style={{ marginTop: 0, fontSize: 13 }}>Especialidades exibidas no atendimento</h3>
-              <p className="vt-muted" style={{ margin: '4px 0 10px', fontSize: 12 }}>Definidas no assistente de primeiro acesso. O seletor de modelo de consulta do atendimento mostra somente as marcadas (o Modelo Livre fica sempre disponível).</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {models.filter((m) => m.id !== 'livre').map((m) => { const on = obSel.indexOf(m.id) >= 0; return (<button key={m.id} className={`pr-check${on ? ' on' : ''}`} onClick={() => toggleOb(m.id)}><span className="pr-check-box" style={on ? { background: 'var(--teal)', borderColor: 'var(--teal)' } : null}>{on ? '✓' : ''}</span>{m.label}</button>); })}
-              </div>
-            </div>
-          ) : null}
         </div>
 
         {/* ── painel da especialidade selecionada ── */}
