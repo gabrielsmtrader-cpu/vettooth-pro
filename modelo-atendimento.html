@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VetTooth Pro — Modelo de Design · Atendimento</title>
+<style>
+:root{
+  --teal:#0f766e; --teal-2:#14a8a0; --teal-soft:#e6f5f3; --teal-ink:#0b3f3a;
+  --gold:#c19a3d; --gold-2:#e7c877; --gold-soft:#faf3df;
+  --ink:#12242e; --muted:#5f7484; --faint:#8ba0ae;
+  --bg:#f3f7f7; --card:#ffffff; --line:#e2ebec; --line-2:#eef3f3;
+  --red:#d64545; --red-soft:#fdecec; --amber:#b97d10; --amber-soft:#fdf3e0;
+  --green:#1d9e75; --green-soft:#e5f6ef; --violet:#7c3aed; --violet-soft:#ede9fe;
+  --blue:#2563eb; --blue-soft:#dbeafe; --cyan:#0891b2; --cyan-soft:#e0f2fe; --slate:#475569; --slate-soft:#f1f5f9;
+  --r:16px; --r-s:11px;
+  --sh:0 1px 2px rgba(16,42,52,.05),0 8px 24px -12px rgba(16,42,52,.12);
+  --sh-lg:0 24px 60px -18px rgba(11,63,58,.35);
+  --font:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:15px;color:var(--ink)}
+a{color:var(--teal)}
+/* ---------- etiqueta do modelo ---------- */
+.model-tag{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:200;background:var(--teal-ink);color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:8px 16px;border-radius:999px;box-shadow:var(--sh-lg);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+.model-tag b{color:var(--gold-2)}
+/* ---------- topbar ---------- */
+.topbar{position:sticky;top:0;z-index:60;background:linear-gradient(120deg,var(--teal-ink),var(--teal) 60%,#0d9488);color:#fff;box-shadow:0 6px 24px -10px rgba(11,63,58,.5)}
+.topbar-in{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+.logo-mark{width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:2px solid var(--gold-2);display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08)}
+.logo-mark svg{width:24px;height:24px}
+.topbar h1{font-size:17px;letter-spacing:.01em}
+.topbar h1 span{color:var(--gold-2)}
+.topbar .sub{font-size:12px;opacity:.85}
+.topbar .sp{flex:1}
+.pill-model{background:var(--gold);color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;padding:5px 11px;border-radius:999px}
+.vet-chip{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);padding:5px 12px 5px 5px;border-radius:999px;font-size:12.5px}
+.vet-chip .av{width:28px;height:28px;border-radius:50%;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px}
+@media(max-width:640px){.vet-chip .who{display:none}.topbar .sub{display:none}}
+/* ---------- layout ---------- */
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 90px}
+/* ---------- cabeçalho do paciente ---------- */
+.pat-head{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.pat-av{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,var(--teal),var(--teal-2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;flex:0 0 64px}
+.pat-main{flex:1;min-width:240px}
+.pat-main h2{font-size:21px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.status-pill{font-size:11px;font-weight:800;letter-spacing:.05em;padding:4px 10px;border-radius:999px;background:var(--amber-soft);color:var(--amber);border:1px solid #f0dcb0}
+.status-pill.fin{background:var(--green-soft);color:var(--green);border-color:#bfe8d8}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.chip{font-size:12px;font-weight:600;background:var(--slate-soft);color:var(--slate);padding:4px 10px;border-radius:999px}
+.chip b{color:var(--ink)}
+.owner-line{font-size:13px;color:var(--muted);margin-top:8px}
+.owner-line b{color:var(--ink)}
+.alerts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.alert-pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;display:inline-flex;gap:5px;align-items:center}
+.alert-pill.red{background:var(--red-soft);color:var(--red)}
+.alert-pill.amber{background:var(--amber-soft);color:var(--amber)}
+.alert-pill.teal{background:var(--teal-soft);color:var(--teal-ink)}
+.weight-pill{margin-left:auto;text-align:center;background:var(--teal-soft);border:1.5px dashed var(--teal-2);border-radius:14px;padding:9px 16px;cursor:pointer;min-width:104px}
+.weight-pill .w{font-size:20px;font-weight:800;color:var(--teal-ink)}
+.weight-pill .l{font-size:11px;font-weight:700;color:var(--teal);letter-spacing:.05em}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:6px;border-top:1px solid var(--line-2);padding-top:13px}
+/* ---------- botões / campos ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;transition:.15s;background:#fff;color:var(--ink)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:linear-gradient(135deg,var(--teal),#0d9488);color:#fff;box-shadow:0 8px 18px -8px rgba(15,118,110,.55)}
+.btn.gold{background:linear-gradient(135deg,var(--gold),#a87f27);color:#fff}
+.btn.green{background:linear-gradient(135deg,var(--green),#178a66);color:#fff}
+.btn.ghost{border-color:var(--line);background:#fff}
+.btn.ghost:hover{border-color:var(--teal-2);color:var(--teal)}
+.btn.soft{background:var(--teal-soft);color:var(--teal-ink)}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.inp,select.inp,textarea.inp{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;background:#fff;outline:none;transition:.15s}
+.inp:focus{border-color:var(--teal-2);box-shadow:0 0 0 3px rgba(20,168,160,.15)}
+textarea.inp{resize:vertical;min-height:64px}
+.f label{display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:5px}
+.f label .opt{color:var(--faint);font-weight:500}
+.f .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.del-btn{border:none;background:var(--red-soft);color:var(--red);width:30px;height:30px;border-radius:9px;font-size:14px;flex:0 0 30px}
+.add-row{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed var(--teal-2);background:var(--teal-soft);color:var(--teal-ink);font-weight:700;font-size:13px;padding:8px 14px;border-radius:11px;margin-top:10px}
+/* ---------- fluxo (etapas) ---------- */
+.flow{margin-top:16px}
+.flow-title{font-size:12px;font-weight:800;letter-spacing:.09em;color:var(--faint);margin:0 2px 9px}
+.flow-rail{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:thin}
+.fcard{flex:0 0 auto;width:158px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 13px;box-shadow:var(--sh);transition:.15s;position:relative}
+.fcard:hover{border-color:var(--teal-2);transform:translateY(-1px)}
+.fcard.on{border-color:var(--teal);box-shadow:0 0 0 3px rgba(20,168,160,.18)}
+.fcard .ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;margin-bottom:8px}
+.fcard .lb{font-size:13.5px;font-weight:700;line-height:1.25;display:block}
+.fcard .ds{font-size:11.5px;color:var(--muted);display:block;margin-top:3px;line-height:1.3}
+.fcard .bdg{position:absolute;top:9px;right:9px;background:var(--teal);color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.fcard.final{border-color:var(--gold);background:linear-gradient(160deg,#fff,#fdf6e0)}
+.fcard.final.on{box-shadow:0 0 0 3px rgba(193,154,61,.25)}
+.fcard .ext-tag{font-size:10px;font-weight:800;color:var(--teal);letter-spacing:.04em}
+/* ---------- painéis ---------- */
+.panel{margin-top:8px;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.sec-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sec-head h2{font-size:20px}
+.sec-head .sub{color:var(--muted);font-size:13.5px;margin-top:2px}
+.sec-head .sp{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:17px 18px;margin-bottom:14px}
+.card h3{font-size:15px;margin-bottom:11px;display:flex;align-items:center;gap:8px}
+.card h3 .tag{margin-left:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}}
+.tag{font-size:11px;font-weight:800;letter-spacing:.04em;padding:3px 9px;border-radius:999px;background:var(--slate-soft);color:var(--slate);white-space:nowrap}
+.tag.teal{background:var(--teal-soft);color:var(--teal-ink)}
+.tag.amber{background:var(--amber-soft);color:var(--amber)}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.gold{background:var(--gold-soft);color:#8a6d1f}
+.model-note{font-size:12.5px;color:var(--muted);background:var(--gold-soft);border:1px dashed #e3cf8f;border-radius:11px;padding:9px 12px;margin-top:12px}
+.model-note b{color:#8a6d1f}
+/* tiles do resumo */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-bottom:14px}
+@media(max-width:980px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;box-shadow:var(--sh)}
+.tile .l{font-size:11.5px;font-weight:800;letter-spacing:.05em;color:var(--faint);text-transform:uppercase}
+.tile .v{font-size:17px;font-weight:800;margin-top:3px}
+.tile .s{font-size:12.5px;color:var(--muted)}
+/* quick chips / opções */
+.qrow{display:flex;gap:6px;flex-wrap:wrap}
+.qbtn{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600;transition:.12s}
+.qbtn:hover{border-color:var(--teal-2)}
+.qbtn.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.qbtn.on.alt{background:var(--amber);border-color:var(--amber)}
+.qa-item{padding:11px 0;border-bottom:1px solid var(--line-2)}
+.qa-item:last-child{border-bottom:none}
+.qa-item .q{font-size:13.5px;font-weight:700;margin-bottom:7px}
+/* tabelas de linhas editáveis */
+table.lines{width:100%;border-collapse:collapse}
+table.lines th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);text-align:left;padding:6px 8px;border-bottom:1.5px solid var(--line)}
+table.lines td{padding:7px 8px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+table.lines .num{text-align:right}
+table.lines input{border:1.5px solid transparent;border-radius:8px;padding:6px 8px;width:100%;background:transparent;outline:none}
+table.lines input:focus{border-color:var(--teal-2);background:#fff}
+table.lines input.money{text-align:right;font-weight:700}
+.tot-row{display:flex;justify-content:space-between;align-items:center;padding:7px 2px;font-size:14px}
+.tot-row.grand{border-top:2px solid var(--line);margin-top:6px;padding-top:11px;font-size:16px}
+.tot-row .neg{color:var(--red)}
+.tot-row .pos{color:var(--green)}
+/* exames */
+.exam-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:7px}
+.exam-btn{display:flex;gap:8px;align-items:center;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:9px 11px;font-size:13px;font-weight:600;transition:.12s}
+.exam-btn .box{width:19px;height:19px;flex:0 0 19px;border:2px solid #c4d2d6;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.exam-btn.on{border-color:var(--teal);background:var(--teal-soft)}
+.exam-btn.on .box{background:var(--teal);border-color:var(--teal)}
+/* checklist */
+.check-item{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:11px;cursor:pointer;font-size:14px}
+.check-item:hover{background:var(--bg)}
+.check-item input{width:19px;height:19px;accent-color:var(--teal);margin-top:1px;flex:0 0 19px}
+.check-item.done{color:var(--muted)}
+.check-item.done span{text-decoration:line-through}
+/* timeline */
+.tl{position:relative;padding-left:22px}
+.tl:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl-ev{position:relative;padding:9px 0}
+.tl-ev:before{content:"";position:absolute;left:-20px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--teal-2);border:2px solid #fff;box-shadow:0 0 0 2px var(--line)}
+.tl-ev .d{font-size:12px;color:var(--faint);font-weight:700}
+.tl-ev .t{font-weight:700;font-size:14.5px}
+.tl-ev .x{font-size:13px;color:var(--muted)}
+/* documentos / arquivos */
+.file-row{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:13px;padding:11px 14px;margin-bottom:9px;background:#fff;cursor:pointer;transition:.12s}
+.file-row:hover{border-color:var(--teal-2)}
+.file-ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;color:#fff;flex:0 0 38px}
+.file-row b{font-size:14px;display:block}
+.file-row i{font-style:normal;font-size:12.5px;color:var(--muted);display:block}
+.doc-models{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:9px}
+.doc-model{display:flex;gap:11px;align-items:center;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:13px;padding:11px 13px;transition:.12s}
+.doc-model:hover{border-color:var(--gold)}
+.doc-model .ic{width:36px;height:36px;border-radius:10px;background:var(--gold-soft);display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 36px}
+.doc-model b{font-size:13.5px;display:block;line-height:1.3}
+.doc-model i{font-style:normal;font-size:11.5px;color:var(--muted)}
+/* modal de documento */
+.modal-bg{position:fixed;inset:0;background:rgba(9,30,36,.62);z-index:300;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 12px 60px}
+.modal-bg.open{display:flex}
+.doc-shell{width:100%;max-width:820px;animation:fade .18s ease}
+.doc-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.doc-toolbar .t{color:#fff;font-weight:800;font-size:15px;margin-right:auto}
+.doc-page{background:#fff;border-radius:6px;box-shadow:var(--sh-lg);padding:44px 48px 38px;font-size:13.5px;color:#1c2b33;line-height:1.55}
+@media(max-width:640px){.doc-page{padding:26px 20px}}
+.doc-hd{display:flex;gap:14px;align-items:center;padding-bottom:13px}
+.doc-hd .lg{width:46px;height:46px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;flex:0 0 46px}
+.doc-hd b{font-size:16.5px;color:var(--teal-ink)}
+.doc-hd .c1{font-size:12px;color:#47606e;line-height:1.4}
+.doc-rule{height:3px;background:linear-gradient(90deg,var(--teal),var(--gold));border-radius:2px;margin-bottom:18px}
+.doc-title{text-align:center;font-size:17px;font-weight:800;letter-spacing:.05em;margin:6px 0 16px;color:var(--teal-ink)}
+.doc-pat{background:#f2f8f7;border-left:3px solid var(--teal);border-radius:6px;padding:10px 14px;font-size:12.5px;margin-bottom:16px}
+.doc-pat .g{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px}
+@media(max-width:560px){.doc-pat .g{grid-template-columns:1fr}}
+.doc-body{white-space:pre-wrap;font-size:13.5px}
+.doc-body table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.doc-body table th{background:#f2f8f7;text-align:left;padding:7px 9px;border:1px solid #dfe9e8}
+.doc-body table td{padding:7px 9px;border:1px solid #dfe9e8}
+.doc-body table td.n,.doc-body table th.n{text-align:right}
+.doc-signs{display:flex;gap:34px;margin-top:42px;flex-wrap:wrap}
+.doc-sign{flex:1;min-width:200px;text-align:center}
+.doc-sign .ln{border-top:1.5px solid #33454f;margin-top:34px;padding-top:6px;font-size:12.5px}
+.doc-foot{margin-top:26px;padding-top:10px;border-top:1px solid #e4ecec;font-size:11px;color:#7d929e;text-align:center}
+/* odontograma (quadro fiel — desenho não redesenhado) */
+.chart-frame{border:2px dashed #b9cdc9;border-radius:14px;background:#fbfdfe;padding:16px}
+.chart-frame .cf-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;background:var(--amber-soft);color:var(--amber);padding:4px 10px;border-radius:999px;margin-bottom:12px}
+.arch{margin-bottom:10px}
+.arch .al{font-size:11.5px;font-weight:800;color:var(--faint);letter-spacing:.05em;margin-bottom:5px}
+.teeth{display:flex;gap:3px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+.tooth{flex:1 0 auto;min-width:30px;text-align:center;border:1.5px solid #c9d8d5;border-radius:7px 7px 10px 10px;background:#fff;padding:5px 1px 4px;font-size:10.5px;font-weight:700;color:#47606e;position:relative}
+.tooth small{display:block;font-size:8.5px;font-weight:600;color:#9db4ad}
+.tooth.mark-calc{background:#fdf3e0;border-color:#e3b341}
+.tooth.mark-geng{background:#fdecec;border-color:#e88}
+.tooth.mark-frat{background:#ede9fe;border-color:#a78bfa}
+.tooth.mark-mob{background:#e0f2fe;border-color:#38bdf8}
+/* toast */
+.toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-80px);z-index:400;background:var(--teal-ink);color:#fff;font-size:14px;font-weight:600;padding:12px 20px;border-radius:13px;box-shadow:var(--sh-lg);transition:.25s;max-width:92vw;text-align:center}
+.toast.show{transform:translate(-50%,0)}
+.toast.err{background:#8f2323}
+/* sucesso */
+.success-hero{text-align:center;padding:44px 20px}
+.success-hero .big{width:78px;height:78px;border-radius:50%;background:var(--green-soft);color:var(--green);font-size:38px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+/* roteiro */
+.roteiro li{margin:0 0 7px 18px;font-size:14px}
+.roteiro li b{color:var(--teal-ink)}
+.kbd{background:var(--slate-soft);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:12.5px;font-weight:700}
+/* impressão: só o documento */
+#printRoot{display:none}
+@media print{
+  body>*{display:none !important}
+  #printRoot{display:block !important}
+  #printRoot .doc-page{box-shadow:none;border-radius:0;padding:10mm}
+  @page{margin:12mm}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <div class="logo-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3C8 3 5.5 5.2 5.5 8.6c0 2 .9 3.4 1.5 5.2.5 1.6.8 4.2 1.2 5.9.2 1 1.4 1.1 1.8.2.5-1.1.8-3 2-3s1.5 1.9 2 3c.4.9 1.6.8 1.8-.2.4-1.7.7-4.3 1.2-5.9.6-1.8 1.5-3.2 1.5-5.2C18.5 5.2 16 3 12 3Z" fill="#e7c877"/></svg></div>
+  <div>
+    <h1>VetTooth <span>Pro</span></h1>
+    <div class="sub">Dentalis Vet — Odontologia Veterinária</div>
+  </div>
+  <div class="sp"></div>
+  <span class="pill-model">MODELO DE DESIGN</span>
+  <div class="vet-chip"><span class="av">GM</span><span class="who"><b>Dr. Gabriel Martinez</b><br><span style="opacity:.8">Odontologia Veterinária</span></span></div>
+</div></div>
+
+<div class="wrap" id="app"></div>
+
+<div class="modal-bg" id="docModal"><div class="doc-shell" id="docShell"></div></div>
+<div id="printRoot"></div>
+<div class="toast" id="toast"></div>
+<div class="model-tag">MODELO DE DESIGN — <b>dados de demonstração, nada é salvo</b></div>
+
+<script>
+/* =====================================================================
+   MODELO DE DESIGN — ATENDIMENTO (VetTooth Pro)
+   Estado local de demonstração. Nada é salvo, nada sai desta página.
+   ===================================================================== */
+const money = (n) => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const CLINIC = { name: 'Dentalis Vet — Odontologia Veterinária', addr: 'Mairiporã/SP · atendimento em clínicas parceiras', phone: '(11) 94702-3739', email: 'contato@dentalisvet.com.br', insta: '@martinez.vetodonto' };
+const VET = { name: 'Gabriel Martinez', crmv: 'CRMV-SP 43.333', esp: 'Odontologia Veterinária' };
+const P = { name: 'Thor', species: 'Cão', breed: 'SRD', sex: 'Macho', neutered: true, age: '6 anos', weight: 12.4, chip: '985112003456789', color: 'Caramelo',
+  owner: 'Maria Clara Souza', cpf: '321.456.789-00', phone: '(11) 98765-4321', addr: 'Rua das Hortênsias, 123 — Mairiporã/SP' };
+const TODAY = '20/12/2026';
+
+const S = {
+  tab: 'resumo', procSub: null, cirSub: null, finalized: false,
+  at: { type: 'Consulta Odontológica', date: TODAY, time: '14:00', local: 'Clínica parceira — Brooklin, São Paulo/SP', vet: 'Dr. Gabriel Martinez', status: 'Em andamento' },
+  consulta: {
+    model: 'odonto',
+    queixa: 'Mau hálito há cerca de 2 meses e tártaro visível nos dentes do fundo. Come normalmente, mas mastiga mais de um lado.',
+    medicacoesUso: 'Nenhuma medicação em uso.',
+    anamnese: { inicio: 'Há 1 semana', evolucao: 'Progressivo', alimentacao: 'Ração seca', hidrica: 'Normal', urina: 'Normal', fezes: 'Normais', contato: 'Sim', vacinacao: 'Em dia', vermifugacao: 'Em dia', ectoparasita: 'Em dia' },
+    exame: { temp: '38,7', fc: '96', fr: '24', peso: '12,4', ecc: '5', mucosas: 'Róseas', tpc: '< 2', hidratacao: 'Normal', pulso: 'Forte', dor: '2', mental: 'Alerta', locomocao: 'Normal' },
+    sistemas: { Oral: ['alterado', 'Cálculo dentário generalizado, gengivite moderada em 108/208, retração gengival em 404.'], Cardiovascular: ['normal', ''], Respiratório: ['normal', ''], Digestório: ['normal', ''], Urinário: ['normal', ''], Locomotor: ['normal', ''], Neurológico: ['normal', ''], Tegumentar: ['normal', ''], Reprodutivo: ['normal', ''], Oftálmico: ['normal', ''], Auditivo: ['normal', ''] },
+    diag: { principal: 'Doença periodontal grau II', secundarios: 'Gengivite moderada', diferencial: 'Reabsorção dentária (a confirmar na radiografia)', obs: 'Indicado tratamento periodontal sob anestesia geral inalatória, com radiografia odontológica intraoral.' },
+  },
+  vitals: [
+    { data: '20/12/2026 14:05', peso: '12,4', temp: '38,7', fc: '96', fr: '24', autor: 'Dr. Gabriel' },
+    { data: '12/12/2026 10:20', peso: '12,6', temp: '38,5', fc: '92', fr: '22', autor: 'Dr. Gabriel' },
+  ],
+  odonto: {
+    marks: { '108': ['Cálculo grau III', 'Gengivite'], '208': ['Cálculo grau II', 'Gengivite'], '309': ['Mobilidade grau I'], '404': ['Retração gengival', 'Furca grau I'], '204': ['Cálculo grau I'] },
+    notas: 'Radiografia odontológica indicada para 108/208 (avaliação de perda óssea) e 404 (furca).',
+  },
+  procedimentos: [
+    { nome: 'Profilaxia Oral', tempo: '1h30', valor: 989.99, custo: 63.40, kit: 'Kit procedimento (R$ 45,59) + insumos' },
+  ],
+  medicamentos: [
+    { nome: 'Meloxicam 0,2%', item: 'Meloxicam 0,2% — frasco', dose: '0,1 mg/kg', via: 'VO', qtd: 1, valor: 18.00, custo: 6.20 },
+  ],
+  vacinas: [
+    { tipo: 'Antirrábica', marca: 'Rabivac', lote: 'L2026-118', validade: '08/2027', valor: 90.00, custo: 32.00, proxima: '20/12/2027', protocolo: 'Anual (12 meses)' },
+  ],
+  examesSel: ['Hemograma completo', 'Perfil Renal 1 (ureia, creatinina)', 'Perfil Hepático (ALT, AST, FA, GGT, bilirrubinas)', 'Coagulograma (TTPA)', 'Radiografia odontológica'],
+  exameMotivos: ['Avaliação pré-anestésica — tratamento periodontal sob anestesia geral'],
+  exameInstrucoes: 'Jejum de 8h no dia do procedimento. Resultados no retorno em 15 dias.',
+  exameObs: {},
+  rx: {
+    tipo: 'comum', numero: '001/2026',
+    itens: [
+      { med: 'Meloxicam 0,2%', dose: '0,1 mg/kg', via: 'VO', freq: '1x ao dia', dur: '5 dias' },
+      { med: 'Amoxicilina + Clavulanato 250 mg', dose: '20 mg/kg', via: 'VO', freq: '12/12h', dur: '7 dias' },
+      { med: 'Clorexidina 0,12% (solução bucal)', dose: 'Tópico', via: 'Tópica', freq: '12/12h', dur: '14 dias' },
+    ],
+    instrucoes: 'Administrar as medicações junto com alimento. Retorno em 15 dias para reavaliação e remoção de pontos, se houver.',
+  },
+  orcamento: { taxa: 0, desconto: 0, aprovado: false, convertido: false, salvo: false },
+  cirurgias: [
+    { procedimento: 'Tratamento periodontal grau II', data: TODAY, equipe: 'Dr. Gabriel Martinez · Dra. Giovanna Nunes (anestesia)', anestesia: 'Geral inalatória', duracao: '1h40', descricao: 'Profilaxia completa, raspagem supra e subgengival, polimento e radiografia odontológica.', posop: 'Repouso 24h, alimentação pastosa por 3 dias, retorno em 15 dias.', valor: 0, custo: 0 },
+  ],
+  internacoes: [],
+  anestesia: {
+    anestesista: 'Dra. Giovanna Nunes', cirurgiao: 'Dr. Gabriel Martinez', procedimento: 'Tratamento periodontal grau II', duracao: '1h40', asa: 'ASA II', tipoAne: 'Geral inalatória',
+    pre: [true, true, true, true, true, true, true, true, true, true],
+    vitais: [
+      { t: '0', fc: '98', fr: '18', temp: '38,6', spo2: '99', pa: '118/74', obs: 'Indução' },
+      { t: '15', fc: '92', fr: '14', temp: '38,2', spo2: '99', pa: '112/70', obs: '' },
+      { t: '30', fc: '90', fr: '12', temp: '37,9', spo2: '98', pa: '110/68', obs: 'Manutenção estável' },
+    ],
+    farmacos: [
+      { nome: 'Metadona', dose: '0,2 mg/kg', via: 'IM', horario: '13:40', obs: 'Pré-medicação' },
+      { nome: 'Propofol', dose: '4 mg/kg', via: 'IV', horario: '13:55', obs: 'Indução' },
+      { nome: 'Isoflurano', dose: '1,5–2%', via: 'Inalatória', horario: '14:00', obs: 'Manutenção' },
+      { nome: 'Meloxicam 0,2%', dose: '0,1 mg/kg', via: 'SC', horario: '15:35', obs: 'Pós-op imediato' },
+    ],
+    pos: [true, true, true, true, true, false, false, false],
+    intercorrencias: 'Sem intercorrências. Recuperação anestésica tranquila, extubação às 15:42.',
+    obsGeral: 'Monitoração multiparamétrica contínua (ECG, SpO2, capnografia, PANI).',
+    assinado: false,
+  },
+  documentos: [
+    { id: 'd1', tipo: 'Termo para Realização de Procedimentos Anestésicos', date: TODAY },
+    { id: 'd2', tipo: 'Solicitação de exames', date: TODAY },
+  ],
+  anexos: [
+    { nome: 'radiografia-odontologica-108.jpg', info: 'Imagem · 1,2 MB · ' + TODAY, cor: '#0891b2', ext: 'JPG' },
+    { nome: 'hemograma-thor-20-12.pdf', info: 'Documento · 340 KB · ' + TODAY, cor: '#e0533c', ext: 'PDF' },
+  ],
+  fin: { desconto: 0, pago: true, forma: 'pix', parcelas: 1, dataPag: '2026-12-20', obs: '', taxaPct: 0, retorno: '06/01/2027' },
+  desloc: { km: 46, pedagio: 0, estacionamento: 0 },
+  historico: [
+    { data: '20/12/2026', cat: 'Consultas', titulo: 'Consulta Odontológica — clínica parceira (Brooklin)', texto: 'Queixa de halitose e cálculo dentário. Indicado tratamento periodontal sob anestesia.', valor: '' },
+    { data: '12/12/2026', cat: 'Pesagens', titulo: 'Pesagem — 12,6 kg', texto: 'ECC 5/9.', valor: '' },
+    { data: '03/10/2026', cat: 'Vacinas', titulo: 'V10 / V8 (Polivalente) — dose anual', texto: 'Lote V10-8841 · próxima dose 03/10/2027.', valor: 'R$ 120,00' },
+    { data: '15/08/2026', cat: 'Consultas', titulo: 'Consulta — Clínica Geral', texto: 'Check-up anual. Sem alterações clínicas.', valor: 'R$ 310,00' },
+    { data: '22/05/2026', cat: 'Procedimentos', titulo: 'Limpeza de tártaro (sem anestesia) — avaliação', texto: 'Responsável orientado sobre a necessidade de tratamento sob anestesia.', valor: 'R$ 180,00' },
+  ],
+  vendas: [],
+  retornos: [ { data: '06/01/2027', tipo: 'Retorno pós-procedimento (15 dias)', status: 'previsto' } ],
+  agInterno: [],
+};
+
+const ANAMNESE_Q = [
+  ['inicio', 'Início dos sintomas', ['Hoje', 'Há 2–3 dias', 'Há 1 semana', '+ de 1 mês']],
+  ['evolucao', 'Tempo / evolução', ['Agudo', 'Progressivo', 'Crônico', 'Intermitente']],
+  ['alimentacao', 'Alimentação', ['Ração seca', 'Ração úmida', 'Natural', 'Mista', 'Pasto/feno']],
+  ['hidrica', 'Ingestão hídrica', ['Normal', 'Aumentada', 'Reduzida']],
+  ['urina', 'Urina', ['Normal', 'Aumentada', 'Reduzida', 'Com sangue']],
+  ['fezes', 'Fezes', ['Normais', 'Diarreia', 'Ressecadas', 'Com sangue']],
+  ['contato', 'Contato com outros animais', ['Sim', 'Não']],
+  ['vacinacao', 'Vacinação', ['Em dia', 'Atrasada', 'Não vacinado']],
+  ['vermifugacao', 'Vermifugação', ['Em dia', 'Atrasada', 'Nunca']],
+  ['ectoparasita', 'Controle ectoparasitário', ['Em dia', 'Atrasado', 'Nenhum']],
+];
+const EXAM_PARAMS = [
+  ['temp', 'Temperatura', '°C', '38,5'], ['fc', 'Freq. cardíaca', 'bpm', '90'], ['fr', 'Freq. respiratória', 'mpm', '24'],
+  ['peso', 'Peso', 'kg', '0,0'], ['ecc', 'Escore corporal (ECC)', '/9', '5'], ['mucosas', 'Mucosas', '', 'Róseas'],
+  ['tpc', 'TPC', 's', '< 2'], ['hidratacao', 'Hidratação', '', 'Normal'], ['pulso', 'Pulso', '', 'Forte'],
+  ['dor', 'Dor', '/10', '0'], ['mental', 'Estado mental', '', 'Alerta'], ['locomocao', 'Locomoção', '', 'Normal'],
+];
+const SYSTEMS = ['Cardiovascular', 'Respiratório', 'Digestório', 'Urinário', 'Locomotor', 'Neurológico', 'Tegumentar', 'Reprodutivo', 'Oftálmico', 'Auditivo', 'Oral'];
+const CONSULT_MODELS = [
+  ['geral', 'Clínica Geral', 'Avaliação clínica integral e triagem'], ['odonto', 'Odontologia', 'Avaliação periodontal, odontograma e protocolo dental'],
+  ['derma', 'Dermatologia', 'Pele, pelos, anexos e alergias'], ['neuro', 'Neurologia', 'Exame neurológico e neurolocalização'],
+  ['nutri', 'Nutrição', 'ECC, RER/DER e plano alimentar'], ['orto', 'Ortopedia', 'Aparelho locomotor e testes ortopédicos'], ['livre', 'Modelo Livre', 'Consulta personalizada, sem estrutura fixa'],
+];
+const PROC_CATALOG = [
+  { nome: 'Profilaxia Oral', tempo: '1h30', valor: 989.99, custo: 63.40 },
+  { nome: 'Tratamento periodontal grau I', tempo: '1h30', valor: 1150.00, custo: 71.20 },
+  { nome: 'Tratamento periodontal grau II', tempo: '1h40', valor: 1380.00, custo: 78.50 },
+  { nome: 'Tratamento periodontal grau III', tempo: '2h00', valor: 1620.00, custo: 86.90 },
+  { nome: 'Extração dentária simples', tempo: '0h20', valor: 180.00, custo: 12.40 },
+  { nome: 'Radiografia odontológica (por projeção)', tempo: '0h10', valor: 90.00, custo: 4.00 },
+];
+const PROTOCOLOS = [
+  { nome: 'Protocolo — Profilaxia completa', linhas: ['Profilaxia Oral', 'Radiografia odontológica (por projeção)'] },
+  { nome: 'Protocolo — Periodontal II + extração', linhas: ['Tratamento periodontal grau II', 'Extração dentária simples'] },
+];
+const MED_CATALOG = [
+  { nome: 'Meloxicam 0,2%', dose: '0,1 mg/kg', via: 'VO', valor: 18.00, custo: 6.20 },
+  { nome: 'Amoxicilina + Clavulanato 250 mg', dose: '20 mg/kg', via: 'VO', valor: 64.00, custo: 31.50 },
+  { nome: 'Dipirona 500 mg/mL', dose: '25 mg/kg', via: 'VO', valor: 22.00, custo: 7.80 },
+  { nome: 'Gabapentina 100 mg', dose: '10 mg/kg', via: 'VO', valor: 38.00, custo: 15.00 },
+  { nome: 'Clorexidina 0,12% (solução bucal)', dose: 'Tópico', via: 'Tópica', valor: 42.00, custo: 18.00 },
+];
+const VAC_CATALOG_CAO = [
+  ['V10 / V8 (Polivalente)', 'Anual (12 meses)'], ['Antirrábica', 'Anual (12 meses)'], ['Tosse dos canis (Bordetella)', 'Anual (12 meses)'],
+  ['Giárdia', 'Série filhote — reforço 21–30 dias'], ['Leishmaniose', 'Série filhote — reforço 21–30 dias'], ['Gripe canina (Influenza)', 'Série filhote — reforço 21–30 dias'],
+];
+const EXAM_CAT = [
+  ['Hematologia', ['Hemograma completo', 'Teste de Compatibilidade Sanguínea', 'Pesquisa de Hematozoários', 'Coagulograma (TTPA)', 'Tempo de Protrombina (TP)', 'Tipagem sanguínea cães (DEA 1.1)']],
+  ['Bioquímico', ['Perfil Bioquímico Completo', 'Perfil Renal 1 (ureia, creatinina)', 'Perfil Renal 2 (ureia, creatinina, eletrólitos)', 'Perfil Hepático (ALT, AST, FA, GGT, bilirrubinas)', 'Eletrólitos (Na, K, Cl)', 'Ureia', 'Creatinina', 'Glicose / Glicemia', 'Colesterol', 'Proteínas totais e albumina', 'ALT (TGP)', 'AST (TGO)', 'Fosfatase alcalina (FA)', 'GGT', 'Frutosamina', 'Cálcio', 'Fósforo']],
+  ['Urina e Fezes', ['Urinálise (EAS / Urina tipo I)', 'Relação Proteína/Creatinina urinária (UPC)', 'Coproparasitológico', 'Coprológico funcional', 'Pesquisa de sangue oculto nas fezes']],
+  ['Imunologia / Testes rápidos', ['FIV / FeLV (Elisa - snap)', 'Cinomose (Elisa)', 'Parvovirose / Coronavirose (Elisa)', 'Leishmaniose (Elisa / IFI)', 'Snap 4Dx (Erliquiose, Anaplasmose, Borreliose, Dirofilariose)', 'Giardia sp (Elisa - snap)']],
+  ['Hormônios / Endocrinologia', ['T4 livre', 'T4 total', 'TSH', 'Cortisol', 'Teste de estimulação com ACTH', 'Progesterona', 'Insulina']],
+  ['Imagem', ['Radiografia (sem contraste)', 'Radiografia odontológica', 'Ultrassonografia abdominal', 'Ecocardiograma (Ecodopplercardiograma)', 'Tomografia (sem contraste)', 'Ressonância magnética']],
+  ['Cardiologia', ['Eletrocardiograma (ECG)', 'Pressão Arterial', 'Ecodopplercardiograma']],
+  ['Citologia / Patologia', ['Citologia — pele', 'Citologia — ouvido', 'PAAF (punção aspirativa de agulha fina)', 'Histopatológico (biópsia)']],
+  ['Microbiologia', ['Cultura e antibiograma (bactérias aeróbicas)', 'Cultura para fungos (dermatofitose)']],
+];
+const EXAM_PRESETS = [
+  ['Pré-operatório / anestésico', ['Hemograma completo', 'Perfil Renal 1 (ureia, creatinina)', 'Perfil Hepático (ALT, AST, FA, GGT, bilirrubinas)', 'Proteínas totais e albumina', 'Eletrocardiograma (ECG)', 'Coagulograma (TTPA)']],
+  ['Pré-dental (odontologia)', ['Hemograma completo', 'Perfil Renal 1 (ureia, creatinina)', 'Perfil Hepático (ALT, AST, FA, GGT, bilirrubinas)', 'Coagulograma (TTPA)', 'Radiografia odontológica']],
+  ['Check-up geriátrico', ['Hemograma completo', 'Perfil Bioquímico Completo', 'Urinálise (EAS / Urina tipo I)', 'T4 livre', 'Pressão Arterial', 'Ultrassonografia abdominal']],
+  ['Perfil renal', ['Perfil Renal 1 (ureia, creatinina)', 'Urinálise (EAS / Urina tipo I)', 'Relação Proteína/Creatinina urinária (UPC)', 'Eletrólitos (Na, K, Cl)', 'Pressão Arterial']],
+];
+const ANE_PRE = ['Jejum alimentar confirmado (mínimo 6h)', 'Jejum hídrico confirmado (mínimo 2h)', 'Exame físico pré-anestésico realizado', 'FC, FR, Temp, SpO2 registrados', 'Peso atualizado', 'Acesso venoso estabelecido', 'Pré-medicação anestésica administrada', 'Material de emergência disponível', 'Monitor multiparamétrico ligado', 'Consentimento informado assinado'];
+const ANE_POS = ['Extubação realizada com segurança', 'Reflexo de deglutição presente', 'Temperatura corporal monitorada', 'Dor pós-operatória avaliada', 'Analgesia pós-op administrada', 'Tutor orientado sobre cuidados em casa', 'Prescrição entregue ao tutor', 'Retorno agendado'];
+const RX_TIPOS = {
+  comum: { label: 'Receituário Simples', vias: '1 via', validade: 'Sem prazo específico', assinatura: 'Assinatura Eletrônica Avançada (Gov.br prata/ouro)' },
+  antimicrobiano: { label: 'Antimicrobiano', vias: '2 vias — 1ª retida na farmácia', validade: 'Válido por 10 dias', assinatura: 'Assinatura Eletrônica Avançada (Gov.br prata/ouro)' },
+  controlada: { label: 'Controle Especial (NRV)', vias: '2 vias · numeração controlada', validade: 'Válido por 30 dias', assinatura: 'Assinatura Eletrônica Qualificada (ICP-Brasil)' },
+  manipulado: { label: 'Manipulado', vias: '1 via', validade: 'Sem prazo específico', assinatura: 'Assinatura Eletrônica Avançada (Gov.br prata/ouro)' },
+};
+const DOC_MODELS = ['Atestado de saúde', 'Atestado de sanidade', 'Atestado Sanitário', 'Atestado de Vacinação', 'Atestado de repouso', 'Atestado de Encaminhamento', 'Atestado de óbito', 'Termo de consentimento', 'Termo para Realização de Exames', 'Termo para Realização de Procedimentos Anestésicos', 'Termo para Realização de Procedimentos Cirúrgicos', 'Termo para Realização de Procedimentos Terapêuticos de Risco', 'Termo de Internação e Tratamento Clínico ou Pós-Cirúrgico', 'Termo de Consentimento para Telemedicina Veterinária', 'Termo de responsabilidade', 'Termo de Óbito', 'Termo para Realização de Eutanásia', 'Termo para Retirada sem Alta Médica', '— Documento em Branco —'];
+
+let toastTimer = null;
+function toast(msg, err) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3400);
+}
+function go(tab) { S.tab = tab; S.procSub = null; S.cirSub = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function doseCalc(doseStr) {
+  const m = String(doseStr || '').match(/([\d.,]+)\s*mg\/kg/i);
+  if (!m) return '';
+  const per = parseFloat(m[1].replace(',', '.'));
+  const total = per * P.weight;
+  return 'Dose p/ ' + String(P.weight).replace('.', ',') + ' kg: ' + (Math.round(total * 100) / 100).toLocaleString('pt-BR') + ' mg';
+}
+function orcItems() { return S.procedimentos.map((p) => ({ tipo: 'Procedimento', nome: p.nome, qtd: 1, valor: p.valor, custo: p.custo })); }
+function orcTotals() {
+  const items = orcItems();
+  const sub = items.reduce((s, i) => s + i.valor * i.qtd, 0);
+  const total = Math.max(0, sub + (Number(S.orcamento.taxa) || 0) - (Number(S.orcamento.desconto) || 0));
+  return { items, sub, total };
+}
+function chargeItems() {
+  const items = [{ tipo: 'Consulta', nome: S.at.type, valor: 380.00, custo: 0 }];
+  const orcAgg = S.orcamento.aprovado && !S.orcamento.convertido;
+  if (orcAgg) {
+    const t = orcTotals();
+    items.push({ tipo: 'Orçamento aprovado', nome: 'Orçamento aprovado (líquido) — detalhe no documento do orçamento', valor: t.total, custo: t.items.reduce((s, i) => s + i.custo * i.qtd, 0) });
+  } else {
+    S.procedimentos.forEach((p) => items.push({ tipo: 'Procedimento', nome: p.nome, valor: p.valor, custo: p.custo }));
+  }
+  S.medicamentos.forEach((m) => items.push({ tipo: 'Medicamento', nome: m.nome + (m.dose ? ' · ' + m.dose : '') + (m.qtd ? ' ×' + m.qtd : ''), valor: m.valor * (m.qtd || 1), custo: m.custo * (m.qtd || 1) }));
+  S.cirurgias.forEach((c) => { if (c.valor > 0) items.push({ tipo: 'Cirurgia', nome: c.procedimento, valor: c.valor, custo: c.custo }); });
+  S.internacoes.forEach((n) => items.push({ tipo: 'Internação', nome: n.motivo + ' · ' + n.dias + ' dia(s)', valor: n.valor, custo: n.custo }));
+  S.examesSel.forEach((e) => items.push({ tipo: 'Exame', nome: e, valor: 0, custo: 0 }));
+  S.vacinas.forEach((v) => items.push({ tipo: 'Vacina aplicada', nome: v.tipo + (v.lote ? ' · lote ' + v.lote : ''), valor: v.valor, custo: v.custo }));
+  return items;
+}
+
+/* ================= DOCUMENTOS — modelos (textos do app, com os dados do caso) ================= */
+function dctx() { return { p: P, tutor: P.owner, vet: VET, clinic: CLINIC, date: TODAY }; }
+const DOC_TEMPLATES = {
+  'Atestado de saúde': (c) => `ATESTADO DE SAÚDE\n\nAtesto, para os devidos fins, que o animal ${c.p.name} (espécie ${c.p.species}, raça ${c.p.breed}, sexo ${c.p.sex}), de propriedade de ${c.tutor}, foi submetido a exame clínico nesta data e encontra-se em bom estado geral de saúde, apto para as atividades a que se destina.\n\nObservações: ___________________________________________\n\n${c.clinic.addr}\nData: ${c.date}`,
+  'Atestado de sanidade': (c) => `ATESTADO DE SANIDADE\n\nAtesto que o animal ${c.p.name} (${c.p.species} · ${c.p.breed}), de propriedade de ${c.tutor}, encontra-se clinicamente sadio, sem sinais de doença infectocontagiosa no momento do exame.\n\nData: ${c.date}`,
+  'Atestado de repouso': (c) => `ATESTADO DE REPOUSO\n\nAtesto que o animal ${c.p.name} (${c.p.species} · ${c.p.breed}), de propriedade de ${c.tutor}, necessita de repouso pelo período de ___ dias, a contar de ${c.date}, devendo ser afastado de atividades físicas, exercícios e esforços durante este período.\n\nMotivo: ___________________________________________\nObservações: ___________________________________________\n\nData: ${c.date}`,
+  'Atestado de óbito': (c) => `ATESTADO DE ÓBITO\n\nAtesto o óbito do animal ${c.p.name} (${c.p.species} · ${c.p.breed}), de propriedade de ${c.tutor}, ocorrido em ___/___/______.\n\nCausa provável: ___________________________________________\n\nData: ${c.date}`,
+  'Atestado Sanitário': (c) => `ATESTADO SANITÁRIO\n\nEu, M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, atesto para os devidos fins que o animal abaixo identificado foi submetido a exame clínico nesta data e encontra-se em condições sanitárias adequadas.\n\nIDENTIFICAÇÃO DO ANIMAL:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nPelagem/Cor: ${c.p.color} | Idade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg\nMicrochip/Tatuagem: ${c.p.chip}\n\nPROPRIETÁRIO/RESPONSÁVEL:\nNome: ${c.tutor}\nCPF/CNPJ: ${c.p.cpf}\nEndereço: ${c.p.addr}\n\nSITUAÇÃO SANITÁRIA:\n[X] Livre de sinais clínicos de doenças infectocontagiosas\n[X] Vacinação atualizada conforme calendário profilático\n[ ] Controle de ecto e endoparasitos realizado em: ___/___/______\n\nFINALIDADE DECLARADA:\n[ ] Transporte / trânsito interestadual   [ ] Exposição / evento   [ ] Reprodução\n[ ] Outra: ___________\n\nValidade: ___ dias contados desta data.\nFundamentação: Instrução Normativa MAPA nº 35/2006 e Resoluções CFMV.\n\nLocal: ${c.clinic.name} — Data: ${c.date}`,
+  'Atestado de Vacinação': (c) => `ATESTADO DE VACINAÇÃO\n\nEu, M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, atesto que o animal abaixo identificado recebeu as seguintes imunizações sob minha responsabilidade técnica:\n\nIDENTIFICAÇÃO DO ANIMAL:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg | Microchip: ${c.p.chip}\nProprietário(a): ${c.tutor}\n\nREGISTRO DE VACINAÇÕES:\n\nVacina: Antirrábica\nFabricante / Lote: Rabivac / L2026-118 | Via: SC\nData de aplicação: ${c.date} | Próxima dose: 20/12/2027\n\nVacina: V10 / V8 (Polivalente)\nFabricante / Lote: — / V10-8841 | Via: SC\nData de aplicação: 03/10/2026 | Próxima dose: 03/10/2027\n\nAntiparasitário: _________________________\nData de aplicação: ___/___/______ | Próxima aplicação: ___/___/______\n\nObservações: _________________________\n\nEste atestado não substitui a Caderneta/Carteirinha de Vacinação do animal.\nFundamentação: Resolução CFMV nº 1236/2018.\n\nData: ${c.date}`,
+  'Atestado de Encaminhamento': (c) => `ATESTADO DE ENCAMINHAMENTO\n\nEu, M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, ${c.vet.esp}, atesto que o animal abaixo identificado foi atendido nesta clínica e está sendo encaminhado para avaliação e/ou tratamento especializado.\n\nIDENTIFICAÇÃO DO ANIMAL:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg\nProprietário(a): ${c.tutor}\n\nMOTIVO DO ENCAMINHAMENTO:\n_____________________________________________\n\nHIPÓTESE DIAGNÓSTICA / DIAGNÓSTICO:\nDoença periodontal grau II\n\nEXAMES JÁ REALIZADOS:\nHemograma completo, perfil renal e hepático, coagulograma\n\nENCAMINHADO PARA:\nNome / Clínica: _________________________\nEspecialidade: _________________________\n\nGRAU DE URGÊNCIA:\n[X] Eletivo (consulta programada)   [ ] Urgente — em até 24h   [ ] Emergência — imediato\n\nData: ${c.date}`,
+  'Termo de consentimento': (c) => `TERMO DE CONSENTIMENTO LIVRE E ESCLARECIDO\n\nEu, ${c.tutor}, responsável pelo animal ${c.p.name} (${c.p.species}), declaro que fui devidamente informado(a) pelo(a) médico(a) veterinário(a) sobre o procedimento indicado, seus riscos, benefícios e alternativas, e AUTORIZO sua realização.\n\nDeclaro estar ciente de que a medicina veterinária não é ciência exata e não há garantia de resultados.\n\nData: ${c.date}`,
+  'Termo para Realização de Exames': (c) => `TERMO DE CONSENTIMENTO PARA REALIZAÇÃO DE EXAMES DIAGNÓSTICOS\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg\n\nDECLARO que fui devidamente informado(a) sobre a necessidade dos exames diagnósticos indicados pelo(a) M.V. ${c.vet.name} e AUTORIZO sua realização.\n\n1. EXAMES AUTORIZADOS\n   Hemograma completo; Perfil Renal 1; Perfil Hepático; Coagulograma (TTPA); Radiografia odontológica\n\n2. FINALIDADE CLÍNICA\n   [ ] Diagnóstico inicial   [ ] Monitoramento de tratamento   [X] Avaliação pré-cirúrgica\n   [ ] Controle de enfermidade crônica   [ ] Outro: ___________\n\n3. PROCEDIMENTOS ASSOCIADOS E RESPECTIVOS RISCOS\n   [X] Venopunção (coleta de sangue) — risco mínimo\n   [ ] Cateterismo urinário — risco de infecção e desconforto\n   [X] Sedação / anestesia geral — riscos conforme Termo Anestésico\n   [ ] Biópsia de tecido — risco de hemorragia e infecção local\n\n   Fui informado(a) dos riscos específicos de cada procedimento acima marcado.\n\n4. RESULTADOS E INTERPRETAÇÃO\n   Compreendo que os resultados serão interpretados pelo médico(a) veterinário(a) responsável e que um único exame não constitui diagnóstico definitivo isolado.\n\n5. CUSTOS\n   Estimativa de custos informada: exames laboratoriais externos por conta do laboratório parceiro.\n\nData: ${c.date}`,
+  'Termo para Realização de Procedimentos Anestésicos': (c) => `TERMO DE CONSENTIMENTO PARA REALIZAÇÃO DE PROCEDIMENTOS ANESTÉSICOS\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg\nClassificação ASA: [ ] I   [X] II   [ ] III   [ ] IV   [ ] V\n\nDECLARO que fui informado(a) pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, sobre a necessidade e riscos do procedimento anestésico e AUTORIZO sua realização.\n\n1. PROCEDIMENTO E TÉCNICA ANESTÉSICA\n   Procedimento: Tratamento periodontal grau II (profilaxia completa sob anestesia)\n   Técnica proposta: [ ] Sedação   [X] Anestesia geral inalatória   [ ] Anestesia geral injetável\n   [ ] Bloqueio regional / epidural   [ ] Anestesia local\n\n2. EXAMES PRÉ-ANESTÉSICOS REALIZADOS\n   [X] Hemograma completo   [X] Bioquímica sérica (ALT, creatinina, glicose)\n   [ ] Urinálise   [ ] Eletrocardiograma (ECG)   [ ] Radiografia torácica\n   [ ] Ultrassonografia abdominal   [X] Coagulograma\n   Resultado relevante: sem alterações impeditivas.\n\n3. RISCOS ANESTÉSICOS INFORMADOS\n   a) Reações de hipersensibilidade/alergia a fármacos;\n   b) Depressão cardiorrespiratória;\n   c) Hipotermia, hipotensão arterial e alterações de glicemia;\n   d) Aspiração de conteúdo gástrico (risco aumentado sem jejum adequado);\n   e) Bradicardia, parada cardiorrespiratória e óbito anestésico;\n   f) Em animais ASA III, IV ou V, o risco de complicação grave é significativamente elevado;\n   g) Complicações pós-anestésicas: náuseas, vômitos, agitação, hipóxia.\n\n4. PERÍODO DE JEJUM\n   Confirmo que o animal encontra-se em jejum alimentar de 8 horas e hídrico de 2 horas.\n\n5. AUTORIZAÇÃO\n   Diante do exposto, AUTORIZO a realização do procedimento anestésico e estou ciente de todos os riscos descritos.\n\nFundamentação: Resolução CFMV nº 722/2002.\n\nData: ${c.date}`,
+  'Termo para Realização de Procedimentos Cirúrgicos': (c) => `TERMO DE CONSENTIMENTO PARA REALIZAÇÃO DE PROCEDIMENTOS CIRÚRGICOS\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg | Microchip: ${c.p.chip}\nClassificação ASA: [ ] I   [X] II   [ ] III   [ ] IV   [ ] V\n\nDECLARO que fui devidamente informado(a) pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, sobre o procedimento cirúrgico indicado e AUTORIZO sua realização.\n\n1. IDENTIFICAÇÃO DO PROCEDIMENTO\n   Nome da cirurgia: Tratamento periodontal grau II\n   Duração estimada: 1h40 | Anestesia: [X] Geral   [ ] Local / Regional   [ ] Epidural\n\n2. INDICAÇÃO CLÍNICA\n   Doença periodontal grau II com cálculo generalizado e gengivite moderada.\n\n3. RISCOS CIRÚRGICOS E ANESTÉSICOS INFORMADOS\n   a) Complicações anestésicas: hipotensão, bradicardia, laringoespasmo, óbito anestésico;\n   b) Hemorragia intraoperatória com possível necessidade de transfusão;\n   c) Infecção da ferida cirúrgica e deiscência de sutura;\n   d) Formação de seroma ou hematoma pós-operatório;\n   e) Rejeição de implantes ou materiais de síntese;\n   f) Lesão inadvertida de estruturas adjacentes;\n   g) Necessidade de revisão cirúrgica;\n   h) Óbito intraoperatório ou no período pós-operatório imediato.\n\n4. ALTERNATIVAS TERAPÊUTICAS\n   Tratamento clínico conservador (controle de placa), com progressão esperada da doença periodontal.\n\n5. AUTORIZAÇÃO PARA PROCEDIMENTOS INTRAOPERATÓRIOS ADICIONAIS\n   Autorizo a equipe cirúrgica a realizar procedimentos adicionais necessários que sejam identificados durante o ato operatório para preservação da vida e saúde do animal, informando-me posteriormente.\n\n6. JEJUM\n   Confirmo jejum alimentar de 8 horas e hídrico de 2 horas.\n\n7. CUIDADOS PÓS-OPERATÓRIOS\n   Comprometo-me a seguir rigorosamente as orientações de pós-operatório, comparecer às consultas de retorno agendadas e comunicar imediatamente qualquer intercorrência.\n\n8. CUSTOS\n   Estimativa de custos informada em orçamento próprio, aprovado pelo(a) responsável.\n   Estou ciente de que custos adicionais poderão ocorrer durante ou após o procedimento.\n\n   Declaro que a medicina veterinária constitui obrigação de meio (CC art. 951), não havendo garantia de resultado.\n\nData: ${c.date}`,
+  'Termo para Realização de Procedimentos Terapêuticos de Risco': (c) => `TERMO DE CONSENTIMENTO PARA REALIZAÇÃO DE PROCEDIMENTOS TERAPÊUTICOS DE RISCO\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg\n\nDECLARO que fui devidamente informado(a) pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, sobre a natureza, riscos e alternativas do(s) seguinte(s) procedimento(s) terapêutico(s) de risco:\n\n1. PROCEDIMENTO(S) A SER(EM) REALIZADO(S)\n   _________________________\n\n2. INDICAÇÃO CLÍNICA\n   _________________________\n\n3. RISCOS ESPECÍFICOS INFORMADOS\n   a) Reações adversas e hipersensibilidade às medicações/agentes utilizados;\n   b) Complicações locais: hematoma, infecção, deiscência, necrose;\n   c) Complicações sistêmicas: choque anafilático, insuficiência orgânica aguda;\n   d) Falha terapêutica com necessidade de procedimentos adicionais ou cirúrgicos;\n   e) Piora transitória do quadro clínico antes de melhora (efeito paradoxal);\n   f) Risco de óbito em quadros clínicos graves.\n\n4. ALTERNATIVAS TERAPÊUTICAS\n   Alternativas informadas: _________________________\n\n5. PROGNÓSTICO SEM O PROCEDIMENTO\n   _________________________\n\n6. AUTORIZAÇÃO\n   Diante do exposto, AUTORIZO a realização do(s) procedimento(s) descrito(s), declarando estar plenamente ciente dos riscos informados.\n   Declaro que a medicina veterinária constitui obrigação de meio (CC art. 951), cabendo ao profissional empregar toda a diligência e técnica disponíveis, sem garantia de resultado.\n\nData: ${c.date}`,
+  'Termo de Internação e Tratamento Clínico ou Pós-Cirúrgico': (c) => `TERMO DE INTERNAÇÃO E TRATAMENTO CLÍNICO OU PÓS-CIRÚRGICO\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone principal: ${c.p.phone}\nTelefone para emergência / familiar: _________________________\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg | Microchip: ${c.p.chip}\n\nMOTIVO DA INTERNAÇÃO: _________________________\nDATA DE ENTRADA: ${c.date}   PREVISÃO DE ALTA: ___/___/______\n\nDECLARO que fui devidamente informado(a) sobre o quadro clínico do animal e AUTORIZO sua internação e o tratamento necessário, estando ciente das seguintes condições:\n\n1. PROCEDIMENTOS AUTORIZADOS DURANTE A INTERNAÇÃO\n   Autorizo exames laboratoriais/imagem, fluidoterapia, medicações, curativos e demais procedimentos de suporte à vida necessários à evolução clínica do animal.\n\n2. PROCEDIMENTOS ADICIONAIS\n   Em caso de necessidade de procedimento cirúrgico ou anestésico não previsto neste ato, serei contatado(a) previamente. Em situação de risco iminente de vida e impossibilidade de contato, autorizo a equipe veterinária a tomar as medidas emergenciais necessárias.\n\n3. COMUNICAÇÃO E VISITAS\n   a) Serei informado(a) da evolução clínica conforme rotina da clínica;\n   b) Visitas ao animal serão realizadas conforme regulamento interno;\n   c) Em caso de piora súbita ou risco de óbito, serei contatado(a) imediatamente.\n\n4. ESTIMATIVA DE CUSTOS E OBRIGAÇÕES FINANCEIRAS\n   Estimativa de custos apresentada: R$ _________________________\n   Sou ciente de que os custos podem variar conforme evolução clínica.\n   Comprometo-me ao pagamento dos valores devidos no ato da alta hospitalar.\n\n5. RESPONSABILIDADE CIVIL\n   Declaro estar ciente de que a medicina veterinária constitui obrigação de meio (CC art. 951), não havendo garantia de resultado, e que o profissional empregará toda a diligência técnica disponível.\n\n6. ALTA E RETIRADA\n   Comprometo-me a retirar o animal no prazo indicado pela equipe veterinária. A permanência além da alta médica poderá gerar custos adicionais de diária.\n\nData: ${c.date}`,
+  'Termo de Consentimento para Telemedicina Veterinária': (c) => `TERMO DE CONSENTIMENTO LIVRE E ESCLARECIDO\nPARA ATENDIMENTO POR TELEMEDICINA VETERINÁRIA\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone: ${c.p.phone}   E-mail: _________________________\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Microchip: ${c.p.chip}\n\nDECLARO que fui devidamente informado(a) e CONSINTO com a realização de atendimento veterinário por meio de plataforma de telemedicina, pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, nos seguintes termos:\n\n1. NATUREZA E LIMITAÇÕES DO ATENDIMENTO\n   a) O atendimento telepresencial é realizado remotamente, sem contato físico direto com o animal;\n   b) Diagnósticos remotos estão sujeitos a maior margem de incerteza em relação ao exame clínico presencial;\n   c) Em casos de emergência, devo buscar atendimento presencial imediato;\n   d) Exames físicos, laboratoriais e de imagem não são realizáveis por este meio.\n\n2. OBRIGAÇÕES DO PROPRIETÁRIO\n   a) Fornecer informações verídicas, completas e atualizadas sobre o animal;\n   b) Seguir rigorosamente as orientações fornecidas pelo veterinário;\n   c) Comunicar imediatamente qualquer piora ou intercorrência;\n   d) Buscar atendimento presencial sempre que o veterinário indicar.\n\n3. PRESCRIÇÃO ELETRÔNICA\nEstou ciente de que receituários emitidos por telemedicina são válidos conforme regulamentação vigente e que a dispensação de medicamentos controlados exige presença física.\n\n4. PRIVACIDADE E PROTEÇÃO DE DADOS\nO atendimento poderá ser gravado para fins de prontuário eletrônico, com meu consentimento. Os dados são tratados conforme a LGPD (Lei 13.709/2018) e política de privacidade da clínica.\n\n5. RESPONSABILIDADE CIVIL\nDeclaro estar ciente das limitações inerentes à telemedicina veterinária, isentando o profissional de responsabilidade por limitações diagnósticas decorrentes exclusivamente da modalidade de atendimento remoto.\n\nFundamentação: Resolução CFMV nº 1377/2022; LGPD Lei 13.709/2018.\n\nData: ${c.date}`,
+  'Termo de responsabilidade': (c) => `TERMO DE RESPONSABILIDADE\n\nEu, ${c.tutor}, assumo total responsabilidade pelos cuidados, administração de medicações e seguimento das orientações referentes ao animal ${c.p.name} (${c.p.species}).\n\nData: ${c.date}`,
+  'Termo de Óbito': (c) => `TERMO DE DECLARAÇÃO DE ÓBITO E CIÊNCIA DO PROPRIETÁRIO\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nMicrochip: ${c.p.chip}\n\nDECLARO que fui informado(a) pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, do óbito do animal acima identificado.\n\nDATA E HORA DO ÓBITO: ___/___/______ às ___:___h\n\nCIRCUNSTÂNCIAS:\n[ ] Óbito natural durante internação / tratamento clínico\n[ ] Óbito intraoperatório\n[ ] Óbito em período pós-anestésico / pós-operatório imediato\n[ ] Óbito após alta hospitalar\n[ ] Animal chegou sem vida à clínica\n[ ] Outras circunstâncias: _________________________\n\nCAUSA PROVÁVEL DO ÓBITO (conforme avaliação clínica):\n_________________________\n\nDESTINO DO CORPO:\n[ ] Retirado pelo proprietário em: ___/___/______\n[ ] Cremação individual — Empresa credenciada: _________________________\n[ ] Cremação coletiva\n[ ] Necropsia solicitada pelo proprietário   [ ] Necropsia não solicitada\n\nDECLARO que fui informado(a) de que:\n   a) A equipe veterinária empregou todos os esforços técnicos disponíveis no tratamento do animal;\n   b) A medicina veterinária constitui obrigação de meio, não havendo garantia de resultado;\n   c) Não tenho ressalvas quanto ao atendimento prestado: [ ] Confirmo   [ ] Tenho ressalvas (descrever abaixo)\n\nRessalvas / Observações: _________________________\n\nData: ${c.date}`,
+  'Termo para Realização de Eutanásia': (c) => `TERMO DE CONSENTIMENTO LIVRE E ESCLARECIDO\nPARA REALIZAÇÃO DE EUTANÁSIA\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nIdade: ${c.p.age} | Peso: ${String(c.p.weight).replace('.', ',')} kg | Microchip: ${c.p.chip}\n\nDECLARO que, após ter sido devidamente esclarecido(a) pelo(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, sobre o diagnóstico, o prognóstico e a impossibilidade ou inviabilidade de recuperação do animal, de forma LIVRE, VOLUNTÁRIA e CONSCIENTE, sem coação de qualquer natureza, AUTORIZO a realização da eutanásia.\n\n1. DIAGNÓSTICO E PROGNÓSTICO\n   Diagnóstico: _________________________\n   Prognóstico: [ ] Reservado   [ ] Grave   [ ] Desfavorável / Terminal\n   Qualidade de vida comprometida de forma irreversível: [ ] Sim   [ ] Não\n\n2. MOTIVO DA SOLICITAÇÃO\n   [ ] Doença terminal sem perspectiva de cura ou controle efetivo\n   [ ] Sofrimento contínuo e irreversível incompatível com bem-estar animal\n   [ ] Indicação médico-veterinária por esgotamento terapêutico\n   [ ] Outros: _________________________\n\n3. ALTERNATIVAS TERAPÊUTICAS INFORMADAS\n   _________________________\n   Motivo pelo qual a eutanásia foi escolhida: _________________________\n\n4. MÉTODO E PROTOCOLO\n   O procedimento será realizado com agente(s) eutanásico(s) por via venosa, conforme protocolo humanitário aprovado pelo CFMV, assegurando ausência de dor e sofrimento ao animal.\n\n5. CIÊNCIA DAS NORMAS LEGAIS\n   Declaro estar ciente de que:\n   a) A eutanásia é autorizada pela Resolução CFMV nº 1000/2012 mediante preenchimento dos critérios de bem-estar animal e indicação técnica;\n   b) A eutanásia por motivo fútil ou sem indicação clínica pode caracterizar crime de maus-tratos (Lei 9.605/98, art. 32, §§ 1º e 2º), com pena de detenção e multa;\n   c) A realização da eutanásia sem autorização expressa e escrita do proprietário é vedada, salvo em casos de emergência humanitária.\n\n6. DESTINO DO CORPO\n   [ ] Retirado pelo proprietário   [ ] Cremação individual   [ ] Cremação coletiva\n   Empresa de cremação: _________________________\n\nDeclaração tomada de forma livre e consciente, sem coação ou pressão de qualquer natureza.\nFundamentação: Resolução CFMV nº 1000/2012; Lei 9.605/98 art. 32.\n\nData: ${c.date}`,
+  'Termo para Retirada sem Alta Médica': (c) => `TERMO DE RETIRADA DE ANIMAL DO SERVIÇO VETERINÁRIO SEM ALTA MÉDICA\n\nEu, ${c.tutor},\nCPF: ${c.p.cpf}   RG: _________________________\nEndereço: ${c.p.addr}\nTelefone: ${c.p.phone}\n\nna qualidade de proprietário(a)/responsável pelo animal:\nNome: ${c.p.name}\nEspécie: ${c.p.species} | Raça: ${c.p.breed} | Sexo: ${c.p.sex}\nMicrochip: ${c.p.chip}\n\nDECLARO que, por decisão própria e a meu exclusivo risco, solicito nesta data (${c.date}) a retirada do animal acima identificado do serviço veterinário de ${c.clinic.name} ANTES do recebimento de alta médica, estando PLENAMENTE CIENTE de que:\n\n1. SITUAÇÃO CLÍNICA ATUAL\n   Diagnóstico / quadro: Doença periodontal grau II\n   Tratamento em curso: Tratamento periodontal sob anestesia geral\n\n2. RISCOS DA RETIRADA ANTECIPADA\n   a) Interrupção de tratamento em andamento, com risco de agravamento do quadro clínico;\n   b) Risco de recidiva, complicações e óbito do animal;\n   c) O animal necessita de monitoração contínua não realizável em domicílio;\n   d) O médico(a) veterinário(a) responsável se opõe formalmente à retirada neste momento.\n\n3. ORIENTAÇÕES RECEBIDAS PARA CUIDADOS EM DOMICÍLIO\n   Medicações e posologia: conforme receituário entregue nesta data.\n   Retornar para consulta em: 06/01/2027.\n\n4. EXONERAÇÃO DE RESPONSABILIDADE\n   Reconheço e DECLARO expressamente que a ${c.clinic.name}, seus sócios, colaboradores e o(a) M.V. ${c.vet.name}, CRMV ${c.vet.crmv}, ficam exonerados de qualquer responsabilidade civil ou criminal por eventos adversos, agravamento do quadro ou óbito do animal, decorrentes direta ou indiretamente da retirada antecipada ora solicitada por minha exclusiva vontade.\n\n5. DECLARAÇÃO FINAL\n   Afirmo que a decisão foi tomada de forma livre, consciente e sem qualquer coação, tendo sido devidamente alertado(a) de todos os riscos envolvidos.\n\nFundamentação: Código Civil Brasileiro arts. 927 e 945; Código de Ética Médico-Veterinário CFMV.\n\nTestemunha: _________________________   CPF: _________________________\n\nData: ${c.date}`,
+};
+function docBodyFor(tipo) {
+  if (tipo === 'Documento') return 'DOCUMENTO\n\n( documento em branco — texto livre )\n\nPaciente: ' + P.name + '\nResponsável: ' + P.owner + '\n\nData: ' + TODAY;
+  const fn = DOC_TEMPLATES[tipo];
+  return fn ? fn(dctx()) : (tipo.toUpperCase() + '\n\nPaciente: ' + P.name + '\nResponsável: ' + P.owner + '\n\nData: ' + TODAY);
+}
+const TUTOR_SIGN_TIPOS = ['Termo'];
+function openDoc(titulo, bodyHTML, opts) {
+  opts = opts || {};
+  const signTutor = opts.signTutor != null ? opts.signTutor : titulo.indexOf('Termo') === 0;
+  const page = `
+  <div class="doc-toolbar"><span class="t">Pré-visualização — ${esc(titulo)}</span>
+    ${opts.emitTipo ? `<button class="btn gold sm" onclick="emitDoc('${opts.emitTipo.replace(/'/g, "\\'")}')">✔ Emitir documento</button>` : ''}
+    <button class="btn ghost sm" onclick="printDoc()">🖨 Imprimir / PDF</button>
+    <button class="btn pri sm" onclick="closeDoc()">Fechar</button></div>
+  <div class="doc-page" id="docPage">
+    <div class="doc-hd"><div class="lg">D</div><div>
+      <b>${esc(CLINIC.name)}</b>
+      <div class="c1">${esc(CLINIC.addr)}<br>Tel: ${esc(CLINIC.phone)} · ${esc(CLINIC.email)} · ${esc(CLINIC.insta)}</div></div></div>
+    <div class="doc-rule"></div>
+    <div class="doc-pat"><div class="g">
+      <span><b>Paciente:</b> ${esc(P.name)}</span><span><b>Espécie:</b> ${esc(P.species)}</span>
+      <span><b>Raça:</b> ${esc(P.breed)}</span><span><b>Sexo:</b> ${esc(P.sex)}${P.neutered ? ' · castrado' : ''}</span>
+      <span><b>Peso:</b> ${String(P.weight).replace('.', ',')} kg</span><span><b>Idade:</b> ${esc(P.age)}</span>
+    </div><div style="margin-top:5px;border-top:1px solid #dcebe9;padding-top:5px">
+      <span><b>Responsável:</b> ${esc(P.owner)}</span> &nbsp; <span><b>CPF:</b> ${esc(P.cpf)}</span> &nbsp; <span><b>Fone:</b> ${esc(P.phone)}</span> &nbsp; <span><b>Microchip:</b> ${esc(P.chip)}</span>
+    </div></div>
+    <div class="doc-title">${esc(titulo.toUpperCase())}</div>
+    ${bodyHTML}
+    <div class="doc-signs">
+      <div class="doc-sign"><div class="ln"><b>M.V. ${esc(VET.name)}</b><br>${esc(VET.crmv)} · ${esc(VET.esp)}</div></div>
+      ${signTutor ? `<div class="doc-sign"><div class="ln"><b>${esc(P.owner)}</b><br>Responsável pelo animal · CPF ${esc(P.cpf)}</div></div>` : ''}
+    </div>
+    <div class="doc-foot">Documento gerado pelo VetTooth Pro · ${esc(CLINIC.name)} · ${TODAY} — MODELO DE DESIGN (demonstração)</div>
+  </div>`;
+  document.getElementById('docShell').innerHTML = page;
+  document.getElementById('docModal').classList.add('open');
+  document.getElementById('docModal').scrollTop = 0;
+}
+function openTextDoc(titulo, signTutor) { openDoc(titulo, `<div class="doc-body">${esc(docBodyFor(titulo))}</div>`, { signTutor, emitTipo: titulo }); }
+function closeDoc() { document.getElementById('docModal').classList.remove('open'); }
+function printDoc() {
+  const pg = document.getElementById('docPage');
+  document.getElementById('printRoot').innerHTML = pg.outerHTML;
+  window.print();
+}
+document.getElementById('docModal').addEventListener('click', (e) => { if (e.target.id === 'docModal') closeDoc(); });
+
+/* ================= builders de documentos gerados pelos módulos ================= */
+function rxBodyHTML() {
+  const t = RX_TIPOS[S.rx.tipo];
+  const rows = S.rx.itens.map((it, i) => {
+    const dc = doseCalc(it.dose);
+    return `<div style="margin:0 0 13px"><b>${i + 1}. ${esc(it.med)}</b><br>${esc(it.dose)} · via ${esc(it.via)} · ${esc(it.freq)}${it.dur ? ' · por ' + esc(it.dur) : ''}${dc ? `<br><span style="color:#47606e">${esc(dc)}</span>` : ''}</div>`;
+  }).join('');
+  return `<div class="doc-body">Receituário nº ${esc(S.rx.numero)} · Tipo: ${esc(t.label)}\n${esc(t.vias)} · ${esc(t.validade)}\n\n${''}</div>${rows}<div class="doc-body">Instruções ao responsável:\n${esc(S.rx.instrucoes)}\n\nAssinatura exigida: ${esc(t.assinatura)}</div>`;
+}
+function examesBodyHTML() {
+  const mots = S.exameMotivos.filter(Boolean);
+  let s = 'SOLICITAÇÃO DE EXAMES\n' + '─'.repeat(38) + '\n';
+  s += `Paciente: ${P.name}   Espécie: ${P.species}   Raça: ${P.breed}\nSexo: ${P.sex}   Peso: ${String(P.weight).replace('.', ',')} kg   Idade: ${P.age}\nCor/pelagem: ${P.color}   Microchip: ${P.chip}\nResponsável: ${P.owner}   CPF: ${P.cpf}\n` + '─'.repeat(38) + '\n\n';
+  if (mots.length) s += `Suspeita(s) clínica(s): ${mots.join(' · ')}\n\n`;
+  s += 'Exames solicitados:\n';
+  S.examesSel.forEach((e, i) => { s += `  ${i + 1}) ${e}\n`; if (S.exameObs[e]) s += `      Obs: ${S.exameObs[e]}\n`; });
+  if (S.exameInstrucoes) s += `\nInstruções / Observações gerais:\n${S.exameInstrucoes}\n`;
+  s += `\nData: ${TODAY}`;
+  return `<div class="doc-body">${esc(s)}</div>`;
+}
+function orcBodyHTML() {
+  const t = orcTotals();
+  const rows = t.items.map((i) => `<tr><td>${esc(i.nome)}</td><td class="n">${i.qtd}</td><td class="n">${money(i.valor)}</td><td class="n">${money(i.valor * i.qtd)}</td></tr>`).join('');
+  return `<div class="doc-body">Orçamento referente ao atendimento de ${esc(P.name)} em ${TODAY}. Valores válidos por 15 dias.\n\n<table><tr><th>Descrição</th><th class="n">Qtd</th><th class="n">Valor</th><th class="n">Total</th></tr>${rows}
+<tr><td colspan="3"><b>Subtotal</b></td><td class="n"><b>${money(t.sub)}</b></td></tr>
+${t.taxa ? `<tr><td colspan="3">Taxa</td><td class="n">${money(t.taxa)}</td></tr>` : ''}${t.desconto ? `<tr><td colspan="3">Desconto</td><td class="n">− ${money(t.desconto)}</td></tr>` : ''}
+<tr><td colspan="3"><b>Total</b></td><td class="n"><b>${money(t.total)}</b></td></tr></table>\nCondições: consulta abatida do valor do procedimento quando realizado nesta clínica. Procedimento em até 10× sem juros no cartão. Tratamento sempre com anestesia inalatória, anestesista e exames prévios.\n\nAceite do responsável: ______________________________________  Data: ___/___/______</div>`;
+}
+function chartHTML() {
+  const up = [['101', 'I1'], ['102', 'I2'], ['103', 'I3'], ['104', 'C'], ['105', 'PM1'], ['106', 'PM2'], ['107', 'PM3'], ['108', 'PM4'], ['109', 'M1'], ['110', 'M2']];
+  const upL = up.map(([n, l]) => ['2' + n.slice(1), l]);
+  const low = [['401', 'I1'], ['402', 'I2'], ['403', 'I3'], ['404', 'C'], ['405', 'PM1'], ['406', 'PM2'], ['407', 'PM3'], ['408', 'PM4'], ['409', 'M1'], ['410', 'M2'], ['411', 'M3']];
+  const lowL = low.map(([n, l]) => ['3' + n.slice(1), l]);
+  const cls = (n) => {
+    const f = (S.odonto.marks[n] || []).join(' ');
+    if (/Cálculo/.test(f)) return 'mark-calc'; if (/Gengivite|Retração/.test(f)) return 'mark-geng'; if (/Mobilidade/.test(f)) return 'mark-mob'; if (/Furca|Fratura/.test(f)) return 'mark-frat'; return '';
+  };
+  const row = (arr) => `<div class="teeth">${arr.map(([n, l]) => `<div class="tooth ${cls(n)}">${n}<small>${l}</small></div>`).join('')}</div>`;
+  return `<div class="arch"><div class="al">SUPERIOR DIREITO · 101–110</div>${row(up)}</div>
+  <div class="arch"><div class="al">SUPERIOR ESQUERDO · 201–210</div>${row(upL)}</div>
+  <div class="arch"><div class="al">INFERIOR ESQUERDO · 301–311</div>${row(lowL)}</div>
+  <div class="arch"><div class="al">INFERIOR DIREITO · 401–411</div>${row(low)}</div>
+  <div style="font-size:12px;color:var(--muted);margin-top:6px">Legenda: <b style="color:#b97d10">■</b> cálculo &nbsp;<b style="color:#d64545">■</b> gengivite/retração &nbsp;<b style="color:#0284c7">■</b> mobilidade &nbsp;<b style="color:#7c3aed">■</b> furca/fratura</div>`;
+}
+function laudoBodyHTML() {
+  const rows = Object.keys(S.odonto.marks).sort().map((d) => `<tr><td><b>${d}</b></td><td>${S.odonto.marks[d].map(esc).join(' · ')}</td></tr>`).join('');
+  return `<div class="doc-body">Exame odontográfico realizado em ${TODAY} por M.V. ${esc(VET.name)} (${esc(VET.crmv)}).\n\nACHADOS E TRATAMENTOS\n<table><tr><th style="width:90px">Dente</th><th>Achados</th></tr>${rows}</table>\nObservações: ${esc(S.odonto.notas)}\n\nConclusão: doença periodontal grau II. Indicado tratamento periodontal sob anestesia geral inalatória com radiografia odontológica intraoral, conforme orçamento apresentado ao responsável.</div>
+  <div style="margin-top:16px">${chartHTML()}</div>`;
+}
+function relatorioBodyHTML() {
+  const c = S.consulta;
+  const anam = ANAMNESE_Q.map(([k, q]) => `<tr><td>${q}</td><td>${esc(c.anamnese[k] || '—')}</td></tr>`).join('');
+  const ex = EXAM_PARAMS.map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(c.exame[k] || '—')} ${u}</td></tr>`).join('');
+  const sis = SYSTEMS.map((n) => { const v = c.sistemas[n] || ['normal', '']; return `<tr><td>${n}</td><td>${v[0] === 'alterado' ? '<b>Alterado</b> — ' + esc(v[1] || '') : 'Normal'}</td></tr>`; }).join('');
+  const proc = S.procedimentos.map((p) => `<tr><td>${esc(p.nome)}</td><td class="n">${money(p.valor)}</td></tr>`).join('');
+  return `<div class="doc-body">RELATÓRIO DA CONSULTA — ${TODAY} · ${esc(S.at.local)}\nQueixa principal: ${esc(c.queixa)}\nMedicações em uso: ${esc(c.medicacoesUso)}\n\nANAMNESE\n<table>${anam}</table>\nEXAME FÍSICO\n<table>${ex}</table>\nAVALIAÇÃO POR SISTEMAS\n<table>${sis}</table>\nDIAGNÓSTICO\nPrincipal: ${esc(c.diag.principal)}\nSecundários: ${esc(c.diag.secundarios)}\nDiferencial: ${esc(c.diag.diferencial)}\nObservações: ${esc(c.diag.obs)}\n\nPROCEDIMENTOS DO ATENDIMENTO\n<table>${proc}</table></div>`;
+}
+function anestesiaBodyHTML() {
+  const a = S.anestesia;
+  const pre = ANE_PRE.map((t, i) => `${a.pre[i] ? '☑' : '☐'} ${t}`).join('\n');
+  const pos = ANE_POS.map((t, i) => `${a.pos[i] ? '☑' : '☐'} ${t}`).join('\n');
+  const vit = a.vitais.map((v) => `<tr><td>${esc(v.t)}</td><td>${esc(v.fc)}</td><td>${esc(v.fr)}</td><td>${esc(v.temp)}</td><td>${esc(v.spo2)}</td><td>${esc(v.pa)}</td><td>${esc(v.obs)}</td></tr>`).join('');
+  const far = a.farmacos.map((f) => `<tr><td>${esc(f.nome)}</td><td>${esc(f.dose)}</td><td>${esc(f.via)}</td><td>${esc(f.horario)}</td><td>${esc(f.obs)}</td></tr>`).join('');
+  return `<div class="doc-body">FICHA ANESTÉSICA — ${TODAY}\nPaciente: ${P.name} · ${P.species} · ${P.breed} · ${String(P.weight).replace('.', ',')} kg · ${P.age}\nProcedimento: ${esc(a.procedimento)} · Duração: ${esc(a.duracao)}\nAnestesista: ${esc(a.anestesista)} · Cirurgião: ${esc(a.cirurgiao)}\nClassificação ASA: ${esc(a.asa)} · Técnica: ${esc(a.tipoAne)}\n\nCHECKLIST PRÉ-ANESTÉSICO\n${pre}\n\nMONITORAÇÃO INTRAOPERATÓRIA\n<table><tr><th>Min</th><th>FC</th><th>FR</th><th>Temp</th><th>SpO2</th><th>PA</th><th>Obs</th></tr>${vit}</table>\nFÁRMACOS UTILIZADOS\n<table><tr><th>Fármaco</th><th>Dose</th><th>Via</th><th>Horário</th><th>Obs</th></tr>${far}</table>\nINTERCORRÊNCIAS\n${esc(a.intercorrencias)}\n\nCHECKLIST PÓS-OPERATÓRIO\n${pos}\n\nObservações: ${esc(a.obsGeral)}\nAssinatura da ficha: ${a.assinado ? '✓ Assinada (anestesista)' : 'Pendente de assinatura'}</div>`;
+}
+function emitDoc(tipo) {
+  if (!S.documentos.some((d) => d.tipo === tipo)) S.documentos.unshift({ id: 'd' + Date.now(), tipo, date: TODAY });
+  toast('Documento emitido e guardado em Termos e Docs: ' + tipo);
+  if (S.tab === 'atestados') render();
+}
+function openEmitido(tipo) {
+  if (tipo === 'Solicitação de exames') return openDoc('Solicitação de Exames', examesBodyHTML(), { signTutor: false });
+  if (tipo.indexOf('Receituário') === 0) return openDoc(tipo, rxBodyHTML(), { signTutor: false });
+  if (tipo === 'Orçamento') return openDoc('Orçamento', orcBodyHTML(), { signTutor: false });
+  if (tipo === 'Laudo do Odontograma') return openDoc('Laudo do Odontograma', laudoBodyHTML(), { signTutor: false });
+  if (tipo === 'Ficha Anestésica') return openDoc('Ficha Anestésica', anestesiaBodyHTML(), { signTutor: false });
+  return openTextDoc(tipo);
+}
+
+/* ================= render principal ================= */
+const FLOW = [
+  ['resumo', '📋', 'Visão Geral', 'Resumo do paciente', '#475569', '#f1f5f9', () => ''],
+  ['historico', '🕘', 'Histórico', 'Linha do tempo clínica', '#64748b', '#f8fafc', () => S.historico.length],
+  ['consulta', '🩺', 'Consulta', 'Anamnese, exame e diagnóstico', '#2563eb', '#dbeafe', () => ''],
+  ['odonto', '🦷', 'Odontograma', 'Gráfico e laudo · externo', '#14a8a0', '#e2f4f3', () => Object.keys(S.odonto.marks).length],
+  ['procedimentos', '💉', 'Procedimentos e Medic.', 'Procedimentos, vacinas e medicação', '#7c3aed', '#ede9fe', () => S.procedimentos.length + S.medicamentos.length + S.vacinas.length],
+  ['exames', '🔬', 'Pedido de Exames', 'Catálogo, perfis e solicitação', '#059669', '#d1fae5', () => S.examesSel.length],
+  ['prescricao', '🧾', 'Receituários', 'Dose por peso e tipos de receita', '#d97706', '#fef3c7', () => S.rx.itens.length],
+  ['orcamento', '💰', 'Orçamentos', 'Montar, aprovar e converter', '#ea580c', '#ffedd5', () => orcItems().length],
+  ['cirurgias', '🚑', 'Cirurgias / Intern.', 'Cirurgias e internações', '#dc2626', '#fee2e2', () => S.cirurgias.length + S.internacoes.length],
+  ['anestesia', '✨', 'Ficha Anestésica', 'Checklists, monitoração e fármacos', '#0f766e', '#ccfbf1', () => ''],
+  ['atestados', '✒️', 'Termos e Docs', '19 modelos e documentos emitidos', '#475569', '#f1f5f9', () => S.documentos.length],
+  ['anexos', '📎', 'Anexos', 'Arquivos do atendimento', '#64748b', '#f8fafc', () => S.anexos.length],
+  ['extras', '🧩', 'Fora do fluxo', 'Módulos inalcançáveis no app atual', '#b97d10', '#fdf3e0', () => 4],
+  ['roteiro', '✅', 'Roteiro de teste', 'Clique a clique para aprovar', '#1d9e75', '#e5f6ef', () => ''],
+];
+function headerHTML() {
+  const peso = String(P.weight).replace('.', ',');
+  return `<div class="pat-head">
+    <div class="pat-av">T</div>
+    <div class="pat-main">
+      <h2>${esc(P.name)} <span class="status-pill ${S.finalized ? 'fin' : ''}">${S.finalized ? 'FINALIZADO' : 'EM ANDAMENTO'}</span></h2>
+      <div class="chips">
+        <span class="chip">${esc(P.species)}</span><span class="chip">${esc(P.breed)}</span><span class="chip">${esc(P.sex)} · castrado</span>
+        <span class="chip">${esc(P.age)}</span><span class="chip">Microchip <b>${esc(P.chip)}</b></span>
+        <span class="chip">${esc(S.at.type)} · ${esc(S.at.date)} ${esc(S.at.time)}</span><span class="chip">${esc(S.at.local)}</span>
+      </div>
+      <div class="owner-line">Responsável: <b>${esc(P.owner)}</b> · CPF ${esc(P.cpf)} · ${esc(P.phone)} · ${esc(P.addr)}</div>
+      <div class="alerts">
+        <span class="alert-pill amber">⚠ Risco anestésico moderado · ASA II</span>
+        <span class="alert-pill teal">ℹ Uso contínuo: nenhum</span>
+        <span class="alert-pill red">⛔ Alergia: nenhuma registrada</span>
+      </div>
+    </div>
+    <div class="weight-pill" onclick="editPeso()" title="Clique para editar o peso">
+      <div class="w" id="pesoVal">${peso} kg</div><div class="l">PESO · EDITAR</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn pri sm" onclick="openDoc('Prontuário — Relatório da Consulta', relatorioBodyHTML(), {signTutor:false})">📄 Gerar PDF do prontuário</button>
+      <button class="btn ghost sm" onclick="toast('Abriria o WhatsApp de ${esc(P.owner)} (${esc(P.phone)}) com os modelos de mensagem do atendimento (wa.me real no app).')">💬 WhatsApp</button>
+      <button class="btn ghost sm" onclick="toast('VetIA abriria com o contexto deste atendimento: paciente, queixa, exame e diagnóstico.')">✨ VetIA</button>
+      <span style="flex:1"></span>
+      <button class="btn soft sm" onclick="go('historico')">Histórico clínico</button>
+      <button class="btn gold sm" onclick="go('final')">✔ Finalizar atendimento</button>
+    </div>
+  </div>`;
+}
+function editPeso() {
+  const el = document.getElementById('pesoVal');
+  const atual = String(P.weight).replace('.', ',');
+  el.innerHTML = `<span style="display:inline-flex;gap:5px;align-items:center"><input id="pesoInp" class="inp" style="width:78px;padding:4px 8px;font-size:16px" value="${atual}"><button class="btn pri sm" onclick="savePeso(event)">OK</button></span>`;
+  document.getElementById('pesoInp').focus();
+}
+function savePeso(ev) {
+  ev.stopPropagation();
+  const v = parseFloat(document.getElementById('pesoInp').value.replace(',', '.'));
+  if (v > 0) { P.weight = v; S.consulta.exame.peso = String(v).replace('.', ','); S.vitals.unshift({ data: TODAY + ' ' + S.at.time, peso: String(v).replace('.', ','), temp: S.consulta.exame.temp, fc: S.consulta.exame.fc, fr: S.consulta.exame.fr, autor: 'Dr. Gabriel' }); toast('Peso atualizado: ' + String(v).replace('.', ',') + ' kg — registrado no histórico de sinais vitais.'); }
+  render();
+}
+function flowHTML() {
+  const cards = FLOW.map(([id, ic, lb, ds, cor, bg, bdg]) => {
+    const b = bdg();
+    return `<button class="fcard ${S.tab === id ? 'on' : ''}" data-tab="${id}" onclick="go('${id}')">
+      ${b !== '' && b !== 0 ? `<span class="bdg">${b}</span>` : ''}
+      <span class="ic" style="background:${bg}">${ic}</span>
+      <span class="lb" style="color:${cor}">${lb}</span><span class="ds">${ds}</span>
+      ${id === 'odonto' ? '<span class="ext-tag">MÓDULO EXTERNO ↗</span>' : ''}
+    </button>`;
+  }).join('');
+  return `<div class="flow"><div class="flow-title">FLUXO DO ATENDIMENTO — TOQUE NUMA ETAPA PARA TESTAR</div><div class="flow-rail">${cards}
+    <button class="fcard final ${S.tab === 'final' ? 'on' : ''}" data-tab="final" onclick="go('final')">
+      <span class="ic" style="background:var(--gold-soft)">✔</span>
+      <span class="lb" style="color:#8a6d1f">Finalizar Atendimento</span><span class="ds">Itens, pagamento, baixa e retorno</span>
+    </button></div></div>`;
+}
+function render() {
+  const panels = { resumo: pResumo, historico: pHistorico, consulta: pConsulta, odonto: pOdonto, procedimentos: pProcedimentos, exames: pExames, prescricao: pPrescricao, orcamento: pOrcamento, cirurgias: pCirurgias, anestesia: pAnestesia, atestados: pAtestados, anexos: pAnexos, extras: pExtras, roteiro: pRoteiro, final: pFinalizar };
+  document.getElementById('app').innerHTML = headerHTML() + flowHTML() + `<div class="panel">${(panels[S.tab] || pResumo)()}</div>`;
+}
+function secHead(t, sub, extra) {
+  return `<div class="sec-head"><div><h2>${t}</h2><div class="sub">${sub}</div></div><div class="sp"></div>${extra || ''}</div>`;
+}
+/* ================= Resumo ================= */
+function pResumo() {
+  const totalGasto = S.historico.reduce((s, h) => s + (parseFloat(String(h.valor).replace(/[^\d,]/g, '').replace(',', '.')) || 0), 0);
+  const tiles = [
+    ['Último atendimento', TODAY, S.at.type], ['Último peso', String(P.weight).replace('.', ',') + ' kg', 'ECC 5/9'],
+    ['Última vacina', TODAY, 'Antirrábica · lote L2026-118'], ['Último exame', TODAY, 'Hemograma completo'],
+    ['Último procedimento', '22/05/2026', 'Avaliação odontológica'], ['Última cirurgia', '—', 'Sem registro'],
+    ['Último orçamento', S.orcamento.salvo || S.orcamento.aprovado ? TODAY : '—', S.orcamento.aprovado ? 'Aprovado · ' + money(orcTotals().total) : (S.orcamento.salvo ? money(orcTotals().total) : 'Nenhum')],
+    ['Total gasto pelo responsável', money(totalGasto), S.historico.length + ' eventos'],
+  ].map(([l, v, s]) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  return `${secHead('Resumo do paciente', 'Visão geral consolidada do histórico clínico')}
+  <div class="tiles">${tiles}</div>
+  <div class="grid2">
+    <div class="card"><h3>Alertas clínicos</h3>
+      <div class="qa-item"><span class="q">Doenças pré-existentes</span><div class="qrow"><span class="qbtn on alt">Nenhuma</span></div></div>
+      <div class="qa-item"><span class="q">Alergias</span><div class="qrow"><span class="qbtn">Nenhuma registrada</span></div></div>
+      <div class="qa-item"><span class="q">Medicamentos contínuos</span><div class="qrow"><span class="qbtn on">Nenhum</span></div></div>
+      <div class="qa-item"><span class="q">Risco anestésico</span> <span class="tag amber">ASA II · Moderado</span></div>
+    </div>
+    <div>
+      <div class="card"><h3>Ações rápidas</h3>
+        <div style="display:grid;gap:8px">
+          <button class="btn pri" onclick="go('consulta')">🩺 Nova Consulta / Procedimento</button>
+          <button class="btn ghost" onclick="openDoc('Prontuário — Relatório da Consulta', relatorioBodyHTML(), {signTutor:false})">🧾 Imprimir Prontuário</button>
+          <button class="btn ghost" onclick="toast('Abriria o WhatsApp do responsável (wa.me) — no app, sem telefone cadastrado ele avisa em vez de fingir envio.')">💬 Enviar ao Responsável</button>
+        </div>
+      </div>
+      <div class="card"><h3>Próximo retorno</h3>
+        <p style="font-size:14px">Retorno pós-procedimento previsto para <b>${esc(S.fin.retorno)}</b> (15 dias).</p>
+        <button class="btn ghost sm" style="margin-top:10px" onclick="go('final')">📅 Definir retorno — fica no Finalizar</button>
+        <div class="model-note"><b>Nota do modelo:</b> no app atual, este botão leva ao Finalizar, onde <b>não existe</b> campo de retorno (auditoria §2.13). Neste modelo, o campo de retorno mora no Finalizar — teste lá.</div>
+      </div>
+      <div class="card"><h3>Vacinas pendentes</h3>
+        <p style="font-size:14px">Nenhuma pendente. Próxima dose: <b>Antirrábica em 20/12/2027</b> · V10 em 03/10/2027.</p>
+        <div class="model-note"><b>Nota do modelo:</b> este cartão lê as vacinas reais do paciente. No app atual ele é <b>fixo</b> (“V10 / Antirrábica — Em dia” para qualquer paciente — auditoria §2.13).</div>
+      </div>
+    </div>
+  </div>`;
+}
+/* ================= Histórico ================= */
+let histCat = 'Tudo';
+function setHistCat(c) { histCat = c; render(); }
+function pHistorico() {
+  const cats = ['Tudo', 'Consultas', 'Pesagens', 'Procedimentos', 'Exames', 'Vacinas', 'Internações', 'Cirurgias', 'Financeiro', 'Documentos'];
+  const evs = S.historico.filter((h) => histCat === 'Tudo' || h.cat === histCat);
+  return `${secHead('Histórico clínico', 'Linha do tempo completa do paciente — filtros por categoria')}
+  <div class="qrow" style="margin-bottom:14px">${cats.map((c) => `<button class="qbtn ${histCat === c ? 'on' : ''}" onclick="setHistCat('${c}')">${c}</button>`).join('')}</div>
+  <div class="card"><div class="tl">${evs.length ? evs.map((h) => `<div class="tl-ev"><div class="d">${esc(h.data)} · ${esc(h.cat)}</div><div class="t">${esc(h.titulo)} ${h.valor ? '· ' + esc(h.valor) : ''}</div><div class="x">${esc(h.texto)}</div></div>`).join('') : '<p style="color:var(--muted)">Nenhum evento nesta categoria.</p>'}</div>
+  <div class="model-note"><b>Fonte:</b> os eventos nascem dos atendimentos, pesagens, exames, vacinas, documentos e dos exames do odontograma (que voltam ao histórico com o botão “Ver laudo” — experimente na etapa Odontograma).</div></div>`;
+}
+/* ================= Consulta ================= */
+let showModels = false;
+function setModel(id) { S.consulta.model = id; showModels = false; toast('Especialidade aplicada: ' + (CONSULT_MODELS.find((m) => m[0] === id) || [])[1] + ' — valor da consulta carregado no Finalizar (' + money(380) + ').'); render(); }
+function setAnam(k, v) { S.consulta.anamnese[k] = v; render(); }
+function pConsulta() {
+  const c = S.consulta;
+  const modelCards = CONSULT_MODELS.map(([id, lb, ds]) => `<button class="qbtn ${c.model === id ? 'on' : ''}" style="border-radius:13px;padding:11px 14px;text-align:left" onclick="setModel('${id}')"><b>${lb}</b><br><span style="font-weight:500;font-size:12px;opacity:.85">${ds}</span></button>`).join('');
+  const anam = ANAMNESE_Q.map(([k, q, opts]) => `<div class="qa-item"><div class="q">${q}</div><div class="qrow">${opts.map((o) => `<button class="qbtn ${c.anamnese[k] === o ? 'on' : ''}" onclick="setAnam('${k}','${o}')">${o}</button>`).join('')}</div></div>`).join('');
+  const exam = EXAM_PARAMS.map(([k, l, u, ph]) => `<div class="f"><label>${l}${u ? ' (' + u + ')' : ''}</label><input class="inp" value="${esc(c.exame[k] || '')}" placeholder="${ph}" onchange="S.consulta.exame['${k}']=this.value"></div>`).join('');
+  const sis = SYSTEMS.map((n) => { const v = c.sistemas[n] || ['normal', '']; return `<div class="qa-item"><div class="q" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${n}
+    <span class="qrow"><button class="qbtn ${v[0] === 'normal' ? 'on' : ''}" onclick="setSis('${n}',0,'normal')">Normal</button><button class="qbtn ${v[0] === 'alterado' ? 'on alt' : ''}" onclick="setSis('${n}',0,'alterado')">Alterado</button></span></div>
+    ${v[0] === 'alterado' ? `<input class="inp" placeholder="Descreva a alteração…" value="${esc(v[1] || '')}" onchange="setSis('${n}',1,this.value)">` : ''}</div>`; }).join('');
+  const vit = S.vitals[0];
+  return `${secHead('Consulta — ' + (CONSULT_MODELS.find((m) => m[0] === c.model) || [])[1], 'Modelo de especialidade, anamnese, exame físico, sistemas e diagnóstico', `<button class="btn ghost sm" onclick="showModels=!showModels;render()">${showModels ? 'Fechar modelos' : 'Trocar especialidade'}</button> <button class="btn pri sm" onclick="openDoc('Prontuário — Relatório da Consulta', relatorioBodyHTML(), {signTutor:false})">📄 Relatório da consulta</button>`)}
+  ${showModels ? `<div class="card"><h3>Modelos de consulta (especialidades)</h3><div class="qrow">${modelCards}</div><div class="model-note"><b>Trava do modelo (app atual):</b> com conteúdo digitado, a especialidade trava — trocar exige apagar o conteúdo; seleção sem conteúdo é reversível. O valor da consulta nasce aqui, do tipo × espécie configurados.</div></div>` : ''}
+  <div class="grid2">
+    <div class="card"><h3>Queixa e história</h3>
+      <div class="f" style="margin-bottom:11px"><label>Queixa principal</label><textarea class="inp" onchange="S.consulta.queixa=this.value">${esc(c.queixa)}</textarea></div>
+      <div class="f"><label>Medicações em uso</label><input class="inp" value="${esc(c.medicacoesUso)}" onchange="S.consulta.medicacoesUso=this.value"></div>
+      <h3 style="margin-top:18px">Anamnese</h3>${anam}
+      <div class="f" style="margin-top:10px"><label>Histórico odontológico</label><textarea class="inp" onchange="toast('Histórico odontológico salvo no atendimento (demonstração).')">Última profilaxia há mais de 2 anos. Nunca fez radiografia odontológica.</textarea></div>
+      <div class="f" style="margin-top:10px"><label>Observações do responsável</label><textarea class="inp" onchange="toast('Observação salva no atendimento (demonstração).')">Responsável relata que o Thor escova os dentes “quando deixa”.</textarea></div>
+    </div>
+    <div>
+      <div class="card"><h3>Exame físico</h3><div class="grid2" style="gap:10px">${exam}</div>
+        <div class="model-note"><b>Peso na consulta:</b> o campo Peso da grade é somente-leitura no app atual — peso se registra em Sinais Vitais ou na pílula do cabeçalho (topo desta página, clique nela).</div>
+      </div>
+      <div class="card"><h3>Sinais vitais — registrar nova medição</h3>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">Último registro: <b>${esc(vit.data)}</b> · Peso ${esc(vit.peso)} kg · Temp ${esc(vit.temp)} °C · FC ${esc(vit.fc)} · FR ${esc(vit.fr)} · ${esc(vit.autor)}. Campos vazios não apagam nada.</p>
+        <div class="grid3" style="gap:10px">
+          <div class="f"><label>Peso (kg)</label><input class="inp" id="nvPeso" placeholder="0,0"></div>
+          <div class="f"><label>Temperatura (°C)</label><input class="inp" id="nvTemp" placeholder="38,5"></div>
+          <div class="f"><label>FC (bpm)</label><input class="inp" id="nvFc" placeholder="90"></div>
+        </div>
+        <button class="btn soft sm" style="margin-top:11px" onclick="saveVitals()">Salvar sinais vitais</button>
+        <div class="model-note"><b>Nota do modelo:</b> no app atual o painel abre com “Peso 0,0” — é só o <i>placeholder</i> do campo vazio, não um valor gravado (auditoria §2.2).</div>
+      </div>
+      <div class="card"><h3>Avaliação por sistemas</h3>${sis}</div>
+      <div class="card"><h3>Diagnóstico</h3>
+        <div class="f" style="margin-bottom:10px"><label>Diagnóstico principal</label><input class="inp" value="${esc(c.diag.principal)}" onchange="S.consulta.diag.principal=this.value"></div>
+        <div class="f" style="margin-bottom:10px"><label>Secundários</label><input class="inp" value="${esc(c.diag.secundarios)}" onchange="S.consulta.diag.secundarios=this.value"></div>
+        <div class="f" style="margin-bottom:10px"><label>Diferencial</label><input class="inp" value="${esc(c.diag.diferencial)}" onchange="S.consulta.diag.diferencial=this.value"></div>
+        <div class="f"><label>Observações / conduta</label><textarea class="inp" onchange="S.consulta.diag.obs=this.value">${esc(c.diag.obs)}</textarea></div>
+      </div>
+    </div>
+  </div>`;
+}
+function setSis(n, idx, v) { if (!S.consulta.sistemas[n]) S.consulta.sistemas[n] = ['normal', '']; S.consulta.sistemas[n][idx] = v; if (idx === 0) render(); }
+function saveVitals() {
+  const g = (id) => document.getElementById(id).value.trim();
+  const peso = g('nvPeso'), temp = g('nvTemp'), fc = g('nvFc');
+  if (!peso && !temp && !fc) { toast('Preencha ao menos um campo para registrar.', 'err'); return; }
+  S.vitals.unshift({ data: TODAY + ' ' + S.at.time, peso: peso || S.vitals[0].peso, temp: temp || S.vitals[0].temp, fc: fc || S.vitals[0].fc, fr: S.vitals[0].fr, autor: 'Dr. Gabriel' });
+  if (peso) { P.weight = parseFloat(peso.replace(',', '.')) || P.weight; S.consulta.exame.peso = peso; }
+  toast('Sinais vitais registrados no histórico do paciente.');
+  render();
+}
+
+/* ================= Odontograma (etapa — gráfico NÃO redesenhado) ================= */
+function pOdonto() {
+  const finds = Object.keys(S.odonto.marks).sort().map((d) => `<div class="file-row" style="cursor:default"><span class="file-ic" style="background:var(--teal)">🦷</span><div style="flex:1"><b>Dente ${d}</b><i>${S.odonto.marks[d].map(esc).join(' · ')}</i></div><button class="del-btn" onclick="delMark('${d}')">✕</button></div>`).join('');
+  return `${secHead('Odontograma', 'Etapa externa do atendimento — o exame salvo volta ao histórico e ao laudo', `<button class="btn ghost sm" onclick="toast('No app, este botão grava o atendimento e abre o módulo do odontograma (outra tela). O desenho do gráfico não muda.')">↗ Abrir odontograma completo</button> <button class="btn pri sm" onclick="openDoc('Laudo do Odontograma', laudoBodyHTML(), {signTutor:false})">📄 Ver laudo</button>`)}
+  <div class="chart-frame"><span class="cf-tag">GRÁFICO ATUAL — DESENHO INTOCADO, FORA DO TESTE DE DESIGN</span>${chartHTML()}</div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card"><h3>Achados do exame</h3>${finds || '<p style="color:var(--muted)">Nenhum achado.</p>'}
+      <div class="grid2" style="gap:9px;margin-top:12px">
+        <div class="f"><label>Dente</label><input class="inp" id="mkDente" placeholder="Ex.: 109"></div>
+        <div class="f"><label>Achado</label><input class="inp" id="mkAchado" placeholder="Ex.: Cálculo grau II"></div>
+      </div>
+      <button class="add-row" onclick="addMark()">＋ Adicionar achado</button>
+      <button class="btn soft sm" style="margin-left:8px" onclick="toast('Exame salvo — no app atual ele mora no workspace e sincroniza entre aparelhos (rodadas p77/p78).')">💾 Adicionar/Salvar exame</button>
+    </div>
+    <div class="card"><h3>Notas do exame</h3>
+      <div class="f"><label>Observações</label><textarea class="inp" onchange="S.odonto.notas=this.value">${esc(S.odonto.notas)}</textarea></div>
+      <div class="model-note"><b>O que volta ao atendimento:</b> no app atual, <b>nenhum valor</b> do odontograma entra no Finalizar — o exame volta só como evento do histórico e pelo laudo. Se quiser que achados virem procedimentos/valores, isso é decisão de produto para aprovar aqui.</div>
+    </div>
+  </div>`;
+}
+function addMark() {
+  const d = document.getElementById('mkDente').value.trim(), a = document.getElementById('mkAchado').value.trim();
+  if (!d || !a) { toast('Informe dente e achado.', 'err'); return; }
+  if (!S.odonto.marks[d]) S.odonto.marks[d] = [];
+  S.odonto.marks[d].push(a); render();
+}
+function delMark(d) { delete S.odonto.marks[d]; render(); }
+/* ================= Procedimentos e Medic. ================= */
+function procTableHTML() {
+  const rows = S.procedimentos.map((p, i) => `<tr>
+    <td><input value="${esc(p.nome)}" onchange="S.procedimentos[${i}].nome=this.value"></td>
+    <td><input value="${esc(p.tempo || '')}" style="width:70px" onchange="S.procedimentos[${i}].tempo=this.value"></td>
+    <td class="num"><input class="money" type="number" step="0.01" value="${p.custo}" onchange="S.procedimentos[${i}].custo=parseFloat(this.value)||0;render()"></td>
+    <td class="num"><input class="money" type="number" step="0.01" value="${p.valor}" onchange="S.procedimentos[${i}].valor=parseFloat(this.value)||0;render()"></td>
+    <td class="num" style="font-weight:700;color:${p.valor - p.custo >= 0 ? 'var(--green)' : 'var(--red)'}">${money(p.valor - p.custo)}</td>
+    <td><button class="del-btn" onclick="S.procedimentos.splice(${i},1);render()">✕</button></td></tr>`).join('');
+  const tot = S.procedimentos.reduce((s, p) => s + p.valor, 0);
+  return `<table class="lines"><thead><tr><th>Procedimento</th><th>Tempo</th><th class="num">Custo (R$)</th><th class="num">Valor (R$)</th><th class="num">Lucro</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6" style="color:var(--muted)">Nenhum procedimento. Adicione do catálogo ou uma linha em branco.</td></tr>'}</tbody></table>
+  <div class="tot-row grand"><span>Total de procedimentos</span><b>${money(tot)}</b></div>
+  <button class="add-row" onclick="S.procedimentos.push({nome:'',tempo:'',valor:0,custo:0});render()">＋ Linha em branco</button>
+  <div class="card" style="margin-top:14px"><h3>Catálogo de Serviços — toque para adicionar</h3>
+    <div class="qrow">${PROC_CATALOG.map((s, i) => `<button class="qbtn" onclick="addProc(${i})">＋ ${esc(s.nome)} · ${money(s.valor)}</button>`).join('')}</div>
+    <h3 style="margin-top:16px">Protocolos</h3>
+    <div class="qrow">${PROTOCOLOS.map((pr, i) => `<button class="qbtn" onclick="applyProto(${i})">⚡ ${esc(pr.nome)}</button>`).join('')}</div>
+    <div class="model-note"><b>Baixa de estoque:</b> neste modelo, adicionar do catálogo ou por protocolo <b>não baixa nada na hora</b> — a baixa é <b>única, no fechamento</b> (Finalizar), pelo kit de cada serviço. No app atual, o chip e o protocolo baixam imediatamente e excluir a linha não estorna (auditoria §2.3) — comportamento corrigido nas rodadas do núcleo, aqui apresentado já no desenho certo.</div>
+  </div>`;
+}
+function addProc(i) { const s = PROC_CATALOG[i]; S.procedimentos.push({ nome: s.nome, tempo: s.tempo, valor: s.valor, custo: s.custo, kit: 'Kit do serviço' }); render(); }
+function applyProto(i) { PROTOCOLOS[i].linhas.forEach((n) => { const s = PROC_CATALOG.find((x) => x.nome === n); if (s) S.procedimentos.push({ nome: s.nome, tempo: s.tempo, valor: s.valor, custo: s.custo, kit: 'Kit do serviço' }); }); toast('Protocolo aplicado: ' + PROTOCOLOS[i].nome); render(); }
+function pProcedimentos() {
+  if (S.procSub === 'vacina') return pVacina();
+  if (S.procSub === 'medicamentos') return pMedicamentos();
+  if (S.procSub === 'proc-outros') return `${secHead('Curativo / Outros', 'Mesma lista de procedimentos do atendimento', `<button class="btn ghost sm" onclick="S.procSub=null;render()">← Voltar</button>`)}<div class="card">${procTableHTML()}</div>`;
+  const subs = [['vacina', '💉', 'Vacinar', 'Registro e aplicação de vacinas', '#7c3aed', '#ede9fe'], ['medicamentos', '💊', 'Medicar', 'Aplicação de medicamentos', '#0891b2', '#e0f2fe'], ['proc-outros', '🩹', 'Curativo / Outros', 'Curativos e outros procedimentos', '#6366f1', '#eef2ff']]
+    .map(([id, ic, lb, ds, cor, bg]) => `<button class="fcard" style="flex:1 1 180px;width:auto" onclick="S.procSub='${id}';render()"><span class="ic" style="background:${bg}">${ic}</span><span class="lb" style="color:${cor}">${lb}</span><span class="ds">${ds}</span></button>`).join('');
+  return `${secHead('Procedimentos e Medicamentos', 'Procedimentos do atendimento, vacinas e medicação aplicada')}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${subs}</div>
+  <div class="card">${procTableHTML()}</div>`;
+}
+/* ---- Vacinas ---- */
+function pVacina() {
+  const aplicadas = S.vacinas.map((v, i) => `<div class="file-row" style="cursor:default"><span class="file-ic" style="background:#7c3aed">💉</span><div style="flex:1"><b>${esc(v.tipo)}</b><i>${esc(v.marca)} · lote ${esc(v.lote)} · validade ${esc(v.validade)} · próxima dose ${esc(v.proxima)}</i></div><b>${money(v.valor)}</b><button class="del-btn" onclick="if(confirm('Excluir esta vacina do atendimento?')){S.vacinas.splice(${i},1);render()}">✕</button></div>`).join('');
+  return `${secHead('Vacinação', 'Carteira de vacinas, protocolos e próximas doses de ' + P.name, `<button class="btn ghost sm" onclick="S.procSub=null;render()">← Procedimentos</button>`)}
+  <div class="grid2">
+    <div class="card"><h3>Registrar vacina aplicada</h3>
+      <div class="f" style="margin-bottom:10px"><label>Vacina (catálogo — cão)</label><select class="inp" id="vacTipo">${VAC_CATALOG_CAO.map(([n, pr]) => `<option value="${esc(n)}" data-proto="${esc(pr)}">${esc(n)}</option>`).join('')}</select></div>
+      <div class="grid2" style="gap:10px">
+        <div class="f"><label>Marca / fabricante</label><input class="inp" id="vacMarca" placeholder="Ex.: Rabivac"></div>
+        <div class="f"><label>Lote</label><input class="inp" id="vacLote" placeholder="Ex.: L2026-118"></div>
+        <div class="f"><label>Validade</label><input class="inp" id="vacVal" placeholder="MM/AAAA"></div>
+        <div class="f"><label>Valor (R$)</label><input class="inp" id="vacValor" type="number" step="0.01" value="90"></div>
+      </div>
+      <div class="f" style="margin-top:10px"><label>Evidência da aplicação</label><div class="qrow"><span class="qbtn on">Marca informada</span><span class="qbtn">Foto da etiqueta</span></div><p class="hint">Registro novo exige marca, lote <b>ou</b> foto da etiqueta (evidência mínima — nasceu do caso real da vacina fantasma de 06/12/2026).</p></div>
+      <button class="btn pri" style="margin-top:12px" onclick="regVac()">Registrar e aplicar</button>
+    </div>
+    <div>
+      <div class="card"><h3>Aplicadas neste atendimento</h3>${aplicadas || '<p style="color:var(--muted)">Nenhuma vacina neste atendimento.</p>'}
+        <div class="model-note"><b>Baixa de estoque:</b> única, no fechamento — a aplicação não baixa nada. Sem saldo, a vacina aparece desabilitada (“sem estoque”) e não pode ser aplicada.</div></div>
+      <div class="card"><h3>Próximas doses</h3>
+        ${S.vacinas.map((v) => `<div class="tot-row"><span>${esc(v.tipo)} — ${esc(v.proxima)}</span><button class="btn soft sm" onclick="toast('Abriria o WhatsApp do responsável (wa.me) com o lembrete da dose — envio real, sem toast falso.')">💬 Avisar no WhatsApp</button></div>`).join('')}
+        <div class="model-note"><b>Nota do modelo:</b> no app atual, o botão “Confirmar” só mostra um toast dizendo que enviou — <b>nada é enviado</b> (auditoria §2.9) — e a próxima dose <b>não</b> entra na Agenda da clínica. Aqui o botão abre o WhatsApp de verdade.</div></div>
+    </div>
+  </div>`;
+}
+function regVac() {
+  const g = (id) => document.getElementById(id).value.trim();
+  const tipo = g('vacTipo'), marca = g('vacMarca'), lote = g('vacLote');
+  if (!marca && !lote) { toast('Evidência mínima: informe a marca ou o lote da vacina.', 'err'); return; }
+  S.vacinas.push({ tipo, marca: marca || '—', lote: lote || '—', validade: g('vacVal') || '—', valor: parseFloat(g('vacValor')) || 0, custo: 32.00, proxima: '20/12/2027', protocolo: 'Anual (12 meses)' });
+  toast('Vacina registrada — a baixa de estoque acontece no fechamento.');
+  render();
+}
+/* ---- Medicamentos ---- */
+function pMedicamentos() {
+  const rows = S.medicamentos.map((m, i) => `<tr>
+    <td><input value="${esc(m.nome)}" onchange="S.medicamentos[${i}].nome=this.value"></td>
+    <td><input value="${esc(m.dose || '')}" style="width:110px" onchange="S.medicamentos[${i}].dose=this.value"></td>
+    <td><input value="${esc(m.via || '')}" style="width:70px" onchange="S.medicamentos[${i}].via=this.value"></td>
+    <td class="num"><input class="money" type="number" value="${m.qtd || 1}" style="width:64px" onchange="S.medicamentos[${i}].qtd=parseFloat(this.value)||1;render()"></td>
+    <td class="num"><input class="money" type="number" step="0.01" value="${m.valor}" onchange="S.medicamentos[${i}].valor=parseFloat(this.value)||0;render()"></td>
+    <td><button class="del-btn" onclick="S.medicamentos.splice(${i},1);render()">✕</button></td></tr>`).join('');
+  return `${secHead('Medicar — medicamentos aplicados', 'Linhas do estoque e do catálogo de medicamentos', `<button class="btn ghost sm" onclick="S.procSub=null;render()">← Procedimentos</button>`)}
+  <div class="card"><table class="lines"><thead><tr><th>Medicamento</th><th>Dose</th><th>Via</th><th class="num">Qtd</th><th class="num">Valor (R$)</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6" style="color:var(--muted)">Nenhum medicamento. Adicione do catálogo abaixo.</td></tr>'}</tbody></table>
+  <button class="add-row" onclick="S.medicamentos.push({nome:'',dose:'',via:'VO',qtd:1,valor:0,custo:0});render()">＋ Linha em branco</button>
+  <h3 style="margin-top:16px">Catálogo de medicamentos</h3>
+  <div class="qrow">${MED_CATALOG.map((m, i) => `<button class="qbtn" onclick="addMed(${i})">＋ ${esc(m.nome)} · ${money(m.valor)}</button>`).join('')}</div>
+  <div class="model-note"><b>Sem botão de “baixar do estoque”:</b> no app atual esse botão baixa na hora, sem trava (clicar 2× baixa 2×), e sem ele o medicamento <b>nunca</b> baixa no fechamento (auditoria §2.8). Neste modelo a baixa é só no fechamento, pelo <i>itemId</i> de cada linha.</div></div>`;
+}
+function addMed(i) { const m = MED_CATALOG[i]; S.medicamentos.push({ nome: m.nome, dose: m.dose, via: m.via, qtd: 1, valor: m.valor, custo: m.custo }); render(); }
+/* ================= Exames ================= */
+function toggleExame(n) { const i = S.examesSel.indexOf(n); if (i >= 0) S.examesSel.splice(i, 1); else S.examesSel.push(n); render(); }
+function applyPreset(i) { EXAM_PRESETS[i][1].forEach((n) => { if (!S.examesSel.includes(n)) S.examesSel.push(n); }); toast('Perfil aplicado: ' + EXAM_PRESETS[i][0]); render(); }
+function pExames() {
+  const groups = EXAM_CAT.map(([g, itens]) => `<div class="card"><h3>${g}</h3><div class="exam-grid">${itens.map((n) => `<button class="exam-btn ${S.examesSel.includes(n) ? 'on' : ''}" onclick="toggleExame('${n.replace(/'/g, "\\'")}')"><span class="box">${S.examesSel.includes(n) ? '✓' : ''}</span>${n}</button>`).join('')}</div>
+  ${itens.filter((n) => S.examesSel.includes(n)).map((n) => `<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><span style="font-size:12px;font-weight:700;color:var(--teal)">${esc(n)}:</span><input class="inp" style="padding:6px 10px;font-size:13px" placeholder="Obs. opcional" value="${esc(S.exameObs[n] || '')}" onchange="S.exameObs['${n.replace(/'/g, "\\'")}']=this.value"></div>`).join('')}</div>`).join('');
+  return `${secHead('Pedido de Exames', 'Selecione os exames para gerar a solicitação — pedido é requisição: no fechamento os exames entram a R$ 0 (decisão registrada)', `<button class="btn pri sm" ${S.examesSel.length ? '' : 'disabled'} onclick="openDoc('Solicitação de Exames', examesBodyHTML(), {signTutor:false})">📄 Pré-visualizar / PDF</button> <button class="btn gold sm" ${S.examesSel.length ? '' : 'disabled'} onclick="emitDoc('Solicitação de exames');openDoc('Solicitação de Exames', examesBodyHTML(), {signTutor:false})">Emitir PDF</button>`)}
+  <div class="card"><h3>Motivos / Suspeitas clínicas</h3>
+    ${S.exameMotivos.map((m, i) => `<div style="display:flex;gap:8px;margin-bottom:8px"><input class="inp" value="${esc(m)}" placeholder="Suspeita ${i + 1} — Ex.: DRC a esclarecer" onchange="S.exameMotivos[${i}]=this.value">${S.exameMotivos.length > 1 ? `<button class="del-btn" onclick="S.exameMotivos.splice(${i},1);render()">✕</button>` : ''}</div>`).join('')}
+    <button class="add-row" onclick="S.exameMotivos.push('');render()">＋ Adicionar suspeita</button>
+    <h3 style="margin-top:16px">Perfis de exames</h3>
+    <div class="qrow">${EXAM_PRESETS.map((p, i) => `<button class="qbtn" onclick="applyPreset(${i})">＋ ${esc(p[0])}</button>`).join('')}</div>
+    <p class="hint" style="margin-top:8px">Perfis personalizáveis em Configurações › Exames.</p>
+  </div>
+  ${groups}
+  <div class="card"><h3>Exame personalizado ${S.examesSel.length ? `<span class="tag teal">${S.examesSel.length} selecionado(s)</span>` : ''}</h3>
+    <div style="display:flex;gap:9px"><input class="inp" id="exCustom" placeholder="Nome do exame…"><button class="btn ghost" onclick="addCustomExame()">＋ Adicionar</button></div>
+    ${S.examesSel.length ? `<div class="qrow" style="margin-top:12px">${S.examesSel.map((n) => `<button class="qbtn on" onclick="toggleExame('${n.replace(/'/g, "\\'")}')">${esc(n)} ✕</button>`).join('')}</div>` : ''}
+    <div class="f" style="margin-top:14px"><label>Instruções / Observações gerais da solicitação</label><textarea class="inp" onchange="S.exameInstrucoes=this.value">${esc(S.exameInstrucoes)}</textarea></div>
+  </div>`;
+}
+function addCustomExame() { const v = document.getElementById('exCustom').value.trim(); if (v && !S.examesSel.includes(v)) { S.examesSel.push(v); render(); } }
+/* ================= Receituários ================= */
+function pPrescricao() {
+  const t = RX_TIPOS[S.rx.tipo];
+  const rows = S.rx.itens.map((it, i) => `<div class="file-row" style="cursor:default"><span class="file-ic" style="background:#d97706">💊</span><div style="flex:1"><b>${esc(it.med)}</b><i>${esc(it.dose)} · via ${esc(it.via)} · ${esc(it.freq)}${it.dur ? ' · por ' + esc(it.dur) : ''}${doseCalc(it.dose) ? ' — <b>' + esc(doseCalc(it.dose)) + '</b>' : ''}</i></div><button class="del-btn" onclick="S.rx.itens.splice(${i},1);render()">✕</button></div>`).join('');
+  return `${secHead('Receituários', 'Prescrição com cálculo de dose por peso (' + String(P.weight).replace('.', ',') + ' kg)', `<button class="btn pri sm" onclick="openDoc('Receituário — ' + RX_TIPOS[S.rx.tipo].label, rxBodyHTML(), {signTutor:false})">📄 Pré-visualizar / PDF</button> <button class="btn gold sm" onclick="emitDoc('Receituário — ' + RX_TIPOS[S.rx.tipo].label)">Emitir</button>`)}
+  <div class="card"><h3>Tipo de receituário</h3>
+    <div class="qrow">${Object.keys(RX_TIPOS).map((k) => `<button class="qbtn ${S.rx.tipo === k ? 'on' : ''}" onclick="S.rx.tipo='${k}';render()">${RX_TIPOS[k].label}</button>`).join('')}</div>
+    <p style="font-size:13px;color:var(--muted);margin-top:10px">${esc(t.vias)} · ${esc(t.validade)} · ${esc(t.assinatura)}. Medicamento controlado troca o tipo automaticamente para Controle Especial.</p>
+    <div class="tot-row"><span>Número do receituário</span><b>${esc(S.rx.numero)}</b></div>
+  </div>
+  <div class="card"><h3>Itens da prescrição</h3>${rows || '<p style="color:var(--muted)">Nenhum item.</p>'}
+    <div class="grid3" style="gap:9px;margin-top:12px">
+      <div class="f"><label>Medicamento</label><input class="inp" id="rxMed" placeholder="Nome / apresentação"></div>
+      <div class="f"><label>Dose</label><input class="inp" id="rxDose" placeholder="Ex.: 10 mg/kg"></div>
+      <div class="f"><label>Via</label><input class="inp" id="rxVia" value="VO"></div>
+      <div class="f"><label>Frequência</label><input class="inp" id="rxFreq" placeholder="Ex.: 12/12h"></div>
+      <div class="f"><label>Duração</label><input class="inp" id="rxDur" placeholder="Ex.: 7 dias"></div>
+    </div>
+    <button class="add-row" onclick="addRx()">＋ Adicionar item</button>
+    <span style="margin-left:8px"></span>
+    <span class="qrow" style="display:inline-flex;vertical-align:middle">${MED_CATALOG.map((m, i) => `<button class="qbtn" onclick="addRxPreset(${i})">${esc(m.nome)}</button>`).join('')}</span>
+    <div class="f" style="margin-top:14px"><label>Instruções ao responsável</label><textarea class="inp" onchange="S.rx.instrucoes=this.value">${esc(S.rx.instrucoes)}</textarea></div>
+  </div>`;
+}
+function addRx() {
+  const g = (id) => document.getElementById(id).value.trim();
+  if (!g('rxMed')) { toast('Informe o medicamento.', 'err'); return; }
+  S.rx.itens.push({ med: g('rxMed'), dose: g('rxDose'), via: g('rxVia') || 'VO', freq: g('rxFreq'), dur: g('rxDur') });
+  render();
+}
+function addRxPreset(i) { const m = MED_CATALOG[i]; S.rx.itens.push({ med: m.nome, dose: m.dose, via: m.via, freq: m.nome.indexOf('Clorexidina') === 0 ? '12/12h' : '1x ao dia', dur: '7 dias' }); render(); }
+
+/* ================= Orçamentos ================= */
+function pOrcamento() {
+  const t = orcTotals();
+  const rows = t.items.map((i, ix) => `<tr><td>${esc(i.tipo)}</td><td><input value="${esc(i.nome)}" onchange="S.procedimentos[${ix}].nome=this.value"></td><td class="num"><input class="money" type="number" value="${i.qtd}" style="width:60px" disabled></td><td class="num"><input class="money" type="number" step="0.01" value="${i.valor}" onchange="S.procedimentos[${ix}].valor=parseFloat(this.value)||0;render()"></td><td class="num" style="font-weight:700">${money(i.valor * i.qtd)}</td></tr>`).join('');
+  return `${secHead('Orçamentos', 'Documento do cliente — custos e lucro não aparecem nesta peça', `<button class="btn ghost sm" onclick="openDoc('Orçamento', orcBodyHTML(), {signTutor:false})">📄 Gerar PDF / Ver PDF</button> <button class="btn soft sm" onclick="toast('Abriria o WhatsApp do responsável com os itens e o total (sem custos). Sem telefone, o app avisa — não finge envio.')">💬 Enviar por WhatsApp</button>`)}
+  <div class="card"><table class="lines"><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Qtd</th><th class="num">Valor (R$)</th><th class="num">Total</th></tr></thead><tbody>${rows || '<tr><td colspan="5" style="color:var(--muted)">Sem linhas — adicione procedimentos na etapa Procedimentos e Medic.</td></tr>'}</tbody></table>
+    <div style="max-width:420px;margin-left:auto;margin-top:10px">
+      <div class="tot-row"><span>Subtotal</span><b>${money(t.sub)}</b></div>
+      <div class="tot-row"><span>Taxa</span><span><input class="inp" style="width:110px;display:inline-block;padding:5px 9px;text-align:right" type="number" step="0.01" value="${S.orcamento.taxa || ''}" placeholder="0" onchange="S.orcamento.taxa=parseFloat(this.value)||0;render()"></span></div>
+      <div class="tot-row"><span>Desconto</span><span><input class="inp" style="width:110px;display:inline-block;padding:5px 9px;text-align:right" type="number" step="0.01" value="${S.orcamento.desconto || ''}" placeholder="0" onchange="S.orcamento.desconto=parseFloat(this.value)||0;render()"></span></div>
+      <div class="tot-row grand"><span>Total do orçamento</span><b>${money(t.total)}</b></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn ghost" onclick="S.orcamento.salvo=true;toast('Orçamento salvo — aparece em Finanças › Orçamentos e na ficha do responsável.')">💾 Salvar orçamento</button>
+      ${S.orcamento.aprovado
+        ? `<button class="btn danger" onclick="S.orcamento.aprovado=false;render()">Cancelar aprovação</button>`
+        : `<button class="btn green" onclick="S.orcamento.aprovado=true;S.orcamento.salvo=true;toast('Orçamento aprovado. Aprovar não lança nada no Financeiro — só no fechamento.');render()">✓ Aprovar</button>`}
+      ${S.orcamento.convertido
+        ? `<button class="btn danger" onclick="S.orcamento.convertido=false;toast('Conversão desfeita — as linhas saíram de Procedimentos (só antes de finalizar).');render()">Desfazer conversão</button>`
+        : `<button class="btn soft" onclick="S.orcamento.convertido=true;S.orcamento.aprovado=true;toast('Convertido: as linhas viram procedimentos com os insumos do kit — a baixa acontece no fechamento.');render()">⇄ Converter em procedimento</button>`}
+      <span class="tag ${S.orcamento.aprovado ? 'green' : 'amber'}">${S.orcamento.convertido ? 'Convertido em procedimento' : (S.orcamento.aprovado ? 'Aprovado — entra no Finalizar pelo líquido' : 'Pendente de aprovação')}</span>
+    </div>
+    <div class="model-note"><b>Regras (app atual):</b> aprovar <b>não</b> lança no Financeiro; no Finalizar, o aprovado entra como <b>1 item pelo líquido</b> (subtotal + taxa − desconto) e o desconto do orçamento <b>não vaza</b> para o desconto global do fechamento. Convertido, o agregado some e as linhas cobram como procedimentos. Aprovado <b>sem</b> converter cobrava sem baixar o estoque dos kits (auditoria §3) — neste modelo, a baixa dos kits acontece no fechamento nos dois caminhos.</div>
+  </div>`;
+}
+/* ================= Cirurgias / Internações ================= */
+function pCirurgias() {
+  if (S.cirSub === 'cirurgia') return pCirurgiaForm();
+  if (S.cirSub === 'internacao') return pInternacaoForm();
+  const subs = [['cirurgia', '🩺', 'Cirurgia', 'Registro de procedimentos cirúrgicos', '#dc2626', '#fee2e2'], ['internacao', '🛏', 'Internação', 'Internações e hospitalização', '#b45309', '#fef3c7']]
+    .map(([id, ic, lb, ds, cor, bg]) => `<button class="fcard" style="flex:1 1 200px;width:auto" onclick="S.cirSub='${id}';render()"><span class="ic" style="background:${bg}">${ic}</span><span class="lb" style="color:${cor}">${lb}</span><span class="ds">${ds}</span></button>`).join('');
+  const lista = S.cirurgias.map((c, i) => `<div class="file-row" style="cursor:default"><span class="file-ic" style="background:#dc2626">🚑</span><div style="flex:1"><b>${esc(c.procedimento)}</b><i>${esc(c.data)} · ${esc(c.anestesia)} · ${esc(c.duracao)} · ${esc(c.equipe)}</i></div><button class="del-btn" onclick="S.cirurgias.splice(${i},1);render()">✕</button></div>`).join('');
+  const ints = S.internacoes.map((n, i) => `<div class="file-row" style="cursor:default"><span class="file-ic" style="background:#b45309">🛏</span><div style="flex:1"><b>${esc(n.motivo)}</b><i>Entrada ${esc(n.entrada)} · Box ${esc(n.box)} · ${n.status === 'alta' ? 'Alta em ' + esc(n.alta) : 'Internado'} · ${money(n.valor)}</i></div><button class="del-btn" onclick="S.internacoes.splice(${i},1);render()">✕</button></div>`).join('');
+  return `${secHead('Cirurgias e Internações', 'Registros cirúrgicos e de hospitalização do atendimento')}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${subs}</div>
+  <div class="card"><h3>Cirurgias do atendimento</h3>${lista || '<p style="color:var(--muted)">Nenhuma cirurgia.</p>'}</div>
+  <div class="card"><h3>Internações</h3>${ints || '<p style="color:var(--muted)">Nenhuma internação.</p>'}</div>`;
+}
+function pCirurgiaForm() {
+  const lista = S.cirurgias.map((c, i) => `<div class="card"><h3>${esc(c.procedimento) || 'Nova cirurgia'} <span class="tag red">Cirurgia</span></h3>
+    <div class="grid3" style="gap:10px">
+      <div class="f"><label>Procedimento *</label><input class="inp" value="${esc(c.procedimento)}" onchange="S.cirurgias[${i}].procedimento=this.value"></div>
+      <div class="f"><label>Data</label><input class="inp" value="${esc(c.data)}" onchange="S.cirurgias[${i}].data=this.value"></div>
+      <div class="f"><label>Duração</label><input class="inp" value="${esc(c.duracao)}" onchange="S.cirurgias[${i}].duracao=this.value"></div>
+      <div class="f"><label>Equipe</label><input class="inp" value="${esc(c.equipe)}" onchange="S.cirurgias[${i}].equipe=this.value"></div>
+      <div class="f"><label>Anestesia</label><input class="inp" value="${esc(c.anestesia)}" onchange="S.cirurgias[${i}].anestesia=this.value"></div>
+      <div class="f"><label>Valor (R$) — 0 = coberto pelo procedimento</label><input class="inp" type="number" step="0.01" value="${c.valor}" onchange="S.cirurgias[${i}].valor=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="f" style="margin-top:10px"><label>Descrição</label><textarea class="inp" onchange="S.cirurgias[${i}].descricao=this.value">${esc(c.descricao)}</textarea></div>
+    <div class="f" style="margin-top:10px"><label>Pós-operatório</label><textarea class="inp" onchange="S.cirurgias[${i}].posop=this.value">${esc(c.posop)}</textarea></div>
+    <div style="margin-top:10px;display:flex;gap:8px"><button class="btn soft sm" onclick="toast('Cirurgia salva no atendimento (demonstração).')">Salvar</button><button class="btn danger sm" onclick="S.cirurgias.splice(${i},1);render()">Excluir</button><button class="btn ghost sm" onclick="go('anestesia')">Abrir Ficha Anestésica →</button></div>
+  </div>`).join('');
+  return `${secHead('Cirurgia', 'Registro cirúrgico — exige o nome do procedimento', `<button class="btn ghost sm" onclick="S.cirSub=null;render()">← Voltar</button>`)}
+  ${lista}
+  <button class="add-row" onclick="S.cirurgias.push({procedimento:'',data:'${TODAY}',equipe:'',anestesia:'Geral inalatória',duracao:'',descricao:'',posop:'',valor:0,custo:0});render()">＋ Nova cirurgia</button>
+  <div class="model-note"><b>Nota do modelo:</b> no app atual a cirurgia <b>não</b> abre nem referencia a Ficha Anestésica (auditoria §2.7). Aqui há um atalho direto entre as duas — teste o botão “Abrir Ficha Anestésica”.</div>`;
+}
+function pInternacaoForm() {
+  const lista = S.internacoes.map((n, i) => `<div class="card"><h3>${esc(n.motivo) || 'Nova internação'} <span class="tag ${n.status === 'alta' ? 'green' : 'amber'}">${n.status === 'alta' ? 'Alta' : 'Internado'}</span></h3>
+    <div class="grid3" style="gap:10px">
+      <div class="f"><label>Motivo</label><input class="inp" value="${esc(n.motivo)}" onchange="S.internacoes[${i}].motivo=this.value"></div>
+      <div class="f"><label>Entrada</label><input class="inp" value="${esc(n.entrada)}" onchange="S.internacoes[${i}].entrada=this.value"></div>
+      <div class="f"><label>Box</label><input class="inp" value="${esc(n.box)}" onchange="S.internacoes[${i}].box=this.value"></div>
+      <div class="f"><label>Diária (R$)</label><input class="inp" type="number" step="0.01" value="${n.diaria}" onchange="updInt(${i},'diaria',this.value)"></div>
+      <div class="f"><label>Dias</label><input class="inp" type="number" value="${n.dias}" onchange="updInt(${i},'dias',this.value)"></div>
+      <div class="f"><label>Valor total (diária × dias)</label><input class="inp" type="number" step="0.01" value="${n.valor}" onchange="S.internacoes[${i}].valor=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="f" style="margin-top:10px"><label>Evolução</label><textarea class="inp" onchange="S.internacoes[${i}].evolucao=this.value">${esc(n.evolucao || '')}</textarea></div>
+    <div style="margin-top:10px;display:flex;gap:8px"><button class="btn soft sm" onclick="toast('Internação salva (demonstração).')">Salvar</button>${n.status !== 'alta' ? `<button class="btn green sm" onclick="S.internacoes[${i}].status='alta';S.internacoes[${i}].alta='${TODAY}';render()">Dar alta</button>` : ''}<button class="btn danger sm" onclick="S.internacoes.splice(${i},1);render()">Excluir</button></div>
+  </div>`).join('');
+  return `${secHead('Internação', 'Diária × dias recalcula o valor ao editar', `<button class="btn ghost sm" onclick="S.cirSub=null;render()">← Voltar</button>`)}
+  ${lista || '<div class="card"><p style="color:var(--muted)">Nenhuma internação neste atendimento.</p></div>'}
+  <button class="add-row" onclick="S.internacoes.push({motivo:'',entrada:'${TODAY}',box:'',alta:'',evolucao:'',diaria:180,dias:1,valor:180,custo:60,status:'internado'});render()">＋ Nova internação</button>`;
+}
+function updInt(i, k, v) { const n = S.internacoes[i]; n[k] = parseFloat(v) || 0; n.valor = (Number(n.diaria) || 0) * (Number(n.dias) || 0); render(); }
+/* ================= Ficha Anestésica ================= */
+function pAnestesia() {
+  const a = S.anestesia;
+  const pre = ANE_PRE.map((t, i) => `<label class="check-item ${a.pre[i] ? 'done' : ''}"><input type="checkbox" ${a.pre[i] ? 'checked' : ''} onchange="S.anestesia.pre[${i}]=this.checked;render()"><span>${t}</span></label>`).join('');
+  const pos = ANE_POS.map((t, i) => `<label class="check-item ${a.pos[i] ? 'done' : ''}"><input type="checkbox" ${a.pos[i] ? 'checked' : ''} onchange="S.anestesia.pos[${i}]=this.checked;render()"><span>${t}</span></label>`).join('');
+  const vit = a.vitais.map((v, i) => `<tr>${['t', 'fc', 'fr', 'temp', 'spo2', 'pa', 'obs'].map((k) => `<td><input value="${esc(v[k])}" onchange="S.anestesia.vitais[${i}]['${k}']=this.value"></td>`).join('')}<td><button class="del-btn" onclick="S.anestesia.vitais.splice(${i},1);render()">✕</button></td></tr>`).join('');
+  const far = a.farmacos.map((f, i) => `<tr>${['nome', 'dose', 'via', 'horario', 'obs'].map((k) => `<td><input value="${esc(f[k])}" onchange="S.anestesia.farmacos[${i}]['${k}']=this.value"></td>`).join('')}<td><button class="del-btn" onclick="S.anestesia.farmacos.splice(${i},1);render()">✕</button></td></tr>`).join('');
+  const preOk = a.pre.filter(Boolean).length, posOk = a.pos.filter(Boolean).length;
+  return `${secHead('Ficha Anestésica', 'Identificação, checklists, monitoração intraoperatória e fármacos — salva dentro do atendimento', `<button class="btn pri sm" onclick="openDoc('Ficha Anestésica', anestesiaBodyHTML(), {signTutor:false})">📄 Pré-visualizar ficha</button>`)}
+  <div class="card"><h3>Identificação</h3>
+    <div class="grid3" style="gap:10px">
+      <div class="f"><label>Anestesista</label><input class="inp" value="${esc(a.anestesista)}" onchange="S.anestesia.anestesista=this.value"></div>
+      <div class="f"><label>Cirurgião</label><input class="inp" value="${esc(a.cirurgiao)}" onchange="S.anestesia.cirurgiao=this.value"></div>
+      <div class="f"><label>Procedimento</label><input class="inp" value="${esc(a.procedimento)}" onchange="S.anestesia.procedimento=this.value"></div>
+      <div class="f"><label>Duração</label><input class="inp" value="${esc(a.duracao)}" onchange="S.anestesia.duracao=this.value"></div>
+      <div class="f"><label>Classificação ASA</label><select class="inp" onchange="S.anestesia.asa=this.value">${['ASA I', 'ASA II', 'ASA III', 'ASA IV', 'ASA V'].map((x) => `<option ${a.asa === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="f"><label>Técnica anestésica</label><select class="inp" onchange="S.anestesia.tipoAne=this.value">${['Geral inalatória', 'Geral TIVA', 'Loco-regional', 'Sedação', 'Local'].map((x) => `<option ${a.tipoAne === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    </div>
+    <p class="hint" style="margin-top:9px">Paciente: <b>${esc(P.name)}</b> · ${String(P.weight).replace('.', ',')} kg · ASA da ficha e ASA do paciente usam a <b>mesma fonte</b> neste modelo.</p>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Checklist pré-anestésico <span class="tag teal">${preOk}/${ANE_PRE.length}</span></h3>${pre}</div>
+    <div class="card"><h3>Checklist pós-operatório <span class="tag teal">${posOk}/${ANE_POS.length}</span></h3>${pos}
+      <div class="f" style="margin-top:10px"><label>Intercorrências</label><textarea class="inp" onchange="S.anestesia.intercorrencias=this.value">${esc(a.intercorrencias)}</textarea></div>
+      <div class="f" style="margin-top:10px"><label>Observações gerais</label><textarea class="inp" onchange="S.anestesia.obsGeral=this.value">${esc(a.obsGeral)}</textarea></div>
+      <label class="check-item" style="margin-top:8px"><input type="checkbox" ${a.assinado ? 'checked' : ''} onchange="S.anestesia.assinado=this.checked;render()"><span><b>Ficha assinada</b> — ${a.assinado ? '✓ Assinada pelo anestesista em ' + TODAY : 'pendente'}</span></label>
+    </div>
+  </div>
+  <div class="card"><h3>Monitoração intraoperatória</h3>
+    <table class="lines"><thead><tr><th>Min</th><th>FC</th><th>FR</th><th>Temp</th><th>SpO2</th><th>PA</th><th>Obs</th><th></th></tr></thead><tbody>${vit}</tbody></table>
+    <button class="add-row" onclick="S.anestesia.vitais.push({t:'',fc:'',fr:'',temp:'',spo2:'',pa:'',obs:''});render()">＋ Linha de monitoração</button>
+  </div>
+  <div class="card"><h3>Fármacos utilizados</h3>
+    <table class="lines"><thead><tr><th>Fármaco</th><th>Dose</th><th>Via</th><th>Horário</th><th>Obs</th><th></th></tr></thead><tbody>${far}</tbody></table>
+    <button class="add-row" onclick="S.anestesia.farmacos.push({nome:'',dose:'',via:'IV',horario:'',obs:''});render()">＋ Adicionar fármaco</button>
+    <div class="model-note"><b>Notas do modelo:</b> no app atual a ficha mora <b>fora</b> do atendimento (chave solta — excluir o atendimento deixa a ficha órfã), a “assinatura” é um checkbox sem nome/data, a dose é texto livre e <b>não há imprimir/PDF</b> (auditoria §2.10). Aqui: a ficha vive no atendimento, a pré-visualização acima é a <b>proposta</b> de documento dela, e o botão de protocolo de sedação aplicaria doses calculadas por peso como no Receituário.</div>
+  </div>`;
+}
+/* ================= Termos e Docs ================= */
+let delArm = null;
+function pAtestados() {
+  const models = DOC_MODELS.map((m) => { const tipo = m === '— Documento em Branco —' ? 'Documento' : m; return `<button class="doc-model" onclick="openTextDoc('${tipo.replace(/'/g, "\\'")}', ${tipo.indexOf('Termo') === 0})"><span class="ic">✒️</span><span><b>${m}</b><i>Abrir editor · ${esc(P.name)}</i></span></button>`; }).join('');
+  const emitidos = S.documentos.map((d) => `<div class="file-row" onclick="openEmitido('${d.tipo.replace(/'/g, "\\'")}')"><span class="file-ic" style="background:#e0533c">PDF</span><div style="flex:1"><b>${esc(d.tipo)}</b><i>${esc(d.date)} · toque para reabrir como emitido</i></div>
+    <button class="del-btn" style="${delArm === d.id ? 'width:auto;padding:0 10px;background:var(--red);color:#fff' : ''}" onclick="event.stopPropagation();delDoc('${d.id}')">${delArm === d.id ? 'Confirmar exclusão?' : '✕'}</button></div>`).join('');
+  return `${secHead('Atestados e Termos', 'Gere documentos a partir de modelos, edite, assine e envie ao responsável')}
+  <div class="card"><h3>Modelos disponíveis <span class="tag">${DOC_MODELS.length}</span></h3><div class="doc-models">${models}</div>
+  <div class="model-note">No editor de cada modelo, use <b>Emitir</b> na barra do documento para ele entrar na lista de emitidos (no app, salvar no DocEditor é o que emite). Modelos sem texto próprio no app abrem pelo corpo genérico (título + paciente + responsável + data).</div></div>
+  <div class="card"><h3>Documentos emitidos</h3>${emitidos || '<p style="color:var(--muted)">Nenhum documento emitido.</p>'}
+  <div class="model-note"><b>Nota do modelo:</b> excluir documento pede confirmação (toque 2× no ✕). No app atual a exclusão é imediata, sem confirmar (auditoria §2.12). Receituários, solicitações, orçamentos e laudos emitidos nas outras etapas também caem nesta lista.</div></div>`;
+}
+function delDoc(id) {
+  if (delArm === id) { S.documentos = S.documentos.filter((d) => d.id !== id); delArm = null; toast('Documento excluído.'); }
+  else { delArm = id; toast('Toque novamente no ✕ para confirmar a exclusão.'); }
+  render();
+}
+/* ================= Anexos ================= */
+let anxN = 0;
+function pAnexos() {
+  const usados = 2.7 + S.anexos.length * 0.6;
+  const pct = Math.min(100, Math.round(usados / 4.5 * 100));
+  const lista = S.anexos.map((a, i) => `<div class="file-row" onclick="toast('Abriria o arquivo real em nova aba (PDF lê/baixa, imagem amplia).')"><span class="file-ic" style="background:${a.cor}">${a.ext}</span><div style="flex:1"><b>${esc(a.nome)}</b><i>${esc(a.info)}</i></div><button class="del-btn" onclick="event.stopPropagation();S.anexos.splice(${i},1);render()">✕</button></div>`).join('');
+  return `${secHead('Anexos', 'Arquivos do atendimento — foto grande é reduzida no preparo em vez de recusada')}
+  <div class="card">
+    <div style="border:2px dashed var(--teal-2);border-radius:14px;padding:26px;text-align:center;cursor:pointer;background:var(--teal-soft)" onclick="addAnexo()">
+      <div style="font-size:26px">📎</div><b>Arraste arquivos ou toque para anexar</b><div style="font-size:12.5px;color:var(--muted)">Teto de 4 MB por arquivo · orçamento total de armazenamento de 4,5 MB — acima disso o app recusa nomeando o arquivo</div>
+    </div>
+    <div style="margin-top:14px"><div class="tot-row"><span>Armazenamento usado (workspace + anexos)</span><b>${usados.toFixed(1).replace('.', ',')} MB de 4,5 MB</b></div>
+    <div style="height:9px;background:var(--line-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct > 85 ? 'var(--red)' : 'var(--teal-2)'}"></div></div></div>
+  </div>
+  <div class="card"><h3>Arquivos deste atendimento</h3>${lista || '<p style="color:var(--muted)">Nenhum anexo.</p>'}
+  <div class="model-note"><b>Nota do modelo:</b> anexo antigo sem conteúdo salvo exibe “sem conteúdo salvo” ao clicar — honestidade preservada do app atual (auditoria §2.12).</div></div>`;
+}
+function addAnexo() {
+  anxN++;
+  const pool = [['foto-boca-thor.jpg', 'Imagem · 890 KB', '#0891b2', 'JPG'], ['laudo-lab-20-12.pdf', 'Documento · 210 KB', '#e0533c', 'PDF'], ['rx-torax.png', 'Imagem · 1,1 MB', '#7c3aed', 'PNG']];
+  const f = pool[anxN % pool.length];
+  S.anexos.push({ nome: f[0], info: f[1] + ' · ' + TODAY, cor: f[2], ext: f[3] });
+  toast('Anexo adicionado (demonstração).');
+  render();
+}
+
+/* ================= Finalizar ================= */
+let finItems = null;
+function finCalc() {
+  const items = finItems || chargeItems();
+  const subtotal = items.reduce((s, i) => s + (Number(i.valor) || 0), 0);
+  const custoItens = items.reduce((s, i) => s + (Number(i.custo) || 0), 0);
+  const total = Math.max(0, subtotal - (Number(S.fin.desconto) || 0));
+  const custoDesloc = (Number(S.desloc.km) || 0) / 9 * 6.10 + (Number(S.desloc.pedagio) || 0) + (Number(S.desloc.estacionamento) || 0);
+  const aluguel = 50.00; // clínica parceira — consultório Brooklin (custo, nunca cobrado do cliente)
+  const taxa = S.fin.pago && (S.fin.forma === 'credito' || S.fin.forma === 'debito') ? total * (Number(S.fin.taxaPct) || 0) / 100 : 0;
+  const sobra = total - custoItens - custoDesloc - aluguel - taxa;
+  return { items, subtotal, custoItens, total, custoDesloc, aluguel, taxa, sobra };
+}
+const FIN_TIPO_COR = { 'Consulta': '#2563eb', 'Procedimento': '#7c3aed', 'Medicamento': '#0891b2', 'Vacina aplicada': '#d97706', 'Cirurgia': '#dc2626', 'Internação': '#b45309', 'Exame': '#059669', 'Orçamento aprovado': '#ea580c' };
+function pFinalizar() {
+  if (S.finalized) {
+    const f = finCalc();
+    return `${secHead('Atendimento finalizado ✓', P.name + ' · ' + S.at.type + ' · ' + TODAY)}
+    <div class="card success-hero"><div class="big">✓</div>
+      <h2 style="color:var(--green)">Atendimento finalizado!</h2>
+      <p style="color:var(--muted);max-width:560px;margin:8px auto 0">${money(f.total)} lançado em Finanças › ${S.fin.pago ? 'Recebidos' : 'A Receber'} (${S.fin.pago ? 'pago' : 'pendente'}). A agenda foi marcada como <b>Realizado</b> e o retorno ficou para <b>${esc(S.fin.retorno)}</b>.</p>
+      <div style="max-width:520px;margin:18px auto 0;text-align:left">
+        <div class="tot-row"><span>Lançamentos gerados (1 por item)</span><b>${f.items.filter((i) => i.valor > 0).length}</b></div>
+        <div class="tot-row"><span>Baixa de estoque (única, no fechamento)</span><b>kits dos procedimentos · vacina lote L2026-118 · fármacos vinculados</b></div>
+        <div class="tot-row"><span>Sobra estimada do atendimento</span><b class="pos">${money(f.sobra)}</b></div>
+      </div>
+      <div style="display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:20px">
+        <button class="btn ghost" onclick="toast('Abriria o WhatsApp do responsável com o resumo do atendimento (modelo pós-consulta).')">💬 Enviar resumo ao responsável</button>
+        <button class="btn danger" onclick="reabrir()">↩ Reabrir atendimento</button>
+      </div>
+      <div class="model-note" style="max-width:620px;margin:16px auto 0;text-align:left"><b>Reabrir (comportamento atual do app):</b> remove os lançamentos <b>pendentes</b> do fechamento, estorna o estoque com contramovimentos, devolve a agenda a “Pendente” e registra a reabertura. Fechamento <b>já pago</b> não reabre por aqui — exige estorno no Financeiro.</div>
+    </div>`;
+  }
+  const f = finCalc();
+  const rows = f.items.map((it, i) => `<tr>
+    <td><span class="tag" style="background:${(FIN_TIPO_COR[it.tipo] || '#64748b')}22;color:${FIN_TIPO_COR[it.tipo] || '#64748b'}">${esc(it.tipo)}</span></td>
+    <td><input value="${esc(it.nome)}" ${S.finalized ? 'disabled' : ''} onchange="finItems[${i}].nome=this.value"></td>
+    <td class="num"><input class="money" type="number" step="0.01" value="${it.valor}" onchange="finItems[${i}].valor=parseFloat(this.value)||0;render()"></td>
+    <td><button class="del-btn" onclick="finItems.splice(${i},1);render()">✕</button></td></tr>`).join('');
+  return `${secHead('Finalizar Atendimento', P.name + ' · ' + S.at.type + ' · ' + TODAY, `<button class="btn ghost sm" onclick="finItems=null;render()">↻ Recalcular dos módulos</button>`)}
+  ${S.orcamento.aprovado && !S.orcamento.convertido ? `<div class="card" style="background:var(--amber-soft);border-color:#f0dcb0">⚠ Orçamento aprovado de <b>${money(orcTotals().total)}</b> entra neste fechamento como <b>1 item pelo líquido</b> — os procedimentos não são cobrados em duplicidade.</div>` : ''}
+  ${S.orcamento.convertido ? `<div class="card" style="background:var(--teal-soft)">⇄ Orçamento <b>convertido</b>: as linhas cobram como procedimentos (o agregado é suprimido para não duplicar).</div>` : ''}
+  <div class="card"><h3>Serviços realizados — itens do fechamento</h3>
+    <table class="lines"><thead><tr><th style="width:130px">Tipo</th><th>Descrição</th><th class="num" style="width:140px">Valor (R$)</th><th style="width:40px"></th></tr></thead><tbody>${rows}</tbody></table>
+    <button class="add-row" onclick="finItems.push({tipo:'Procedimento',nome:'',valor:0,custo:0});render()">＋ Adicionar item</button>
+    <div class="model-note">Os itens nascem dos módulos (consulta, procedimentos, medicamentos, vacinas, exames a R$ 0) e podem ser ajustados aqui — o que vale para o Financeiro é esta tabela. Itens de um atendimento <b>já finalizado</b> ficam somente-leitura (no app atual eles seguem editáveis e dessincronizam do Financeiro — auditoria §5.5).</div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Resumo financeiro</h3>
+      <div class="tot-row"><span>Subtotal</span><b>${money(f.subtotal)}</b></div>
+      <div class="tot-row"><span>Desconto global</span><span>− <input class="inp" style="width:110px;display:inline-block;padding:5px 9px;text-align:right" type="number" step="0.01" value="${S.fin.desconto || ''}" placeholder="0" onchange="S.fin.desconto=parseFloat(this.value)||0;render()"></span></div>
+      <div class="tot-row grand"><span>Total a cobrar</span><b>${money(f.total)}</b></div>
+      <div class="tot-row"><span>Custo de insumos/itens</span><b class="neg">− ${money(f.custoItens)}</b></div>
+      <div class="tot-row"><span>Deslocamento (custo interno · nunca cobrado)</span><b class="neg">− ${money(f.custoDesloc)}</b></div>
+      <div class="tot-row"><span>Aluguel de parceira (custo interno)</span><b class="neg">− ${money(f.aluguel)}</b></div>
+      ${f.taxa ? `<div class="tot-row"><span>Taxa de maquininha (previsão)</span><b class="neg">− ${money(f.taxa)}</b></div>` : ''}
+      <div class="tot-row grand"><span>Sobra estimada</span><b class="pos">${money(f.sobra)}</b></div>
+    </div>
+    <div>
+      <div class="card"><h3>Deslocamento (custos internos)</h3>
+        <div class="grid3" style="gap:10px">
+          <div class="f"><label>Km rodados</label><input class="inp" type="number" value="${S.desloc.km}" onchange="S.desloc.km=parseFloat(this.value)||0;render()"></div>
+          <div class="f"><label>Pedágio (R$)</label><input class="inp" type="number" step="0.01" value="${S.desloc.pedagio || ''}" placeholder="0" onchange="S.desloc.pedagio=parseFloat(this.value)||0;render()"></div>
+          <div class="f"><label>Estacionamento (R$)</label><input class="inp" type="number" step="0.01" value="${S.desloc.estacionamento || ''}" placeholder="0" onchange="S.desloc.estacionamento=parseFloat(this.value)||0;render()"></div>
+        </div>
+        <p class="hint" style="margin-top:8px">Custo = (km ÷ 9 km/L) × R$ 6,10/L + pedágio + estacionamento. <b>Nota do modelo:</b> no app atual o pedágio nasce pré-preenchido com R$ 7,00 mesmo sem viagem (auditoria §2.17) — aqui nasce zerado.</p>
+      </div>
+      <div class="card"><h3>Pagamento e retorno</h3>
+        <div class="qrow" style="margin-bottom:11px">
+          <button class="qbtn ${S.fin.pago ? 'on' : ''}" onclick="S.fin.pago=true;render()">✓ Pago agora</button>
+          <button class="qbtn ${!S.fin.pago ? 'on' : ''}" onclick="S.fin.pago=false;render()">A receber (pendente)</button>
+        </div>
+        <div class="grid2" style="gap:10px">
+          <div class="f"><label>Forma de pagamento</label><select class="inp" onchange="S.fin.forma=this.value;render()">
+            ${[['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['credito', 'Cartão de crédito'], ['debito', 'Cartão de débito'], ['boleto', 'Boleto'], ['transferencia', 'Transferência']].map(([v, l]) => `<option value="${v}" ${S.fin.forma === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          ${S.fin.forma === 'credito' ? `<div class="f"><label>Parcelas</label><select class="inp" onchange="S.fin.parcelas=parseInt(this.value)">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option ${S.fin.parcelas === n ? 'selected' : ''} value="${n}">${n}× de ${money(finCalc().total / n)}</option>`).join('')}</select></div>` : '<div></div>'}
+          <div class="f"><label>Data do pagamento</label><input class="inp" type="date" value="${S.fin.dataPag}" onchange="S.fin.dataPag=this.value"></div>
+          <div class="f"><label>Taxa de maquininha (%) <span class="opt">— só cartão</span></label><input class="inp" type="number" step="0.01" value="${S.fin.taxaPct || ''}" placeholder="0" onchange="S.fin.taxaPct=parseFloat(this.value)||0;render()"></div>
+          <div class="f"><label>Retorno do paciente</label><input class="inp" value="${esc(S.fin.retorno)}" onchange="S.fin.retorno=this.value"><p class="hint">Campo mora aqui neste modelo (no app atual ele não existe nesta tela — auditoria §2.13).</p></div>
+          <div class="f"><label>Observações</label><input class="inp" value="${esc(S.fin.obs)}" placeholder="Ex.: desconto combinado…" onchange="S.fin.obs=this.value"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <button class="btn green" style="font-size:15px;padding:13px 26px" onclick="confirmarFinal()">✔ Confirmar e enviar para Finanças</button>
+    <span style="font-size:13px;color:var(--muted)">Ao confirmar: lança no Financeiro (1 lançamento por item), baixa o estoque uma única vez, marca a agenda como Realizado e agenda o retorno.</span>
+  </div>`;
+}
+function confirmarFinal() {
+  const f = finCalc();
+  if (f.total <= 0) { toast('Informe o valor de pelo menos um item antes de finalizar.', 'err'); return; }
+  S.finalized = true;
+  if (!S.historico.some((h) => h.titulo.indexOf('Tratamento periodontal') === 0)) S.historico.unshift({ data: TODAY, cat: 'Procedimentos', titulo: 'Tratamento periodontal grau II', texto: 'Finalizado · ' + money(f.total) + ' · ' + (S.fin.pago ? 'pago' : 'a receber') + '.', valor: money(f.total) });
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function reabrir() { S.finalized = false; toast('Atendimento reaberto — lançamentos pendentes removidos, estoque estornado e agenda de volta a “Pendente” (demonstração).'); render(); }
+/* ================= Fora do fluxo (inalcançáveis no app atual) ================= */
+function pExtras() {
+  const vendas = S.vendas.map((v, i) => `<div class="tot-row"><span>${esc(v.nome)} × ${v.qtd}</span><span><b>${money(v.valor * v.qtd)}</b> <button class="del-btn" onclick="S.vendas.splice(${i},1);render()">✕</button></span></div>`).join('');
+  const rets = S.retornos.map((r, i) => `<div class="tot-row"><span>${esc(r.data)} — ${esc(r.tipo)}</span><span class="tag ${r.status === 'realizado' ? 'green' : 'amber'}">${esc(r.status)}</span></div>`).join('');
+  const ags = S.agInterno.map((a) => `<div class="tot-row"><span>${esc(a.data)} — ${esc(a.texto)}</span><span class="tag amber">só neste atendimento</span></div>`).join('');
+  const pesos = S.vitals.map((v) => `<div class="tot-row"><span>${esc(v.data)}</span><b>${esc(v.peso)} kg</b></div>`).join('');
+  return `${secHead('Fora do fluxo — módulos inalcançáveis no app atual', 'Estas telas existem prontas no código, mas nenhum botão navega até elas (auditoria §2.14). Estão aqui, funcionando, para você decidir se entram no fluxo.')}
+  <div class="grid2">
+    <div class="card"><h3>🗓 Agendamento interno <span class="tag red">inalcançável hoje</span></h3>
+      ${ags || '<p style="color:var(--muted)">Nenhum compromisso interno.</p>'}
+      <div style="display:flex;gap:8px;margin-top:10px"><input class="inp" id="agData" placeholder="Data — Ex.: 06/01/2027" style="flex:0 0 150px"><input class="inp" id="agTxt" placeholder="Compromisso…"><button class="btn soft sm" onclick="addAgInterno()">Agendar</button></div>
+      <div class="model-note"><b>Cuidado (app atual):</b> o toast desta tela diz “agendado na agenda”, mas <b>nada</b> cria evento na Agenda e ninguém lê estes registros — promessa falsa se for religada sem corrigir.</div>
+    </div>
+    <div class="card"><h3>↩ Retornos <span class="tag red">inalcançável hoje</span></h3>
+      ${rets}
+      <div style="display:flex;gap:8px;margin-top:10px"><input class="inp" id="rtData" placeholder="Data" style="flex:0 0 130px"><input class="inp" id="rtTxt" placeholder="Tipo de retorno…"><button class="btn soft sm" onclick="addRetorno()">Adicionar</button></div>
+      <div class="model-note"><b>Hoje existem 3 caminhos de retorno</b> no app (esta tela, o “Agendar retorno” da consulta — que cria atendimento de verdade — e o campo do Finalizar), cada um com sua verdade. Neste modelo o caminho único é o do Finalizar.</div>
+    </div>
+    <div class="card"><h3>🛒 Vendas avulsas <span class="tag red">inalcançável hoje</span></h3>
+      ${vendas || '<p style="color:var(--muted)">Nenhuma venda.</p>'}
+      <div style="display:flex;gap:8px;margin-top:10px"><input class="inp" id="vdNome" placeholder="Produto…"><input class="inp" id="vdValor" type="number" step="0.01" placeholder="R$" style="flex:0 0 100px"><button class="btn soft sm" onclick="addVenda()">Adicionar</button></div>
+      <button class="btn gold sm" style="margin-top:10px" onclick="toast('No app atual, “Fechar venda” lança a receita SEM vínculo com o atendimento e sem trava — clicar de novo duplica. Neste modelo, vendas entrariam pelo Finalizar, com atId.')">Fechar venda</button>
+    </div>
+    <div class="card"><h3>⚖ Série de pesagens <span class="tag red">inalcançável hoje</span></h3>
+      ${pesos}
+      <div class="model-note">A série é alimentada pelo cabeçalho e pelos Sinais Vitais, mas a aba de gestão das pesagens não é alcançável por nenhum botão no app atual.</div>
+    </div>
+  </div>
+  <div class="card"><h3>🧾 Tela morta “PrFinal” <span class="tag red">código morto</span></h3>
+    <p style="font-size:14px">Existe no código uma tela antiga de finalização (<i>PrFinal</i>) que <b>nunca é exibida</b>. O checklist dela promete gerar PDF completo, enviar resumo por WhatsApp, enviar PDF por e-mail e registrar auditoria com IP — o código dela <b>não faz nada disso</b> (auditoria §2.16). Recomendação registrada: remover ou religar corrigida. O campo “retorno” que o Resumo procura nasce nesta tela morta — por isso o beco sem saída do cartão de retorno.</p>
+  </div>`;
+}
+function addAgInterno() { const d = document.getElementById('agData').value.trim(), t = document.getElementById('agTxt').value.trim(); if (!d || !t) { toast('Informe data e compromisso.', 'err'); return; } S.agInterno.push({ data: d, texto: t }); render(); }
+function addRetorno() { const d = document.getElementById('rtData').value.trim(), t = document.getElementById('rtTxt').value.trim(); if (!d || !t) { toast('Informe data e tipo.', 'err'); return; } S.retornos.push({ data: d, tipo: t, status: 'previsto' }); render(); }
+function addVenda() { const n = document.getElementById('vdNome').value.trim(), v = parseFloat(document.getElementById('vdValor').value) || 0; if (!n) { toast('Informe o produto.', 'err'); return; } S.vendas.push({ nome: n, qtd: 1, valor: v }); render(); }
+/* ================= Roteiro de teste ================= */
+function pRoteiro() {
+  return `${secHead('Roteiro de teste — função por função', 'Siga na ordem; cada item responde na hora. Nada é salvo de verdade.')}
+  <div class="card"><ol class="roteiro">
+    <li><b>Cabeçalho:</b> toque na pílula do <span class="kbd">peso</span> e altere — o peso muda no cabeçalho, no exame e nas doses. Toque em <span class="kbd">Gerar PDF do prontuário</span> e veja o relatório completo.</li>
+    <li><b>Visão Geral:</b> confira os 8 cartões; o cartão <span class="kbd">Vacinas pendentes</span> lê as vacinas reais (compare com a nota do modelo).</li>
+    <li><b>Histórico:</b> filtre por <span class="kbd">Vacinas</span> e por <span class="kbd">Documentos</span>.</li>
+    <li><b>Consulta:</b> abra <span class="kbd">Trocar especialidade</span> e aplique outro modelo; mude respostas da anamnese; marque um sistema como <span class="kbd">Alterado</span>; registre uma <span class="kbd">nova medição</span> em Sinais Vitais; abra o <span class="kbd">Relatório da consulta</span>.</li>
+    <li><b>Odontograma:</b> o gráfico é o atual, intocado. Adicione um achado (dente + texto), salve e abra o <span class="kbd">Laudo</span> — o achado novo entra no documento.</li>
+    <li><b>Procedimentos e Medic.:</b> adicione um serviço do <span class="kbd">catálogo</span> e um <span class="kbd">protocolo</span>; edite valor/custo e veja o lucro; entre em <span class="kbd">Vacinar</span>, registre uma vacina (sem marca/lote ele barra) e veja a próxima dose; entre em <span class="kbd">Medicar</span> e adicione um medicamento.</li>
+    <li><b>Pedido de Exames:</b> aplique o perfil <span class="kbd">Pré-dental</span>, marque/desmarque exames no catálogo, adicione um exame personalizado e abra a <span class="kbd">pré-visualização</span> da solicitação.</li>
+    <li><b>Receituários:</b> troque o <span class="kbd">tipo</span> (Simples → Antimicrobiano → Controle Especial) e veja vias/validade/assinatura mudarem; confira a <span class="kbd">dose calculada</span> de cada item para 12,4 kg; emita e abra o documento.</li>
+    <li><b>Orçamentos:</b> mude taxa/desconto; <span class="kbd">Aprove</span> e depois <span class="kbd">Converta em procedimento</span> (e desfaça) — o Finalizar reage aos dois estados; abra o <span class="kbd">PDF do orçamento</span> (sem custos, peça do cliente).</li>
+    <li><b>Cirurgias / Intern.:</b> edite a cirurgia, use o atalho para a <span class="kbd">Ficha Anestésica</span>; crie uma <span class="kbd">internação</span>, mude diária/dias (o valor recalcula) e dê alta.</li>
+    <li><b>Ficha Anestésica:</b> marque/desmarque checklists (os contadores andam), adicione linha de monitoração e fármaco, assine e abra a <span class="kbd">pré-visualização</span> da ficha.</li>
+    <li><b>Termos e Docs:</b> abra 2–3 modelos (inclusive um termo longo), use <span class="kbd">Emitir</span> na barra do documento e reabra o emitido na lista; teste a exclusão com confirmação em 2 toques.</li>
+    <li><b>Anexos:</b> toque na área de upload (adiciona um arquivo de demonstração) e acompanhe a barra de armazenamento.</li>
+    <li><b>Fora do fluxo:</b> veja os 4 módulos inalcançáveis e a tela morta — decida se algum entra no desenho aprovado.</li>
+    <li><b>Finalizar:</b> edite um valor, apague um item, mude o <span class="kbd">desconto</span>, os <span class="kbd">km</span> e a <span class="kbd">forma de pagamento</span> (crédito mostra parcelas); confirme e veja os lançamentos/baixa gerados; use <span class="kbd">Reabrir atendimento</span> para voltar.</li>
+    <li><b>Impressão:</b> em qualquer documento, <span class="kbd">Imprimir / PDF</span> abre a impressão só com a folha do documento.</li>
+  </ol></div>`;
+}
+render();
+</script>
+</body>
+</html>
