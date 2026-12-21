@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>VetTooth Pro — Modelo de Design · Ficha do Paciente (Histórico Completo)</title>
+<style>
+:root{
+  --teal:#0f766e; --teal-2:#14a8a0; --teal-soft:#e6f5f3; --teal-ink:#0b3f3a;
+  --gold:#c19a3d; --gold-2:#e7c877; --gold-soft:#faf3df;
+  --ink:#12242e; --muted:#5f7484; --faint:#8ba0ae;
+  --bg:#f3f7f7; --card:#ffffff; --line:#e2ebec; --line-2:#eef3f3;
+  --red:#d64545; --red-soft:#fdecec; --amber:#b97d10; --amber-soft:#fdf3e0;
+  --green:#1d9e75; --green-soft:#e5f6ef; --violet:#7c3aed; --violet-soft:#ede9fe;
+  --blue:#2563eb; --blue-soft:#dbeafe; --cyan:#0891b2; --cyan-soft:#e0f2fe; --slate:#475569; --slate-soft:#f1f5f9;
+  --r:16px; --r-s:11px;
+  --sh:0 1px 2px rgba(16,42,52,.05),0 8px 24px -12px rgba(16,42,52,.12);
+  --sh-lg:0 24px 60px -18px rgba(11,63,58,.35);
+  --font:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:15px;color:var(--ink)}
+a{color:var(--teal)}
+.model-tag{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:200;background:var(--teal-ink);color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:8px 16px;border-radius:999px;box-shadow:var(--sh-lg);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+.model-tag b{color:var(--gold-2)}
+.topbar{position:sticky;top:0;z-index:60;background:linear-gradient(120deg,var(--teal-ink),var(--teal) 60%,#0d9488);color:#fff;box-shadow:0 6px 24px -10px rgba(11,63,58,.5)}
+.topbar-in{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+.logo-mark{width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:2px solid var(--gold-2);display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08)}
+.logo-mark svg{width:24px;height:24px}
+.topbar h1{font-size:17px;letter-spacing:.01em}
+.topbar h1 span{color:var(--gold-2)}
+.topbar .sub{font-size:12px;opacity:.85}
+.topbar .sp{flex:1}
+.pill-model{background:var(--gold);color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;padding:5px 11px;border-radius:999px}
+@media(max-width:640px){.topbar .sub{display:none}}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 90px}
+/* cabeçalho do paciente */
+.pat-head{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.pat-av{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,var(--teal),var(--teal-2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;flex:0 0 64px}
+.pat-main{flex:1;min-width:240px}
+.pat-main h2{font-size:21px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.status-pill{font-size:11px;font-weight:800;letter-spacing:.05em;padding:4px 10px;border-radius:999px;background:var(--green-soft);color:var(--green);border:1px solid #bfe8d8}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.chip{font-size:12px;font-weight:600;background:var(--slate-soft);color:var(--slate);padding:4px 10px;border-radius:999px}
+.chip b{color:var(--ink)}
+.owner-line{font-size:13px;color:var(--muted);margin-top:8px}
+.owner-line b{color:var(--ink)}
+.alerts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.alert-pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;display:inline-flex;gap:5px;align-items:center}
+.alert-pill.red{background:var(--red-soft);color:var(--red)}
+.alert-pill.amber{background:var(--amber-soft);color:var(--amber)}
+.alert-pill.teal{background:var(--teal-soft);color:var(--teal-ink)}
+/* botões / campos */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;transition:.15s;background:#fff;color:var(--ink)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:linear-gradient(135deg,var(--teal),#0d9488);color:#fff;box-shadow:0 8px 18px -8px rgba(15,118,110,.55)}
+.btn.gold{background:linear-gradient(135deg,var(--gold),#a87f27);color:#fff}
+.btn.ghost{border-color:var(--line);background:#fff}
+.btn.ghost:hover{border-color:var(--teal-2);color:var(--teal)}
+.btn.soft{background:var(--teal-soft);color:var(--teal-ink)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.inp,select.inp,textarea.inp{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;background:#fff;outline:none;transition:.15s}
+.inp:focus{border-color:var(--teal-2);box-shadow:0 0 0 3px rgba(20,168,160,.15)}
+textarea.inp{resize:vertical;min-height:64px}
+.tag{font-size:11px;font-weight:800;letter-spacing:.04em;padding:3px 9px;border-radius:999px;background:var(--slate-soft);color:var(--slate);white-space:nowrap}
+.tag.teal{background:var(--teal-soft);color:var(--teal-ink)}
+.tag.amber{background:var(--amber-soft);color:var(--amber)}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.gold{background:var(--gold-soft);color:#8a6d1f}
+.tag.violet{background:var(--violet-soft);color:var(--violet)}
+.tag.blue{background:var(--blue-soft);color:var(--blue)}
+.tag.cyan{background:var(--cyan-soft);color:var(--cyan)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:17px 18px;margin-bottom:14px}
+.card h3{font-size:15px;margin-bottom:11px;display:flex;align-items:center;gap:8px}
+.model-note{font-size:12.5px;color:var(--muted);background:var(--gold-soft);border:1px dashed #e3cf8f;border-radius:11px;padding:9px 12px;margin-top:12px}
+.model-note b{color:#8a6d1f}
+/* alternador de persona */
+.viewas{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--teal-ink);color:#fff;border-radius:var(--r);padding:14px 18px;margin:16px 0 14px;box-shadow:var(--sh)}
+.viewas .lb{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--gold-2)}
+.seg{display:flex;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{border:none;background:transparent;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;transition:.15s}
+.seg button.on{background:#fff;color:var(--teal-ink)}
+.viewas .hint{font-size:12.5px;opacity:.85;flex:1;min-width:200px}
+/* navegação das seções */
+.secnav{position:sticky;top:64px;z-index:50;display:flex;gap:7px;overflow-x:auto;padding:8px 2px;background:var(--bg);scrollbar-width:thin}
+.secnav a{flex:0 0 auto;text-decoration:none;font-size:12.5px;font-weight:700;color:var(--teal-ink);background:#fff;border:1.5px solid var(--line);padding:7px 12px;border-radius:999px}
+.secnav a b{color:var(--gold);margin-left:2px}
+.secnav a:hover{border-color:var(--teal-2)}
+/* seções e registros */
+.sec{margin-top:18px;scroll-margin-top:130px}
+.sec-head{display:flex;align-items:center;gap:10px;margin:0 2px 10px}
+.sec-head .ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:0 0 36px}
+.sec-head h2{font-size:17.5px}
+.sec-head .cnt{font-size:12px;color:var(--faint);font-weight:700}
+.sec-head .sp{flex:1}
+.rec{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:9px;background:#fff;cursor:pointer;transition:.12s;text-align:left;width:100%}
+.rec:hover{border-color:var(--teal-2);transform:translateY(-1px)}
+.rec .fic{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex:0 0 42px}
+.rec .rmain{flex:1;min-width:0}
+.rec .rmain b{font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec .rmain i{font-style:normal;font-size:12.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec .rmeta{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.rec .chev{color:var(--faint);font-size:18px;flex:0 0 auto}
+.rec.star{border-color:var(--gold);background:linear-gradient(160deg,#fff,#fffdf4)}
+.rec .who{display:flex;align-items:center;gap:6px}
+.av-sm{width:22px;height:22px;border-radius:50%;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;flex:0 0 22px}
+.lock-tag{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--slate-soft);color:var(--slate);white-space:nowrap}
+.edit-tag{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--teal-soft);color:var(--teal-ink);white-space:nowrap}
+/* equipe / permissões */
+.team-row{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line-2)}
+.team-row:first-of-type{border-top:none}
+.team-row .av{width:36px;height:36px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:0 0 36px}
+.team-row b{font-size:14px;display:block}
+.team-row i{font-style:normal;font-size:12px;color:var(--muted);display:block}
+.perm-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.perm-table th,.perm-table td{padding:8px 10px;border:1px solid var(--line);text-align:left}
+.perm-table th{background:#f2f8f7}
+.yes{color:var(--green);font-weight:800}
+.no{color:var(--red);font-weight:800}
+/* modal de documento */
+.modal-bg{position:fixed;inset:0;background:rgba(9,30,36,.62);z-index:300;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 12px 60px}
+.modal-bg.open{display:flex}
+.doc-shell{width:100%;max-width:820px;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.doc-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.doc-toolbar .t{color:#fff;font-weight:800;font-size:15px;margin-right:auto}
+.doc-page{background:#fff;border-radius:6px;box-shadow:var(--sh-lg);padding:44px 48px 38px;font-size:13.5px;color:#1c2b33;line-height:1.55}
+@media(max-width:640px){.doc-page{padding:26px 20px}}
+.doc-hd{display:flex;gap:14px;align-items:center;padding-bottom:13px}
+.doc-hd .lg{width:46px;height:46px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;flex:0 0 46px}
+.doc-hd b{font-size:16.5px;color:var(--teal-ink)}
+.doc-hd .c1{font-size:12px;color:#47606e;line-height:1.4}
+.doc-rule{height:3px;background:linear-gradient(90deg,var(--teal),var(--gold));border-radius:2px;margin-bottom:18px}
+.doc-title{text-align:center;font-size:17px;font-weight:800;letter-spacing:.05em;margin:6px 0 4px;color:var(--teal-ink)}
+.doc-sub{text-align:center;font-size:12px;color:#7d929e;margin-bottom:16px}
+.doc-pat{background:#f2f8f7;border-left:3px solid var(--teal);border-radius:6px;padding:10px 14px;font-size:12.5px;margin-bottom:16px}
+.doc-pat .g{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px}
+@media(max-width:560px){.doc-pat .g{grid-template-columns:1fr}}
+.doc-body{white-space:pre-wrap;font-size:13.5px}
+.doc-body table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.doc-body table th{background:#f2f8f7;text-align:left;padding:7px 9px;border:1px solid #dfe9e8}
+.doc-body table td{padding:7px 9px;border:1px solid #dfe9e8}
+.doc-body table td.n,.doc-body table th.n{text-align:right}
+.doc-signs{display:flex;gap:34px;margin-top:42px;flex-wrap:wrap}
+.doc-sign{flex:1;min-width:200px;text-align:center}
+.doc-sign .ln{border-top:1.5px solid #33454f;margin-top:34px;padding-top:6px;font-size:12.5px}
+.doc-foot{margin-top:26px;padding-top:10px;border-top:1px solid #e4ecec;font-size:11px;color:#7d929e;text-align:center}
+.lock-banner{display:flex;gap:10px;align-items:flex-start;background:var(--slate-soft);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:13px;color:var(--slate);margin-bottom:16px}
+.lock-banner b{color:var(--ink)}
+.author-banner{display:flex;gap:10px;align-items:flex-start;background:var(--teal-soft);border:1px solid #bfe3de;border-radius:10px;padding:11px 13px;font-size:13px;color:var(--teal-ink);margin-bottom:16px}
+.obs-block{margin-top:20px;border-top:1px dashed #cfdedb;padding-top:14px}
+.obs-block .ol{font-size:11.5px;font-weight:800;letter-spacing:.06em;color:var(--teal);margin-bottom:6px}
+.edited-mark{font-size:11.5px;color:var(--amber);font-weight:700;margin-top:6px}
+/* odontograma (quadro fiel — desenho não redesenhado) */
+.chart-frame{border:2px dashed #b9cdc9;border-radius:14px;background:#fbfdfe;padding:16px}
+.chart-frame .cf-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;background:var(--amber-soft);color:var(--amber);padding:4px 10px;border-radius:999px;margin-bottom:12px}
+.arch{margin-bottom:10px}
+.arch .al{font-size:11.5px;font-weight:800;color:var(--faint);letter-spacing:.05em;margin-bottom:5px}
+.teeth{display:flex;gap:3px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+.tooth{flex:1 0 auto;min-width:30px;text-align:center;border:1.5px solid #c9d8d5;border-radius:7px 7px 10px 10px;background:#fff;padding:5px 1px 4px;font-size:10.5px;font-weight:700;color:#47606e;position:relative}
+.tooth small{display:block;font-size:8.5px;font-weight:600;color:#9db4ad}
+.tooth.mark-calc{background:#fdf3e0;border-color:#e3b341}
+.tooth.mark-geng{background:#fdecec;border-color:#e88}
+.tooth.mark-frat{background:#ede9fe;border-color:#a78bfa}
+.tooth.mark-mob{background:#e0f2fe;border-color:#38bdf8}
+/* foto */
+.photo-frame{border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.photo-frame .ph{height:260px;display:flex;align-items:center;justify-content:center;background:linear-gradient(150deg,#fdf6e3,#fdecec 55%,#e6f5f3)}
+.photo-cap{font-size:12.5px;color:var(--muted);padding:10px 13px;background:#fbfdfe}
+/* toast */
+.toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-80px);z-index:400;background:var(--teal-ink);color:#fff;font-size:14px;font-weight:600;padding:12px 20px;border-radius:13px;box-shadow:var(--sh-lg);transition:.25s;max-width:92vw;text-align:center}
+.toast.show{transform:translate(-50%,0)}
+.toast.err{background:#8f2323}
+/* roteiro */
+.roteiro li{margin:0 0 7px 18px;font-size:14px}
+.roteiro li b{color:var(--teal-ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+/* impressão: só o documento */
+#printRoot{display:none}
+@media print{
+  body>*{display:none !important}
+  #printRoot{display:block !important}
+  #printRoot .doc-page{box-shadow:none;border-radius:0;padding:10mm}
+  @page{margin:12mm}
+}
+</style>
+</head>
+<body>
+<div class="model-tag">MODELO DE DESIGN — <b>dados de demonstração, nada é salvo</b></div>
+<div class="toast" id="toast"></div>
+
+<header class="topbar"><div class="topbar-in">
+  <div class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#e7c877" stroke-width="1.7"><path d="M12 3C9 3 7.5 4.6 5.6 4.6 3.9 4.6 3 6 3 7.8c0 3.4 2.1 4.4 2.8 7 .5 1.9.8 6.2 2.4 6.2 1.4 0 1.3-3 3.8-3s2.4 3 3.8 3c1.6 0 1.9-4.3 2.4-6.2.7-2.6 2.8-3.6 2.8-7 0-1.8-.9-3.2-2.6-3.2C16.5 4.6 15 3 12 3Z"/></svg></div>
+  <div><h1>VetTooth <span>Pro</span></h1><div class="sub">Ficha do paciente — histórico completo (proposta de apresentação)</div></div>
+  <div class="sp"></div>
+  <span class="pill-model">MODELO</span>
+</div></header>
+
+<div class="wrap" id="app"></div>
+
+<div class="modal-bg" id="docModal"><div class="doc-shell" id="docShell"></div></div>
+<div id="printRoot"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   MODELO DE DESIGN — FICHA DO PACIENTE COMO HISTÓRICO COMPLETO
+   Estado local de demonstração. Nada é salvo, nada sai desta página.
+   ===================================================================== */
+const money = (n) => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const CLINIC = { name: 'Dentalis Vet — Odontologia Veterinária', addr: 'Mairiporã/SP · atendimento em clínicas parceiras', phone: '(11) 94702-3739', email: 'contato@dentalisvet.com.br', insta: '@martinez.vetodonto' };
+const PEOPLE = {
+  gabriel: { id: 'gabriel', name: 'Dr. Gabriel Martinez', short: 'Dr. Gabriel', crmv: 'CRMV-SP 43.333', role: 'Dono da clínica · Veterinário', ini: 'GM', color: '#0f766e' },
+  marina:  { id: 'marina',  name: 'Dra. Marina Alves',   short: 'Dra. Marina',  crmv: 'CRMV-SP 51.208', role: 'Veterinária da equipe', ini: 'MA', color: '#7c3aed' },
+  paula:   { id: 'paula',   name: 'Paula Ribeiro',      short: 'Paula',        crmv: '', role: 'Auxiliar · recepção', ini: 'PR', color: '#2563eb' },
+};
+const P = { name: 'Thor', pac: 'PAC-9901', species: 'Cão', breed: 'SRD', sex: 'Macho', neutered: true, age: '6 anos', weight: '12,4 kg', chip: '985112003456789', color: 'Caramelo',
+  owner: 'Maria Clara Souza', cpf: '321.456.789-00', phone: '(11) 98765-4321', addr: 'Rua das Hortênsias, 123 — Mairiporã/SP' };
+
+const MARKS = { '108': ['Cálculo grau III', 'Gengivite'], '208': ['Cálculo grau II', 'Gengivite'], '309': ['Mobilidade grau I'], '404': ['Retração gengival', 'Furca grau I'], '204': ['Cálculo grau I'] };
+
+/* ------------------------- registros do histórico ------------------------- */
+/* author: chave em PEOPLE · fin: financeiro (nunca editável na ficha) */
+const RECORDS = [
+  { id: 'consulta-2012', sec: 'consultas', ic: 'CONS', cor: '#0f766e', titulo: 'Consulta Odontológica — relatório completo', data: '20/12/2026', hora: '14:00', author: 'gabriel', status: 'Finalizada', star: true, doc: 'consulta',
+    sub: 'Clínica parceira — Brooklin · queixa: mau hálito e tártaro', obs: 'Responsável orientada sobre escovação diária e retorno em 15 dias para reavaliação da gengiva.' },
+  { id: 'odonto-2012', sec: 'odontogramas', ic: 'ODON', cor: '#0891b2', titulo: 'Odontograma — laudo do exame', data: '20/12/2026', hora: '14:32', author: 'gabriel', status: 'Concluído', star: true, doc: 'laudo',
+    sub: '5 dentes com achados · doença periodontal grau II', obs: 'Radiografia odontológica indicada para 108/208 (perda óssea) e 404 (furca).' },
+  { id: 'anamnese-1212', sec: 'anamnese', ic: 'ANAM', cor: '#2563eb', titulo: 'Anamnese odontológica — primeira avaliação', data: '12/12/2026', hora: '10:15', author: 'gabriel', status: 'Registrada', star: true, doc: 'anamnese',
+    sub: '17 perguntas · histórico odontológico completo', obs: 'Primeira limpeza aos 3 anos, sem anestesia (relato do responsável).' },
+  { id: 'vac-rabica', sec: 'vacinas', ic: 'VAC', cor: '#1d9e75', titulo: 'Vacina Antirrábica — aplicada', data: '20/12/2026', hora: '15:10', author: 'gabriel', status: 'Aplicada', doc: 'vacinaRabica',
+    sub: 'Lote RB-2026-118 · próxima dose 20/12/2027', obs: '' },
+  { id: 'vac-v10', sec: 'vacinas', ic: 'VAC', cor: '#1d9e75', titulo: 'Vacina V10 — 2ª dose', data: '12/12/2026', hora: '10:40', author: 'marina', status: 'Aplicada', doc: 'vacinaV10',
+    sub: 'Lote V10-8841 · 3ª dose em 02/01/2027', obs: 'Aplicada durante a primeira avaliação, antes do exame odontográfico.' },
+  { id: 'rx-pos', sec: 'medicacoes', ic: 'RX', cor: '#7c3aed', titulo: 'Receituário pós-procedimento nº 001/2026', data: '20/12/2026', hora: '16:05', author: 'gabriel', status: 'Emitido', doc: 'receituario',
+    sub: 'Meloxicam 0,2% · Amoxicilina + Clavulanato — doses por 12,4 kg', obs: 'Entregue em mãos ao responsável, com orientações verbais.' },
+  { id: 'curativo-404', sec: 'curativos', ic: 'CUR', cor: '#b97d10', titulo: 'Curativo pós-extração — dente 404', data: '20/12/2026', hora: '16:40', author: 'marina', status: 'Realizado', doc: 'curativo',
+    sub: 'Alvéolo 404 · revisão no retorno de 15 dias', obs: 'Responsável orientada a oferecer dieta pastosa por 5 dias.' },
+  { id: 'exame-solic', sec: 'exames', ic: 'EXA', cor: '#0891b2', titulo: 'Solicitação de exames pré-anestésicos', data: '19/12/2026', hora: '09:20', author: 'gabriel', status: 'Emitida', doc: 'solicExames',
+    sub: 'Hemograma · bioquímico · ECG — perfil pré-dental', obs: '' },
+  { id: 'exame-hemo', sec: 'exames', ic: 'LAB', cor: '#d64545', titulo: 'Hemograma completo — resultado', data: '20/12/2026', hora: '08:45', author: 'gabriel', status: 'Liberado', doc: 'hemograma',
+    sub: 'Laboratório parceiro VetLab · dentro dos valores de referência', obs: 'Paciente liberado para anestesia (ASA II).' },
+  { id: 'exame-rx', sec: 'exames', ic: 'ARQ', cor: '#475569', titulo: 'Radiografia odontológica intraoral (arquivo)', data: '20/12/2026', hora: '15:02', author: 'gabriel', status: 'Arquivado', doc: 'radio',
+    sub: 'Arquivo enviado pela clínica parceira · RX-404-208.dcm', obs: 'Perda óssea moderada em 208; furca grau I confirmada em 404.' },
+  { id: 'foto-antes', sec: 'fotos', ic: 'FOTO', cor: '#2563eb', titulo: 'Foto clínica — antes da profilaxia', data: '20/12/2026', hora: '13:58', author: 'gabriel', status: 'Arquivada', doc: 'fotoAntes',
+    sub: 'Arcada superior · cálculo visível em 108/208', obs: '' },
+  { id: 'foto-depois', sec: 'fotos', ic: 'FOTO', cor: '#2563eb', titulo: 'Foto clínica — depois da profilaxia', data: '20/12/2026', hora: '15:47', author: 'gabriel', status: 'Arquivada', doc: 'fotoDepois',
+    sub: 'Arcada superior · após remoção do cálculo', obs: 'Foto enviada ao responsável pelo WhatsApp.' },
+  { id: 'arq-termo', sec: 'arquivos', ic: 'DOC', cor: '#475569', titulo: 'Termo de consentimento anestésico (assinado)', data: '20/12/2026', hora: '13:40', author: 'gabriel', status: 'Assinado', doc: 'termo',
+    sub: 'Assinado pelo responsável antes do procedimento', obs: '' },
+  { id: 'arq-orc', sec: 'arquivos', ic: 'DOC', cor: '#475569', titulo: 'Orçamento nº 12/2026 — aprovado', data: '19/12/2026', hora: '11:30', author: 'gabriel', status: 'Aprovado', doc: 'orcamento',
+    sub: 'Total R$ 1.459,99 · aceite do responsável em 19/12/2026', obs: '' },
+  { id: 'nota-clinica', sec: 'notas', ic: 'NOTA', cor: '#5f7484', titulo: 'Nota clínica — pós-procedimento', data: '20/12/2026', hora: '17:15', author: 'gabriel', status: 'Registrada', doc: 'notaClinica',
+    sub: 'Evolução e orientações de retorno', obs: '' },
+  { id: 'nota-resp', sec: 'notas', ic: 'NOTA', cor: '#5f7484', titulo: 'Nota — observação do responsável', data: '12/12/2026', hora: '10:22', author: 'gabriel', status: 'Registrada', doc: 'notaResp',
+    sub: 'Relato registrado na primeira avaliação', obs: '' },
+  { id: 'fin-consulta', sec: 'financeiro', ic: 'FIN', cor: '#c19a3d', titulo: 'Consulta Odontológica — R$ 380,00', data: '20/12/2026', hora: '16:20', author: 'gabriel', status: 'Pago', doc: 'reciboConsulta', fin: true,
+    sub: 'Pix · abatida do procedimento (regra da clínica)', obs: '' },
+  { id: 'fin-profilaxia', sec: 'financeiro', ic: 'FIN', cor: '#c19a3d', titulo: 'Profilaxia Oral — R$ 989,99', data: '20/12/2026', hora: '16:20', author: 'gabriel', status: 'Pago', doc: 'reciboProfilaxia', fin: true,
+    sub: 'Cartão de crédito · 3× sem juros', obs: '' },
+  { id: 'fin-vacina', sec: 'financeiro', ic: 'FIN', cor: '#c19a3d', titulo: 'Vacina Antirrábica — R$ 90,00', data: '20/12/2026', hora: '16:20', author: 'gabriel', status: 'Pendente', doc: 'faturaVacina', fin: true,
+    sub: 'A receber · vence em 27/12/2026', obs: '' },
+];
+
+const SECTIONS = [
+  ['consultas', 'Consultas', '🩺', 'var(--teal-soft)', 'var(--teal)'],
+  ['odontogramas', 'Odontogramas', '🦷', 'var(--cyan-soft)', 'var(--cyan)'],
+  ['anamnese', 'Anamnese', '📋', 'var(--blue-soft)', 'var(--blue)'],
+  ['vacinas', 'Vacinas', '💉', 'var(--green-soft)', 'var(--green)'],
+  ['medicacoes', 'Medicações', '💊', 'var(--violet-soft)', 'var(--violet)'],
+  ['curativos', 'Curativos', '🩹', 'var(--amber-soft)', 'var(--amber)'],
+  ['exames', 'Exames', '🔬', 'var(--cyan-soft)', 'var(--cyan)'],
+  ['fotos', 'Fotos', '📷', 'var(--blue-soft)', 'var(--blue)'],
+  ['arquivos', 'Arquivos', '🗂️', 'var(--slate-soft)', 'var(--slate)'],
+  ['notas', 'Notas', '📝', 'var(--slate-soft)', 'var(--slate)'],
+  ['financeiro', 'Financeiro — últimos procedimentos', '💰', 'var(--gold-soft)', '#8a6d1f'],
+];
+
+let viewer = 'gabriel';
+let openRec = null;
+let editing = false;
+
+/* ------------------------- gráfico (quadro fiel) ------------------------- */
+function chartHTML() {
+  const up = [['101', 'I1'], ['102', 'I2'], ['103', 'I3'], ['104', 'C'], ['105', 'PM1'], ['106', 'PM2'], ['107', 'PM3'], ['108', 'PM4'], ['109', 'M1'], ['110', 'M2']];
+  const upL = up.map(([n, l]) => ['2' + n.slice(1), l]);
+  const low = [['401', 'I1'], ['402', 'I2'], ['403', 'I3'], ['404', 'C'], ['405', 'PM1'], ['406', 'PM2'], ['407', 'PM3'], ['408', 'PM4'], ['409', 'M1'], ['410', 'M2'], ['411', 'M3']];
+  const lowL = low.map(([n, l]) => ['3' + n.slice(1), l]);
+  const cls = (n) => {
+    const f = (MARKS[n] || []).join(' ');
+    if (/Cálculo/.test(f)) return 'mark-calc'; if (/Gengivite|Retração/.test(f)) return 'mark-geng'; if (/Mobilidade/.test(f)) return 'mark-mob'; if (/Furca|Fratura/.test(f)) return 'mark-frat'; return '';
+  };
+  const row = (arr) => `<div class="teeth">${arr.map(([n, l]) => `<div class="tooth ${cls(n)}">${n}<small>${l}</small></div>`).join('')}</div>`;
+  return `<div class="arch"><div class="al">SUPERIOR DIREITO · 101–110</div>${row(up)}</div>
+  <div class="arch"><div class="al">SUPERIOR ESQUERDO · 201–210</div>${row(upL)}</div>
+  <div class="arch"><div class="al">INFERIOR ESQUERDO · 301–311</div>${row(lowL)}</div>
+  <div class="arch"><div class="al">INFERIOR DIREITO · 401–411</div>${row(low)}</div>
+  <div style="font-size:12px;color:var(--muted);margin-top:6px">Legenda: <b style="color:#b97d10">■</b> cálculo &nbsp;<b style="color:#d64545">■</b> gengivite/retração &nbsp;<b style="color:#0284c7">■</b> mobilidade &nbsp;<b style="color:#7c3aed">■</b> furca/fratura</div>`;
+}
+
+/* ------------------------- moldura dos documentos ------------------------- */
+function docHead(title, sub) {
+  return `<div class="doc-hd"><div class="lg">VT</div><div><b>${esc(CLINIC.name)}</b><div class="c1">${esc(CLINIC.addr)}<br>${esc(CLINIC.phone)} · ${esc(CLINIC.email)} · ${esc(CLINIC.insta)}</div></div></div>
+  <div class="doc-rule"></div><div class="doc-title">${esc(title)}</div><div class="doc-sub">${esc(sub || '')}</div>
+  <div class="doc-pat"><div class="g">
+    <div><b>Paciente:</b> ${esc(P.name)} (${esc(P.pac)})</div><div><b>Espécie/Raça:</b> ${esc(P.species)} · ${esc(P.breed)}</div>
+    <div><b>Sexo:</b> ${esc(P.sex)}${P.neutered ? ' (castrado)' : ''} · <b>Idade:</b> ${esc(P.age)} · <b>Peso:</b> ${esc(P.weight)}</div><div><b>Microchip:</b> ${esc(P.chip)}</div>
+    <div><b>Responsável:</b> ${esc(P.owner)}</div><div><b>CPF:</b> ${esc(P.cpf)} · <b>Tel:</b> ${esc(P.phone)}</div>
+  </div></div>`;
+}
+function docSign(vetKey, extra) {
+  const v = PEOPLE[vetKey];
+  return `<div class="doc-signs"><div class="doc-sign"><div class="ln">${esc(v.name)}<br>${esc(v.crmv)} · ${esc(v.role.split('·')[1] || 'Medicina Veterinária')}</div></div>${extra || ''}</div>
+  <div class="doc-foot">Documento gerado pelo VetTooth Pro — ${esc(CLINIC.name)} · Demonstração: dados fictícios.</div>`;
+}
+function docTable(head, rows) {
+  return `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i > 0 && String(c).startsWith('R$') ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+
+/* ------------------------- corpos dos documentos ------------------------- */
+const ANAM_2012 = [
+  ['Há quanto tempo percebeu o problema?', 'Há 1 semana (mau hálito percebido há ± 2 meses)'],
+  ['Como evoluiu?', 'Progressivo'],
+  ['Alimentação', 'Ração seca'],
+  ['Ingestão de água', 'Normal'],
+  ['Urina', 'Normal'],
+  ['Fezes', 'Normais'],
+  ['Contato com outros animais', 'Sim'],
+  ['Vacinação', 'Em dia'],
+  ['Vermifugação', 'Em dia'],
+  ['Controle de ectoparasitas', 'Em dia'],
+  ['Escovação dentária em casa', 'Esporádica — “quando deixa”'],
+  ['Última limpeza/profilaxia', 'Aos 3 anos, sem anestesia (relato)'],
+  ['Roí objetos duros (ossos, brinquedos rígidos)?', 'Sim — osso de couro ocasionalmente'],
+  ['Doenças anteriores', 'Nenhuma conhecida'],
+  ['Cirurgias anteriores', 'Castração aos 8 meses'],
+  ['Medicações em uso', 'Nenhuma'],
+  ['Alergias conhecidas', 'Nenhuma'],
+];
+const ANAM_1212 = [
+  ['Queixa principal', 'Mau hálito percebido pelo responsável há cerca de 2 meses; tártaro visível nos dentes posteriores.'],
+  ['Início dos sinais', 'Há ± 2 meses, progressivo'],
+  ['Apetite / mastigação', 'Come normalmente; mastiga mais de um lado (direito)'],
+  ['Escovação dentária em casa', 'Esporádica — “quando deixa” (1–2× por semana, sem pasta enzimática)'],
+  ['Alimentação', 'Ração seca; petiscos aos fins de semana'],
+  ['Roí objetos duros?', 'Sim — osso de couro ocasionalmente'],
+  ['Última profilaxia', 'Aos 3 anos, sem anestesia (relato do responsável)'],
+  ['Histórico de extrações', 'Nenhuma'],
+  ['Sangramento gengival percebido', 'Às vezes, na escovação'],
+  ['Vacinação / vermifugação', 'Em dia / em dia'],
+  ['Doenças anteriores', 'Nenhuma conhecida'],
+  ['Cirurgias anteriores', 'Castração aos 8 meses'],
+  ['Medicações em uso', 'Nenhuma'],
+  ['Alergias conhecidas', 'Nenhuma'],
+  ['Ingestão de água / urina / fezes', 'Normais'],
+  ['Contato com outros animais', 'Sim — outro cão em casa'],
+  ['Exame oral inicial', 'Cálculo generalizado; gengivite moderada; suspeita de retração em 404 — confirmar sob anestesia com odontograma e radiografia.'],
+];
+const EXAM_ROWS = [
+  ['Temperatura', '38,7 °C'], ['Freq. cardíaca', '96 bpm'], ['Freq. respiratória', '24 mpm'], ['Peso', '12,4 kg'],
+  ['Escore corporal (ECC)', '5/9'], ['Mucosas', 'Róseas'], ['TPC', '< 2 s'], ['Hidratação', 'Normal'],
+  ['Pulso', 'Forte'], ['Dor', '2/10'], ['Estado mental', 'Alerta'], ['Locomoção', 'Normal'],
+];
+const SYS_ROWS = [
+  ['Oral', '<b>Alterado</b> — Cálculo dentário generalizado, gengivite moderada em 108/208, retração gengival em 404.'],
+  ['Cardiovascular', 'Normal'], ['Respiratório', 'Normal'], ['Digestório', 'Normal'], ['Urinário', 'Normal'],
+  ['Locomotor', 'Normal'], ['Neurológico', 'Normal'], ['Tegumentar', 'Normal'], ['Reprodutivo', 'Normal'],
+  ['Oftálmico', 'Normal'], ['Auditivo', 'Normal'],
+];
+
+const DOCS = {
+  consulta(r) {
+    return docHead('RELATÓRIO DA CONSULTA ODONTOLÓGICA', 'Consulta finalizada em 20/12/2026 · Clínica parceira — Brooklin, São Paulo/SP') +
+    `<div class="doc-body">Queixa principal: Mau hálito há cerca de 2 meses e tártaro visível nos dentes do fundo. Come normalmente, mas mastiga mais de um lado.
+Medicações em uso: nenhuma.
+
+ANAMNESE (resumo — ficha completa no registro de 12/12/2026)
+${docTable(['Pergunta', 'Resposta'], ANAM_2012.slice(0, 10))}
+EXAME FÍSICO
+${docTable(['Parâmetro', 'Valor'], EXAM_ROWS)}
+AVALIAÇÃO POR SISTEMAS
+${docTable(['Sistema', 'Avaliação'], SYS_ROWS)}
+DIAGNÓSTICO
+Principal: Doença periodontal grau II
+Secundários: Gengivite moderada
+Diferencial: Reabsorção dentária (a confirmar na radiografia)
+
+PROCEDIMENTOS DO ATENDIMENTO
+${docTable(['Procedimento', 'Valor'], [['Consulta Odontológica', money(380)], ['Profilaxia Oral', money(989.99)], ['Vacina Antirrábica', money(90)]])}</div>` + docSign(r.author);
+  },
+  laudo(r) {
+    const rows = Object.keys(MARKS).sort().map((d) => [('<b>' + d + '</b>'), MARKS[d].join(' · ')]);
+    return docHead('LAUDO DO ODONTOGRAMA', 'Exame odontográfico de 20/12/2026 · sob anestesia geral inalatória') +
+    `<div class="doc-body">Exame odontográfico realizado em 20/12/2026 por ${esc(PEOPLE[r.author].name)} (${esc(PEOPLE[r.author].crmv)}).
+
+ACHADOS E TRATAMENTOS
+${docTable(['Dente', 'Achados'], rows)}
+Conclusão: doença periodontal grau II. Realizada profilaxia oral completa; indicado acompanhamento semestral e escovação diária.</div>
+    <div style="margin-top:16px"><div class="chart-frame"><span class="cf-tag">GRÁFICO ATUAL — DESENHO INTOCADO</span>${chartHTML()}</div></div>` + docSign(r.author);
+  },
+  anamnese(r) {
+    return docHead('ANAMNESE ODONTOLÓGICA', 'Primeira avaliação · 12/12/2026 · Clínica parceira — Brooklin, São Paulo/SP') +
+    `<div class="doc-body">Anamnese completa registrada na primeira avaliação do paciente. As respostas são o relato do responsável, ${esc(P.owner)}, colhido em 12/12/2026.
+${docTable(['Pergunta', 'Resposta'], ANAM_1212)}
+Conduta a partir da anamnese: exame odontográfico completo sob anestesia geral inalatória, com radiografia intraoral, após exames pré-anestésicos.</div>` + docSign(r.author);
+  },
+  vacinaRabica(r) {
+    return docHead('REGISTRO DE VACINAÇÃO', 'Carteira de vacinação — registro da aplicação') +
+    `<div class="doc-body">${docTable(['Item', 'Detalhe'], [
+      ['Vacina', 'Antirrábica'], ['Data da aplicação', '20/12/2026 · 15:10'], ['Marca / lote', 'Rabivac · Lote RB-2026-118'],
+      ['Via', 'Subcutânea'], ['Aplicada por', esc(PEOPLE[r.author].name) + ' (' + esc(PEOPLE[r.author].crmv) + ')'],
+      ['Próxima dose', '<b>20/12/2027</b> (anual)'], ['Reações', 'Nenhuma observada']])}
+Registro lançado na ficha do paciente e no atendimento de 20/12/2026. A próxima dose aparece no cartão de vacinas da ficha e nos alertas da clínica.</div>` + docSign(r.author);
+  },
+  vacinaV10(r) {
+    return docHead('REGISTRO DE VACINAÇÃO', 'Carteira de vacinação — registro da aplicação') +
+    `<div class="doc-body">${docTable(['Item', 'Detalhe'], [
+      ['Vacina', 'V10 (múltipla) — 2ª dose'], ['Data da aplicação', '12/12/2026 · 10:40'], ['Marca / lote', 'Defensor V10 · Lote V10-8841'],
+      ['Via', 'Subcutânea'], ['Aplicada por', esc(PEOPLE[r.author].name) + ' (' + esc(PEOPLE[r.author].crmv) + ')'],
+      ['Próxima dose', '<b>02/01/2027</b> (3ª dose, 21 dias)'], ['Reações', 'Nenhuma observada']])}
+Registro lançado na ficha do paciente durante a primeira avaliação de 12/12/2026.</div>` + docSign(r.author);
+  },
+  receituario(r) {
+    return docHead('RECEITUÁRIO SIMPLES Nº 001/2026', '1 via · validade 30 dias · pós-procedimento odontológico') +
+    `<div class="doc-body">1. <b>Meloxicam 0,2%</b>
+   0,1 mg/kg · via oral · 1× ao dia · por 3 dias
+   Dose calculada para 12,4 kg: <b>1,24 mg</b>
+
+2. <b>Amoxicilina + Clavulanato 250 mg</b>
+   20 mg/kg · via oral · 12/12h · por 7 dias
+   Dose calculada para 12,4 kg: <b>248 mg</b> (1 comprimido)
+
+Instruções ao responsável: oferecer as medicações junto à alimentação. Em caso de vômito, diarreia ou apatia, entrar em contato com a clínica. Retorno em 15 dias para reavaliação.</div>` + docSign(r.author);
+  },
+  curativo(r) {
+    return docHead('REGISTRO DE CURATIVO', 'Pós-extração dentária · atendimento de 20/12/2026') +
+    `<div class="doc-body">${docTable(['Item', 'Detalhe'], [
+      ['Local', 'Alvéolo do dente 404 (canino inferior direito)'], ['Data / hora', '20/12/2026 · 16:40'],
+      ['Realizado por', esc(PEOPLE[r.author].name) + ' (' + esc(PEOPLE[r.author].crmv) + ')'],
+      ['Material', 'Gaze estéril + antisséptico oral (clorexidina 0,12%)'],
+      ['Estado do alvéolo', 'Limpo, coágulo preservado, sem sangramento ativo'],
+      ['Orientações', 'Dieta pastosa por 5 dias; não oferecer ossos nem brinquedos rígidos; revisão no retorno de 15 dias']])}</div>` + docSign(r.author);
+  },
+  solicExames(r) {
+    return docHead('SOLICITAÇÃO DE EXAMES', 'Perfil pré-dental · pré-anestésico · emitida em 19/12/2026') +
+    `<div class="doc-body">Suspeita(s) clínica(s): avaliação pré-anestésica para tratamento periodontal.
+
+Exames solicitados:
+  1) Hemograma completo
+  2) Perfil bioquímico (ureia, creatinina, ALT, FA, glicose, proteínas totais)
+  3) Eletrocardiograma (ECG)
+
+Instruções: jejum alimentar de 8–12 horas. Resultados devem ser enviados à clínica antes do procedimento de 20/12/2026.</div>` + docSign(r.author);
+  },
+  hemograma(r) {
+    return docHead('HEMOGRAMA COMPLETO — RESULTADO', 'Laboratório parceiro VetLab · coleta 20/12/2026 07:30 · liberado 08:45') +
+    `<div class="doc-body">${docTable(['Parâmetro', 'Resultado', 'Referência (cão)'], [
+      ['Hemácias', '6,8 milhões/µL', '5,5 – 8,5'], ['Hemoglobina', '15,2 g/dL', '12 – 18'], ['Hematócrito', '44 %', '37 – 55'],
+      ['Leucócitos totais', '9.800 /µL', '6.000 – 17.000'], ['Neutrófilos', '62 %', '60 – 77'], ['Linfócitos', '28 %', '12 – 30'],
+      ['Plaquetas', '320 mil/µL', '200 – 500'], ['Proteínas totais', '6,9 g/dL', '5,4 – 7,5']])}
+Conclusão do laboratório: valores dentro dos intervalos de referência para a espécie. Resultado lançado na ficha por ${esc(PEOPLE[r.author].name)} e usado na liberação anestésica (ASA II).</div>` + docSign(r.author);
+  },
+  radio(r) {
+    return docHead('RADIOGRAFIA ODONTOLÓGICA INTRAORAL', 'Arquivo de imagem enviado pela clínica parceira · 20/12/2026') +
+    `<div class="photo-frame"><div class="ph"><svg width="300" height="190" viewBox="0 0 300 190"><rect width="300" height="190" fill="#20303a"/><g fill="#cfd8dc"><path d="M70 30 q10 40 6 70 q-2 25 6 55 q3 10 9 0 q5-12 6-30 q1 18 6 30 q6 10 9 0 q8-30 6-55 q-4-30 6-70 q-27 10-54 0Z"/><path d="M185 30 q10 40 6 70 q-2 25 6 55 q3 10 9 0 q5-12 6-30 q1 18 6 30 q6 10 9 0 q8-30 6-55 q-4-30 6-70 q-27 10-54 0Z"/></g><text x="88" y="180" fill="#8ba0ae" font-size="11" font-family="monospace">404</text><text x="203" y="180" fill="#8ba0ae" font-size="11" font-family="monospace">208</text></svg></div>
+    <div class="photo-cap"><b>RX-404-208.dcm</b> · Projeções dos dentes 404 e 208 · arquivo original arquivado na ficha (demonstração: imagem ilustrativa).</div></div>
+    <div class="doc-body" style="margin-top:14px">Leitura: perda óssea horizontal moderada em 208; exposição de furca grau I confirmada em 404, sem lesão periapical. Arquivo recebido da clínica parceira e anexado a este registro por ${esc(PEOPLE[r.author].name)}.</div>` + docSign(r.author);
+  },
+  fotoAntes(r) { return fotoDoc(r, 'ANTES DA PROFILAXIA', '#b97d10', 'Cálculo dentário visível e generalizado, com gengiva avermelhada em 108/208.'); },
+  fotoDepois(r) { return fotoDoc(r, 'DEPOIS DA PROFILAXIA', '#1d9e75', 'Cálculo removido; gengiva com aspecto saudável. Foto enviada ao responsável pelo WhatsApp.'); },
+  termo(r) {
+    return docHead('TERMO DE CONSENTIMENTO ANESTÉSICO', 'Assinado pelo responsável em 20/12/2026, antes do procedimento') +
+    `<div class="doc-body">Eu, ${esc(P.owner)}, CPF ${esc(P.cpf)}, autorizo a sedação/anestesia do animal ${esc(P.name)} (${esc(P.species)}), estando ciente dos riscos anestésicos inerentes ao procedimento, da classificação ASA II e da necessidade de exames pré-operatórios, realizados e liberados em 20/12/2026.
+
+Data: 20/12/2026</div>` + docSign(r.author, `<div class="doc-sign"><div class="ln">${esc(P.owner)}<br>Responsável pelo paciente</div></div>`);
+  },
+  orcamento(r) {
+    return docHead('ORÇAMENTO Nº 12/2026', 'Emitido em 19/12/2026 · válido por 15 dias · APROVADO pelo responsável') +
+    `<div class="doc-body">${docTable(['Descrição', 'Valor'], [
+      ['Consulta Odontológica', money(380)], ['Profilaxia Oral (com anestesia inalatória e anestesista)', money(989.99)], ['Vacina Antirrábica', money(90)]])}
+Total: <b>${money(1459.99)}</b>
+
+Condições: consulta abatida do valor do procedimento quando realizado nesta clínica. Procedimento em até 10× sem juros no cartão. Tratamento sempre com anestesia inalatória, anestesista e exames prévios.
+
+Aceite do responsável: registrado em 19/12/2026.</div>` + docSign(r.author);
+  },
+  notaClinica(r) {
+    return docHead('NOTA CLÍNICA', 'Pós-procedimento · 20/12/2026 17:15') +
+    `<div class="doc-body">Paciente recuperado da anestesia sem intercorrências. Alta às 16:55, alerta, com reflexos preservados. Ferida do 404 limpa, sem sangramento.
+
+Orientações passadas ao responsável: dieta pastosa por 5 dias, medicação conforme receituário nº 001/2026, retorno em 15 dias (04/01/2027) para reavaliação da gengiva e do alvéolo do 404. Escovação diária após a cicatrização, com pasta enzimática.</div>` + docSign(r.author);
+  },
+  notaResp(r) {
+    return docHead('NOTA — OBSERVAÇÃO DO RESPONSÁVEL', 'Registrada na primeira avaliação · 12/12/2026') +
+    `<div class="doc-body">“O Thor escova os dentes quando deixa — umas duas vezes por semana. O mau hálito piorou nos últimos dois meses e ele anda mastigando mais de um lado. Come bem e brinca normal. Tenho medo de anestesia, quero entender os exames antes.”
+
+Registrado por ${esc(PEOPLE[r.author].name)} a partir do relato de ${esc(P.owner)}.</div>` + docSign(r.author);
+  },
+  reciboConsulta(r) { return recibo(r, 'Consulta Odontológica', 380, 'Pago via Pix em 20/12/2026 · valor abatido do procedimento, conforme regra da clínica.'); },
+  reciboProfilaxia(r) { return recibo(r, 'Profilaxia Oral', 989.99, 'Pago no cartão de crédito em 3× sem juros em 20/12/2026.'); },
+  faturaVacina(r) {
+    return docHead('FATURA — VACINA ANTIRRÁBICA', 'Lançamento financeiro do atendimento de 20/12/2026') +
+    `<div class="doc-body">${docTable(['Item', 'Detalhe'], [['Descrição', 'Vacina Antirrábica — aplicação em 20/12/2026'], ['Valor', money(90)], ['Status', '<b>Pendente</b>'], ['Vencimento', '27/12/2026'], ['Responsável', esc(P.owner)]])}
+Lançamento gerado pelo fechamento do atendimento. Valores são editados no módulo Financeiro; na ficha do paciente, este registro é somente leitura para toda a equipe.</div>` + docSign(r.author);
+  },
+};
+function fotoDoc(r, titulo, cor, legenda) {
+  return docHead('FOTO CLÍNICA — ' + titulo, 'Registro fotográfico do atendimento de 20/12/2026') +
+  `<div class="photo-frame"><div class="ph"><svg width="320" height="200" viewBox="0 0 320 200"><rect width="320" height="200" fill="#f7f3ea"/><ellipse cx="160" cy="105" rx="120" ry="62" fill="#e8a2a2"/><ellipse cx="160" cy="98" rx="104" ry="48" fill="#c96f6f"/><g fill="#fffdf5" stroke="#d8cfc0"><path d="M70 78 q4 26 10 34 q5 6 8-2 q3-10 3-32Z"/><path d="M98 72 q4 28 10 36 q5 6 8-2 q3-11 3-34Z"/><path d="M126 69 q4 29 10 37 q5 6 8-2 q3-11 3-38Z"/><path d="M154 68 q4 29 10 37 q5 6 8-2 q3-11 3-37Z"/><path d="M182 69 q4 29 10 37 q5 6 8-2 q3-11 3-38Z"/><path d="M210 72 q4 28 10 36 q5 6 8-2 q3-11 3-34Z"/><path d="M238 78 q4 26 10 34 q5 6 8-2 q3-10 3-32Z"/></g><path d="M70 84 q45-14 90-14 t90 14" stroke="${cor}" stroke-width="5" fill="none" opacity=".75"/></svg></div>
+  <div class="photo-cap"><b>${esc(titulo.charAt(0) + titulo.slice(1).toLowerCase())}</b> · ${esc(legenda)} (demonstração: ilustração no lugar da foto real).</div></div>
+  <div class="doc-body" style="margin-top:14px">Foto registrada por ${esc(PEOPLE[r.author].name)} em ${esc(r.data)} às ${esc(r.hora)} e arquivada na ficha do paciente.</div>` + docSign(r.author);
+}
+function recibo(r, item, valor, detalhe) {
+  return docHead('RECIBO', 'Lançamento financeiro do atendimento de 20/12/2026') +
+  `<div class="doc-body">${docTable(['Item', 'Detalhe'], [['Descrição', item], ['Valor', money(valor)], ['Status', '<b>Pago</b>'], ['Responsável', esc(P.owner)], ['Detalhe', detalhe]])}
+Lançamento gerado pelo fechamento do atendimento e lançado por ${esc(PEOPLE[r.author].name)}. Valores são editados no módulo Financeiro; na ficha do paciente, este registro é somente leitura para toda a equipe.</div>` + docSign(r.author);
+}
+
+/* ------------------------- render da ficha ------------------------- */
+function toast(msg, err) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+function recRow(r) {
+  const a = PEOPLE[r.author];
+  const mine = viewer === r.author;
+  const lock = r.fin
+    ? '<span class="lock-tag">💰 valor se edita no Financeiro</span>'
+    : (mine ? '<span class="edit-tag">✏️ você é o autor — pode editar</span>' : '<span class="lock-tag">🔒 somente leitura</span>');
+  return `<button class="rec${r.star ? ' star' : ''}" data-open="${r.id}">
+    <span class="fic" style="background:${r.cor}">${r.ic}</span>
+    <span class="rmain"><b>${r.star ? '⭐ ' : ''}${esc(r.titulo)}</b><i>${esc(r.sub)}</i>
+    <i class="who"><span class="av-sm" style="background:${a.color}">${a.ini}</span> ${esc(a.name)} · ${esc(r.data)}${r.hora ? ' · ' + esc(r.hora) : ''}${r.edited ? ' · <span style="color:var(--amber);font-weight:700">editado ' + esc(r.edited) + '</span>' : ''}</i></span>
+    <span class="rmeta"><span class="tag ${r.status === 'Pago' || r.status === 'Aplicada' || r.status === 'Finalizada' || r.status === 'Concluído' || r.status === 'Liberado' ? 'green' : r.status === 'Pendente' ? 'amber' : 'teal'}">${esc(r.status)}</span>${lock}</span>
+    <span class="chev">›</span></button>`;
+}
+function render() {
+  const v = PEOPLE[viewer];
+  const total = RECORDS.length;
+  const nav = SECTIONS.map(([id, label, , ,]) => {
+    const n = RECORDS.filter((r) => r.sec === id).length;
+    return n ? `<a href="#sec-${id}">${label}<b>${n}</b></a>` : '';
+  }).join('');
+  const secs = SECTIONS.map(([id, label, ic, bg, fg]) => {
+    const items = RECORDS.filter((r) => r.sec === id);
+    if (!items.length) return '';
+    return `<section class="sec" id="sec-${id}"><div class="sec-head"><span class="ic" style="background:${bg}">${ic}</span><h2>${label}</h2><span class="cnt">${items.length} registro${items.length > 1 ? 's' : ''}</span></div>
+    ${items.map(recRow).join('')}</section>`;
+  }).join('');
+  document.getElementById('app').innerHTML = `
+  <div class="pat-head">
+    <div class="pat-av">T</div>
+    <div class="pat-main">
+      <h2>${esc(P.name)} <span class="status-pill">ATIVO</span></h2>
+      <div class="chips">
+        <span class="chip"><b>${esc(P.pac)}</b></span><span class="chip">${esc(P.species)} · ${esc(P.breed)}</span>
+        <span class="chip">${esc(P.sex)}${P.neutered ? ' castrado' : ''}</span><span class="chip">${esc(P.age)}</span>
+        <span class="chip">Peso <b>${esc(P.weight)}</b></span><span class="chip">Pelagem ${esc(P.color)}</span><span class="chip">Chip ${esc(P.chip)}</span>
+      </div>
+      <div class="owner-line">Responsável: <b>${esc(P.owner)}</b> · CPF ${esc(P.cpf)} · ${esc(P.phone)} · ${esc(P.addr)}</div>
+      <div class="alerts">
+        <span class="alert-pill teal">ASA II</span>
+        <span class="alert-pill amber">⚠ Doença periodontal grau II — acompanhamento semestral</span>
+        <span class="alert-pill teal">Próxima: V10 3ª dose · 02/01/2027</span>
+        <span class="alert-pill teal">Retorno: 04/01/2027</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="viewas">
+    <span class="lb">VER COMO</span>
+    <div class="seg" role="tablist">
+      <button id="va-gabriel" class="${viewer === 'gabriel' ? 'on' : ''}" onclick="setViewer('gabriel')">Dr. Gabriel — autor</button>
+      <button id="va-marina" class="${viewer === 'marina' ? 'on' : ''}" onclick="setViewer('marina')">Dra. Marina — colega da clínica</button>
+    </div>
+    <span class="hint">Você está vendo como <b>${esc(v.name)}</b> (${esc(v.role)}). Registros de outro autor abrem <b>somente para leitura</b>; os seus têm <b>Editar</b>. Troque e clique nos registros para testar a regra.</span>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>🏥 Clínica e equipe</h3>
+      <div style="font-size:13.5px;color:var(--muted);margin-bottom:6px">Clínica: <b style="color:var(--ink)">${esc(CLINIC.name)}</b> — esta ficha só existe dentro desta clínica. Nenhuma outra clínica enxerga estes registros.</div>
+      ${['gabriel', 'marina', 'paula'].map((k) => { const p = PEOPLE[k]; return `<div class="team-row"><span class="av" style="background:${p.color}">${p.ini}</span><div style="flex:1"><b>${esc(p.name)}${p.crmv ? ' · ' + esc(p.crmv) : ''}</b><i>${esc(p.role)}</i></div><span class="tag ${k === 'gabriel' ? 'gold' : k === 'marina' ? 'violet' : 'blue'}">${k === 'gabriel' ? 'DONO' : k === 'marina' ? 'VETERINÁRIA' : 'EQUIPE'}</span></div>`; }).join('')}
+      <div class="model-note"><b>Nota do modelo:</b> hoje o app tem <b>um login por clínica</b> (a conta). Os logins individuais da equipe — cada veterinário com seu usuário e senha, vendo só as fichas da própria clínica — são a peça que depende da <b>virada da autenticação (authV2)</b>, pronta atrás da flag desligada e reservada ao lançamento. O que este modelo testa é a <b>apresentação e a regra de permissão</b>, não o login.</div>
+    </div>
+    <div class="card"><h3>🔐 Quem pode o quê — nesta ficha</h3>
+      <table class="perm-table">
+        <tr><th>Ação</th><th>Autor do registro</th><th>Colega da clínica</th></tr>
+        <tr><td>Ver o histórico completo</td><td class="yes">Sim</td><td class="yes">Sim</td></tr>
+        <tr><td>Abrir a prévia do documento</td><td class="yes">Sim</td><td class="yes">Sim</td></tr>
+        <tr><td>Editar o registro</td><td class="yes">Sim</td><td class="no">Não — só os próprios</td></tr>
+        <tr><td>Editar valores (Financeiro)</td><td colspan="2" style="color:var(--muted)">Ninguém edita na ficha — valores mudam no módulo Financeiro</td></tr>
+        <tr><td>Ver fichas de outra clínica</td><td class="no">Não</td><td class="no">Não</td></tr>
+      </table>
+      <div style="font-size:13px;color:var(--muted);margin-top:9px">Todo registro nasce com <b>data, hora e autor</b>. Edição de registro clínico é sempre do autor; o dono da clínica cadastra quem entra na equipe.</div>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:baseline;gap:10px;margin:20px 2px 2px"><h2 style="font-size:19px">Histórico completo</h2><span style="color:var(--faint);font-size:12.5px;font-weight:700">${total} registros · tudo do atendimento, cada coisa no seu lugar · clique num registro para abrir a prévia</span></div>
+  <nav class="secnav">${nav}</nav>
+  ${secs}
+
+  <div class="card" style="margin-top:26px"><h3>🧪 Roteiro de teste — ficha como histórico completo</h3>
+    <ol class="roteiro">
+      <li><b>Os 3 em destaque (⭐):</b> abra a <b>Consulta Odontológica finalizada</b> (relatório completo, com a anamnese dentro), o <b>Laudo do Odontograma</b> (gráfico atual, desenho intocado) e a <b>Anamnese</b> de 12/12 — cada um é um documento clicável na própria seção.</li>
+      <li><b>Regra do autor:</b> com “Ver como: Dr. Gabriel”, abra a <b>Vacina V10</b> (autora: Dra. Marina) — abre <b>somente leitura</b>, com o selo de quem fez. Abra a <b>Consulta</b> (dele) — tem botão <b>Editar</b>.</li>
+      <li><b>Troque para Dra. Marina:</b> a V10 e o <b>Curativo</b> passam a ser editáveis; a Consulta e o Odontograma viram somente leitura. A regra segue a <b>autoria</b>, não o cargo.</li>
+      <li><b>Editar de verdade:</b> num registro seu, clique em <b>Editar</b>, altere as “Observações do autor”, salve — o registro ganha o selo <b>“editado”</b> na lista.</li>
+      <li><b>Percorra as seções:</b> Vacinas, Medicações (receituário com dose por peso), Curativos, Exames (solicitação, hemograma e a radiografia como arquivo), Fotos (antes/depois), Arquivos (termo assinado e orçamento aprovado), Notas e Financeiro (recibos; vacina pendente).</li>
+      <li><b>Financeiro:</b> abra um recibo — ele é somente leitura para todos; a nota no documento explica que valores se editam no Financeiro.</li>
+      <li><b>Imprimir:</b> em qualquer prévia, “Imprimir / PDF” imprime só a folha do documento.</li>
+      <li><b>No celular:</b> a lista de seções desliza na horizontal e os documentos abrem legíveis — teste no seu aparelho.</li>
+    </ol>
+    <div class="model-note"><b>Nota do modelo:</b> este arquivo é uma <b>proposta de apresentação</b> para aprovação — nenhum dado é salvo e nada muda no app real. O que já existe hoje no app e o que falta está detalhado no relatório da rodada (auditoria da ficha).</div>
+  </div>`;
+  document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openDoc(b.getAttribute('data-open'))));
+}
+function setViewer(k) { viewer = k; render(); toast('Agora você está vendo como ' + PEOPLE[k].name + '.'); }
+
+/* ------------------------- prévia do documento ------------------------- */
+function openDoc(id) {
+  const r = RECORDS.find((x) => x.id === id);
+  if (!r) return;
+  openRec = r; editing = false;
+  renderDoc();
+  document.getElementById('docModal').classList.add('open');
+  document.getElementById('docModal').scrollTop = 0;
+}
+function closeDoc() { document.getElementById('docModal').classList.remove('open'); openRec = null; }
+function renderDoc() {
+  const r = openRec; if (!r) return;
+  const a = PEOPLE[r.author];
+  const mine = viewer === r.author;
+  const canEdit = mine && !r.fin;
+  const banner = r.fin
+    ? `<div class="lock-banner">💰 <div><b>Registro financeiro — somente leitura na ficha.</b><br>Lançado por ${esc(a.name)} · ${esc(r.data)} ${esc(r.hora)}. Valores são alterados no módulo Financeiro, nunca na ficha do paciente.</div></div>`
+    : mine
+      ? `<div class="author-banner">✏️ <div><b>Você é o autor deste registro</b> (${esc(a.name)} · ${esc(r.data)} ${esc(r.hora)}).<br>Você pode editar as observações; o conteúdo clínico emitido fica preservado como foi gerado.</div></div>`
+      : `<div class="lock-banner">🔒 <div><b>Somente leitura — você não é o autor.</b><br>Registro de ${esc(a.name)} · ${esc(r.data)} ${esc(r.hora)}. Toda a equipe da clínica pode ler; só o autor edita.</div></div>`;
+  const obsBlock = editing
+    ? `<div class="obs-block"><div class="ol">OBSERVAÇÕES DO AUTOR — EDITANDO</div><textarea class="inp" id="obsEdit">${esc(r.obs || '')}</textarea>
+       <div style="display:flex;gap:8px;margin-top:9px"><button class="btn pri sm" onclick="saveObs()">Salvar alterações</button><button class="btn ghost sm" onclick="cancelEdit()">Cancelar</button></div></div>`
+    : `<div class="obs-block"><div class="ol">OBSERVAÇÕES DO AUTOR</div><div class="doc-body">${esc(r.obs || '—')}</div>${r.edited ? `<div class="edited-mark">Editado por ${esc(a.short)} · ${esc(r.edited)}</div>` : ''}</div>`;
+  document.getElementById('docShell').innerHTML = `
+  <div class="doc-toolbar"><span class="t">${esc(r.titulo)}</span>
+    ${canEdit && !editing ? '<button class="btn gold sm" onclick="startEdit()">✏️ Editar</button>' : ''}
+    ${!canEdit && !r.fin ? '<span class="lock-tag" style="font-size:12px;padding:6px 12px">🔒 Somente leitura</span>' : ''}
+    <button class="btn ghost sm" onclick="printDoc()">🖨 Imprimir / PDF</button>
+    <button class="btn ghost sm" onclick="closeDoc()">Fechar ✕</button></div>
+  <div class="doc-page" id="docPage">${banner}${DOCS[r.doc](r)}${obsBlock}</div>`;
+  document.getElementById('docModal').scrollTop = 0;
+}
+function startEdit() { editing = true; renderDoc(); }
+function cancelEdit() { editing = false; renderDoc(); }
+function saveObs() {
+  const v = document.getElementById('obsEdit').value;
+  openRec.obs = v;
+  openRec.edited = 'hoje, agora (demonstração)';
+  editing = false;
+  renderDoc(); render();
+  toast('Observações salvas no registro (demonstração).');
+}
+function printDoc() {
+  const page = document.getElementById('docPage');
+  if (!page) return;
+  document.getElementById('printRoot').innerHTML = page.outerHTML;
+  window.print();
+}
+document.getElementById('docModal').addEventListener('click', (e) => { if (e.target.id === 'docModal') closeDoc(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDoc(); });
+
+render();
+</script>
+</body>
+</html>
