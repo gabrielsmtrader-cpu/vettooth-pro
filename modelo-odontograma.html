@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VetTooth Pro — Modelo do Odontograma (novo design)</title>
+<style>
+:root{
+  --teal:#0f766e; --teal-2:#14a8a0; --teal-soft:#e6f5f3; --teal-ink:#0b3f3a;
+  --gold:#c19a3d; --gold-2:#e7c877; --gold-soft:#faf3df;
+  --ink:#12242e; --muted:#5f7484; --faint:#8ba0ae;
+  --bg:#f3f7f7; --card:#fff; --line:#e2ebec; --line-2:#eef3f3;
+  --red:#d8443c; --red-soft:#fdecea; --amber:#b97e10; --amber-soft:#fdf3d7;
+  --green:#1f8a5b; --green-soft:#e6f4ec; --violet:#7c3aed; --violet-soft:#f1eafd;
+  --blue:#2f6fed; --blue-soft:#e8effd; --cyan:#0e7490; --cyan-soft:#e0f2f7;
+  --slate:#5f6b78; --slate-soft:#eef1f4;
+  --r:16px; --r-s:11px;
+  --sh:0 1px 2px rgba(11,63,58,.05),0 8px 24px -18px rgba(11,63,58,.25);
+  --sh-lg:0 24px 60px -24px rgba(11,40,50,.35);
+  --font:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:120px}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit}
+::selection{background:var(--teal-soft)}
+
+/* ---------- etiqueta do modelo ---------- */
+.model-tag{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:200;background:var(--teal-ink);color:#eafaf7;font-size:12.5px;padding:9px 18px;border-radius:999px;box-shadow:var(--sh-lg);display:flex;gap:8px;align-items:center;max-width:94vw;text-align:center;flex-wrap:wrap;justify-content:center}
+.model-tag b{color:var(--gold-2);font-weight:700;white-space:nowrap}
+
+/* ---------- topbar (linguagem dos modelos novos) ---------- */
+.topbar{position:sticky;top:0;z-index:60;background:linear-gradient(100deg,var(--teal-ink),var(--teal) 60%,#0d9488);color:#fff;box-shadow:0 10px 30px -18px rgba(11,63,58,.6)}
+.topbar-in{max-width:1240px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo-mark{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid var(--gold-2);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.topbar h1{font-size:19px;font-weight:800;letter-spacing:.2px}
+.topbar h1 span{color:var(--gold-2)}
+.topbar .sub{font-size:12.5px;color:#cdeae5;margin-top:1px}
+.pill-model{margin-left:auto;background:var(--gold);color:#231a04;font-weight:800;font-size:11px;letter-spacing:.8px;padding:6px 12px;border-radius:999px;text-transform:uppercase}
+.vet-chip{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);padding:5px 12px 5px 5px;border-radius:999px;font-size:13px}
+.vet-chip .av{width:30px;height:30px;border-radius:50%;background:var(--gold-2);color:#4a3603;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px}
+
+.wrap{max-width:1240px;margin:0 auto;padding:20px 22px 0}
+
+/* ---------- botões / inputs (design novo) ---------- */
+.btn{border:1px solid transparent;border-radius:12px;padding:10px 18px;font-size:14px;font-weight:700;display:inline-flex;align-items:center;gap:8px;transition:.15s;background:#fff;color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(120deg,var(--teal),#0d9488);color:#fff;box-shadow:0 10px 20px -12px rgba(15,118,110,.7)}
+.btn.gold{background:linear-gradient(120deg,var(--gold),#d4af5a);color:#2b1f02}
+.btn.green{background:var(--green);color:#fff}
+.btn.ghost{border-color:var(--line);color:var(--muted)}
+.btn.ghost:hover{border-color:var(--teal);color:var(--teal)}
+.btn.soft{background:var(--teal-soft);color:var(--teal-ink)}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.sm{padding:7px 13px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.inp{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 13px;font-size:14px;background:#fff;color:var(--ink);outline:none;transition:.15s}
+.inp:focus{border-color:var(--teal-2);box-shadow:0 0 0 3px var(--teal-soft)}
+textarea.inp{resize:vertical;min-height:74px}
+.lbl{font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:.3px}
+.tag.teal{background:var(--teal-soft);color:var(--teal-ink)}
+.tag.gold{background:var(--gold-soft);color:#7a5c14}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.slate{background:var(--slate-soft);color:var(--slate)}
+.model-note{background:var(--gold-soft);border:1.5px dashed var(--gold);border-radius:var(--r-s);padding:12px 16px;font-size:13.5px;color:#5c4a12;margin:16px 0}
+.model-note b{color:#7a5c14}
+
+/* ---------- moldura do assistente (roupa nova) ---------- */
+.wiz{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--sh-lg);overflow:hidden}
+.wiz-head{padding:18px 22px 0}
+.wiz-head-row{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.wiz-title{font-size:21px;font-weight:800;color:var(--ink)}
+.wiz-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.wiz-head-actions{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wiz-date{border:1.5px solid var(--line);border-radius:11px;padding:8px 11px;font-size:13.5px;color:var(--ink);background:#fff}
+.fotos-btn{position:relative}
+.fotos-badge{position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;font-size:10.5px;font-weight:800;min-width:19px;height:19px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #fff}
+.wiz-tabs{display:flex;gap:6px;margin-top:16px;overflow-x:auto;padding-bottom:2px}
+.wiz-tab{flex:1;min-width:max-content;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 14px;font-size:13.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:7px;transition:.15s}
+.wiz-tab:hover:not(:disabled){border-color:var(--teal-2);color:var(--teal-ink)}
+.wiz-tab.on{background:linear-gradient(120deg,var(--teal),#0d9488);border-color:transparent;color:#fff;box-shadow:0 8px 16px -10px rgba(15,118,110,.7)}
+.wiz-tab:disabled{opacity:.45;cursor:not-allowed}
+.wiz-body{padding:20px 22px 24px;background:linear-gradient(180deg,#fbfdfd,#f6fafa)}
+.step-panel{display:none}
+.step-panel.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* ---------- passo 1 ---------- */
+.p1-grid{display:grid;grid-template-columns:1fr 1.35fr;gap:18px}
+.p1-col-h{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;margin-bottom:10px}
+.p1-count{background:var(--teal-soft);color:var(--teal-ink);font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 9px}
+.p1-sec{font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--faint);margin:14px 0 8px}
+.owner-card{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:13px;padding:11px 13px;margin-bottom:8px;transition:.15s}
+.owner-card:hover{border-color:var(--teal-2)}
+.owner-card.on{border-color:var(--teal);background:var(--teal-soft)}
+.owner-av{width:38px;height:38px;border-radius:50%;color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none}
+.owner-name{font-weight:700;font-size:14.5px}
+.owner-sub{font-size:12px;color:var(--muted)}
+.owner-check{margin-left:auto;color:var(--teal);font-weight:900;font-size:16px}
+.pat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}
+.pat-card{border:1.5px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;text-align:left;padding:0;transition:.15s;width:100%}
+.pat-card:hover{border-color:var(--teal-2);box-shadow:var(--sh)}
+.pat-card.on{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+.pat-top{padding:12px 14px 10px;color:#fff;position:relative}
+.pat-top .ini{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;margin-bottom:6px}
+.pat-top .nm{font-weight:800;font-size:15.5px}
+.pat-top .sp{font-size:12px;opacity:.92}
+.pat-status{position:absolute;top:10px;right:10px;background:rgba(255,255,255,.92);font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;letter-spacing:.4px}
+.pat-body{padding:10px 14px;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
+.pat-body .lastred{color:var(--red);font-weight:700}
+.pat-sel{padding:8px 14px;background:var(--teal-soft);color:var(--teal-ink);font-weight:800;font-size:12px;letter-spacing:.5px;text-align:center}
+.empty-box{border:1.5px dashed var(--line);border-radius:14px;padding:28px 16px;text-align:center;color:var(--muted);font-size:13.5px;background:#fff}
+.empty-box .big{font-size:30px;margin-bottom:6px}
+
+/* ---------- passo 2 ---------- */
+.p2-stack{display:grid;gap:16px;max-width:860px}
+.p2-card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px}
+.p2-card h3{font-size:15px;font-weight:800;margin-bottom:12px}
+.slider-row{display:flex;align-items:center;gap:14px}
+.slider-val{min-width:86px;text-align:center;font-weight:800;font-size:14px;background:var(--teal-soft);color:var(--teal-ink);border-radius:10px;padding:7px 8px}
+input[type=range].vt-range{flex:1;-webkit-appearance:none;appearance:none;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--teal) var(--fill,0%),#e3ecec var(--fill,0%));outline:none}
+input[type=range].vt-range::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--teal);box-shadow:var(--sh);cursor:pointer}
+.slider-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:6px;padding:0 2px}
+details.p2-details{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 20px}
+details.p2-details summary{font-weight:800;font-size:15px;cursor:pointer;list-style:none}
+details.p2-details summary::-webkit-details-marker{display:none}
+details.p2-details .det-body{margin-top:12px}
+.sed-pill{display:flex;align-items:center;gap:12px;background:#eef3f8;border:1px solid #d8e2ec;border-radius:14px;padding:13px 16px;width:100%;text-align:left}
+.sed-pill .t{font-weight:800;font-size:14.5px;color:#33475c}
+.switch{margin-left:auto;width:48px;height:27px;border-radius:99px;background:#c3cfdb;position:relative;flex:none;transition:.2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:.2s}
+.switch.on{background:var(--teal)}
+.switch.on::after{left:24px}
+.sed-body{margin-top:14px;display:grid;gap:14px}
+.sed-inner{background:#f7fafc;border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+.sed-inner h4{font-size:13px;font-weight:800;color:#33475c;margin-bottom:10px}
+.sed-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sed-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.sed-table th{text-align:left;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:4px 6px}
+.sed-table td{padding:4px 6px}
+.sed-table .inp{padding:8px 10px;font-size:13.5px}
+
+/* ---------- passo 4 ---------- */
+.p4-wrap{display:grid;grid-template-columns:230px 1fr;gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#fff;box-shadow:var(--sh)}
+.p4-side{background:var(--teal-ink);color:#dcefec;padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+.p4-cat{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:none;color:#cfe6e1;font-size:13.5px;font-weight:700;padding:10px 12px;border-radius:10px}
+.p4-cat:hover{background:rgba(255,255,255,.08)}
+.p4-cat.on{background:var(--teal);color:#fff}
+.p4-cat .cnt{margin-left:auto;background:rgba(255,255,255,.18);color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px}
+.p4-obs{margin-top:auto;padding:12px 10px 4px;border-top:1px solid rgba(255,255,255,.15)}
+.p4-obs .lbl{color:#9fc6bf}
+.p4-obs textarea{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#fff;min-height:64px}
+.p4-obs textarea::placeholder{color:#9fc6bf}
+.p4-main{padding:16px 18px;min-height:420px}
+.p4-totalbar{position:sticky;top:0;z-index:5;background:var(--gold-soft);border:1px solid #ecd9a0;color:#6b5310;border-radius:11px;padding:9px 14px;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;margin-bottom:12px}
+.tx-row{border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:9px;background:#fff}
+.tx-row-main{display:flex;align-items:center;gap:11px}
+.tx-check{width:26px;height:26px;border-radius:50%;border:2px solid #c9d6d6;background:#fff;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:900;transition:.15s}
+.tx-check.on{background:var(--teal);border-color:var(--teal)}
+.tx-name{font-weight:700;font-size:14.5px}
+.tx-note-inline{font-size:12px;color:var(--muted)}
+.tx-price{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--muted);font-weight:700;font-size:13px}
+.tx-price input{width:92px;border:1.5px solid var(--line);border-radius:999px;padding:6px 10px;font-size:13.5px;text-align:right;background:#f4f7f7;color:var(--ink);outline:none}
+.tx-price input:disabled{opacity:.4}
+.tx-addnote{border:none;background:none;color:var(--teal);font-weight:700;font-size:12.5px;padding:2px 4px;white-space:nowrap}
+.tx-notebox{margin-top:9px}
+
+/* ---------- passo 5 ---------- */
+.p5-grid{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start}
+.p5-left{display:grid;gap:14px}
+.p5-card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px}
+.p5-card h3{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:8px}
+.find-group{margin-top:10px}
+.find-group .fg-t{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin-bottom:4px}
+.find-line{display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0}
+.find-line .fnote{display:block;font-size:12px;color:var(--muted)}
+.sig-canvas{border:1.5px dashed #c9d6d6;border-radius:11px;background:#fbfdfd;width:100%;height:86px;touch-action:none;cursor:crosshair}
+.sig-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.thumb-strip{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.thumb-strip img{width:52px;height:52px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
+.p5-pdfzone{background:#c9ced1;border-radius:var(--r);padding:18px;display:grid;gap:18px;justify-items:center}
+.a4{background:#fff;width:100%;max-width:760px;box-shadow:0 10px 30px -12px rgba(0,0,0,.35);padding:34px 38px;font-size:12.5px;color:#22303c}
+.a4 h5{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#16395f;border-bottom:2px solid #16395f;padding-bottom:5px;margin:16px 0 9px}
+.a4 .clinic-head{display:flex;gap:14px;align-items:center;border-bottom:3px solid #16395f;padding-bottom:12px}
+.a4 .clinic-logo{width:52px;height:52px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.a4 .clinic-name{font-size:17px;font-weight:800;letter-spacing:1.5px;color:#16395f;text-transform:uppercase}
+.a4 .clinic-meta{font-size:11px;color:#5f7484}
+.a4 .exam-no{margin-left:auto;text-align:right;font-size:11.5px;color:#5f7484}
+.a4 .vet-sign{font-family:Georgia,serif;font-style:italic;font-size:14px;color:#16395f}
+.a4 .kv{display:grid;grid-template-columns:1fr 1fr;gap:5px 18px}
+.a4 .kv b{color:#16395f}
+.a4 .box{background:#f4f7f9;border:1px solid #dde5ea;border-radius:8px;padding:10px 12px}
+.a4 .fin-table{width:100%;border-collapse:collapse}
+.a4 .fin-table td{padding:4px 2px;border-bottom:1px solid #eef2f4}
+.a4 .fin-table .tot td{font-weight:800;font-size:13.5px;border-top:2px solid #16395f;border-bottom:none}
+.a4 .paid-stamp{display:inline-block;border:2px solid #1f8a5b;color:#1f8a5b;font-weight:800;border-radius:6px;padding:2px 10px;transform:rotate(-3deg);font-size:12px}
+.a4 .foot{margin-top:18px;border-top:1px solid #dde5ea;padding-top:8px;font-size:10.5px;color:#8ba0ae;display:flex;justify-content:space-between}
+.a4 .chart-ph{border:1.5px dashed #b9c6cf;border-radius:8px;padding:10px;text-align:center;color:#8ba0ae}
+.a4 .imgpage img{max-width:100%;border-radius:6px;border:1px solid #dde5ea}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gauge-box{text-align:center}
+.gauge-box .g-t{font-size:11px;font-weight:800;color:#16395f;letter-spacing:.5px}
+.gauge-box .g-v{font-size:11px;color:#5f7484}
+
+/* ---------- passo 6 ---------- */
+.p6-grid{display:grid;grid-template-columns:1fr 210px;gap:18px;align-items:start}
+.p6-stack{display:grid;gap:14px}
+.money-card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px}
+.money-head{display:flex;align-items:center;gap:10px}
+.money-head .t{font-weight:800;font-size:15px}
+.money-head .d{font-size:12.5px;color:var(--muted)}
+.money-input{margin-left:auto;display:flex;align-items:center;gap:8px}
+.money-input .cur{font-weight:800;color:var(--muted)}
+.money-input input{width:130px;border:1.5px solid var(--line);border-radius:999px;padding:8px 13px;font-size:15px;font-weight:700;text-align:right;outline:none;background:#fbfdfd}
+.restore-btn{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-size:16px;color:var(--muted);flex:none}
+.total-box{background:#dfe7ee;border:1px solid #c3d0db;border-radius:var(--r);padding:18px 20px}
+.total-box .tv{font-size:26px;font-weight:900;color:#16395f}
+.paid-row{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.paid-check{width:30px;height:30px;border-radius:50%;border:2.5px solid #8fa5b5;background:#fff;color:#fff;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.paid-check.on{background:var(--green);border-color:var(--green)}
+.paid-type{border:1.5px solid #b9c9d4;background:#fff;border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:700;color:#40566a}
+.paid-type.on{background:#16395f;border-color:#16395f;color:#fff}
+.p6-side{background:var(--teal-ink);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:9px;min-height:340px}
+.p6-side .btn{justify-content:flex-start}
+.p6-side .spacer{flex:1}
+
+/* ---------- modal de fotos ---------- */
+.modal-bg{position:fixed;inset:0;background:rgba(10,30,36,.55);z-index:120;display:none;align-items:stretch;justify-content:center;padding:18px}
+.modal-bg.open{display:flex}
+.fotos-modal{background:#fff;border-radius:18px;width:100%;max-width:1080px;display:grid;grid-template-columns:230px 1fr;overflow:hidden;box-shadow:var(--sh-lg)}
+.fotos-side{background:var(--teal-ink);color:#dcefec;padding:16px 10px;overflow-y:auto}
+.fotos-side .fg-t{font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8fbdb4;padding:10px 10px 5px}
+.fotos-cat{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:none;color:#cfe6e1;font-size:13px;font-weight:600;padding:8px 10px;border-radius:9px}
+.fotos-cat:hover{background:rgba(255,255,255,.08)}
+.fotos-cat.on{background:var(--teal);color:#fff}
+.fotos-cat .cnt{margin-left:auto;background:rgba(255,255,255,.18);font-size:11px;font-weight:800;border-radius:999px;padding:0 7px}
+.fotos-main{padding:18px 20px;overflow-y:auto}
+.fotos-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.fotos-head h3{font-size:17px;font-weight:800}
+.fotos-head .hint{font-size:12.5px;color:var(--muted);margin-top:2px}
+.foto-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:16px}
+.foto-card{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#fff}
+.foto-stage{position:relative;background:#0d1b21;cursor:crosshair}
+.foto-stage img{width:100%;height:170px;object-fit:cover;display:block}
+.foto-marker{position:absolute;width:24px;height:24px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);border:2px solid #fff;cursor:pointer;z-index:3}
+.foto-body{padding:10px 12px;display:grid;gap:7px}
+.foto-body .inp{padding:7px 10px;font-size:13px}
+.foto-body textarea.inp{min-height:44px;font-size:13px}
+.marker-note{display:flex;gap:7px;align-items:center;font-size:12.5px}
+.marker-note .mk{width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;flex:none}
+.marker-note .inp{padding:5px 9px;font-size:12.5px}
+.foto-del{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;border:none;background:rgba(10,20,25,.65);color:#fff;font-weight:900;z-index:4}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%) translateY(20px);background:var(--teal-ink);color:#eafaf7;font-size:14px;font-weight:600;padding:12px 20px;border-radius:13px;box-shadow:var(--sh-lg);opacity:0;pointer-events:none;transition:.25s;z-index:300;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ============================================================
+   ÁREA DO GRÁFICO — reprodução fiel do EquiChart (layout gx)
+   Estrutura, ordem e conteúdo idênticos ao app atual.
+   ============================================================ */
+.gx{border:1px solid #d7e0e5;border-radius:14px;overflow:hidden;background:#fff}
+.gx-head{background:#16395f;color:#fff;display:flex;align-items:center;gap:9px;padding:10px 14px;flex-wrap:wrap}
+.gx-head .gx-title{font-weight:800;font-size:15.5px}
+.gx-head .gx-help{width:21px;height:21px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:none;color:#fff;font-size:12px;font-weight:800}
+.gx-step-badge{margin:0 auto;background:#fff;color:#16395f;font-weight:900;font-size:13px;min-width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.gx-hbtn{border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff;border-radius:9px;padding:6px 11px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.gx-hbtn:hover{background:rgba(255,255,255,.18)}
+.gx-hbtn.red{border-color:#e88;color:#ffb4ab}
+.gx-hbtn.date{background:#fff;color:#16395f;border-color:#fff}
+.gx-sub{background:#eef3f6;border-bottom:1px solid #d7e0e5;padding:7px 14px;display:none}
+.gx-sub.show{display:block}
+.gx-incisor-pill{border:1.5px solid #16395f;background:#fff;color:#16395f;font-weight:800;font-size:12px;border-radius:999px;padding:5px 13px;letter-spacing:.4px}
+.gx-stage-wrap{position:relative;background:#fdfefe}
+.gx-stage{position:relative;width:100%}
+.gx-stage svg.arch{display:block;width:100%;height:auto}
+.gx-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.gx-toothpanel{position:absolute;top:10px;right:10px;width:308px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow-y:auto;background:#fff;border:1px solid #d7e0e5;border-radius:14px;box-shadow:0 18px 40px -18px rgba(10,30,40,.45);z-index:8}
+.tp-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #eef2f4}
+.tp-badge{min-width:44px;height:44px;border-radius:12px;color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.tp-head .tp-name{font-weight:800;font-size:14.5px}
+.tp-head .tp-sub{font-size:12px;color:#5f7484}
+.tp-x{margin-left:auto;border:none;background:#eef2f4;width:28px;height:28px;border-radius:50%;font-weight:900;color:#5f7484;flex:none}
+.tp-sec{padding:12px 14px;border-bottom:1px solid #f2f5f6}
+.tp-sec:last-child{border-bottom:none}
+.tp-sec .tp-t{font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#8ba0ae;margin-bottom:9px}
+.tp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tp-opt{border:1.5px solid #e2e8ec;background:#fff;border-radius:10px;padding:7px 3px 6px;font-size:10.5px;font-weight:700;color:#40566a;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.tp-opt .dot{width:13px;height:13px;border-radius:50%}
+.tp-opt.on{border-color:#16395f;background:#eef4fa;color:#16395f}
+.tp-stars{display:flex;gap:6px;align-items:center}
+.tp-star{border:none;background:none;font-size:23px;color:#d3dde2;line-height:1;padding:0}
+.tp-star.on{color:#e8a812}
+.tp-star-lbl{font-size:12px;color:#5f7484;font-weight:700}
+.tp-notes{width:100%;border:1.5px solid #e2e8ec;border-radius:10px;padding:8px 10px;font-size:13px;min-height:56px;resize:vertical;outline:none}
+.tp-count{font-size:11px;color:#8ba0ae;text-align:right;margin-top:3px}
+.tp-hist{background:#f6f8f9;border-radius:9px;padding:9px 11px;font-size:12.5px;color:#5f7484;white-space:pre-line}
+.gx-tools{display:flex;gap:10px;padding:12px 14px;background:#f2f5f6;border-top:1px solid #d7e0e5;flex-wrap:wrap}
+.gx-mod{background:#22303c;border-radius:13px;padding:9px;display:flex;gap:5px;flex-wrap:wrap;align-items:flex-start}
+.gx-mod .gx-mod-t{width:100%;font-size:9.5px;font-weight:800;letter-spacing:1px;color:#7e97a8;text-transform:uppercase;padding:0 3px 3px}
+.gx-tool{width:42px;height:42px;border-radius:10px;border:1.5px solid transparent;background:rgba(255,255,255,.06);color:#e8f0f3;font-size:17px;display:flex;align-items:center;justify-content:center;position:relative}
+.gx-tool:hover{background:rgba(255,255,255,.14)}
+.gx-tool.on{background:#0f8f88;border-color:#37d3c3;color:#fff}
+.gx-tool .gx-tool-lbl{position:absolute;left:50%;transform:translateX(-50%);bottom:-16px;font-size:8.5px;color:#5f7484;white-space:nowrap;display:none}
+.gx-controls{display:flex;align-items:center;gap:9px;padding:10px 14px 4px;flex-wrap:wrap;background:#f2f5f6}
+.gx-ctl-group{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #dde5ea;border-radius:11px;padding:6px 9px;flex-wrap:wrap}
+.gx-ctl-group .cg-t{font-size:11.5px;font-weight:800;color:#40566a}
+.gx-mini{border:1.5px solid #d7e0e5;background:#fff;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;color:#40566a}
+.gx-mini.on{background:#16395f;border-color:#16395f;color:#fff}
+.gx-mini.teal-on{background:#0f8f88;border-color:#0f8f88;color:#fff}
+.gx-sel-btn{border:1.5px solid #16395f;background:#fff;color:#16395f;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:800}
+.gx-sel-btn.on{background:#16395f;color:#fff}
+.gx-loadprev{border:none;background:#2a6fdb;color:#fff;border-radius:999px;padding:8px 15px;font-size:12.5px;font-weight:800;letter-spacing:.3px}
+.gx-colors{display:flex;gap:6px;align-items:center}
+.gx-color{width:24px;height:24px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1.5px #c3d0d8;cursor:pointer;padding:0}
+.gx-color.on{box-shadow:0 0 0 2.5px #16395f}
+.gx-thick{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#40566a}
+.gx-thick input[type=range]{width:110px;accent-color:#16395f}
+.gx-tip{width:100%;font-size:12.5px;color:#5f7484;padding:2px 14px 10px;background:#f2f5f6}
+.gx-incisor{background:#fff;border-top:1px solid #d7e0e5;padding:14px}
+.gx-incisor h4{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:10px}
+.gx-incisor h4 button{margin-left:auto}
+.gx-attach{background:#fff;border-top:1px solid #d7e0e5;padding:14px}
+.gx-attach h4{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.gx-attach h4 button{margin-left:auto}
+.gx-attach .cap-img{max-width:340px;width:100%;border:1px solid #d7e0e5;border-radius:10px;display:block;margin-bottom:12px}
+.gx-photo-grid{display:flex;gap:10px;flex-wrap:wrap}
+.gx-photo{position:relative;width:104px;height:104px;border-radius:10px;overflow:hidden;border:1px solid #d7e0e5}
+.gx-photo img{width:100%;height:100%;object-fit:cover}
+.gx-photo button{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(10,20,25,.65);color:#fff;font-weight:900;font-size:12px}
+.gx-photo-add{width:104px;height:104px;border-radius:10px;border:1.5px dashed #b9c6cf;background:#f6f9fa;color:#5f7484;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.gx-bottom{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:0;border-top:1px solid #d7e0e5;background:#fff}
+.gx-bpanel{padding:13px 15px;border-right:1px solid #eef2f4}
+.gx-bpanel:last-child{border-right:none}
+.gx-bpanel h4{font-size:12px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#40566a;margin-bottom:9px}
+.find-row{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
+.find-row .fdot{width:10px;height:10px;border-radius:50%;flex:none}
+.find-row .ftri{background:#16395f;color:#fff;font-weight:800;font-size:11px;border-radius:6px;padding:1px 6px}
+.find-empty{font-size:12.5px;color:#8ba0ae}
+.layer-row{display:flex;align-items:center;gap:8px;font-size:13.5px;padding:3px 0;cursor:pointer}
+.layer-row input{accent-color:#0f8f88;width:16px;height:16px}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:2.5px 0;color:#40566a}
+.legend-row .dot{width:11px;height:11px;border-radius:50%;flex:none}
+.gx-actions{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;background:#f2f5f6;border-top:1px solid #d7e0e5}
+.hist-modal{background:#fff;border-radius:18px;width:100%;max-width:720px;max-height:88vh;overflow-y:auto;padding:20px 22px;box-shadow:var(--sh-lg);align-self:center}
+.hist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.hist-item{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;text-align:left;padding:0}
+.hist-item img{width:100%;height:96px;object-fit:cover;display:block;background:#eef3f3}
+.hist-item .hd{padding:8px 10px;font-size:12.5px;font-weight:700}
+
+@media(max-width:900px){
+  .p1-grid,.p5-grid,.p6-grid{grid-template-columns:1fr}
+  .p4-wrap{grid-template-columns:1fr}
+  .p4-side{flex-direction:row;flex-wrap:wrap}
+  .p4-obs{margin-top:0;border-top:none;width:100%}
+  .gx-bottom{grid-template-columns:1fr}
+  .gx-bpanel{border-right:none;border-bottom:1px solid #eef2f4}
+  .fotos-modal{grid-template-columns:1fr}
+  .fotos-side{display:flex;flex-wrap:wrap;align-items:center}
+  .wiz-head-actions{margin-left:0}
+  .a4{padding:24px 18px}
+  .gauges{grid-template-columns:1fr}
+}
+@media print{
+  body>*{display:none!important}
+  body{padding:0;background:#fff}
+  #print-zone{display:block!important}
+}
+#print-zone{display:none}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="logo-mark">🦷</div>
+    <div>
+      <h1>VetTooth <span>Pro</span> — Odontograma</h1>
+      <div class="sub">Modelo de design do assistente de exame odontológico — o gráfico e as funções, intocados</div>
+    </div>
+    <span class="pill-model">Modelo de design</span>
+    <div class="vet-chip"><span class="av">GM</span> Dr. Gabriel Martinez</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="model-note"><b>Como ler este modelo:</b> é o assistente de odontograma de hoje (6 passos) vestido com o design novo dos outros modelos. <b>Nada mudou por dentro:</b> mesmos passos, mesma ordem, mesmos campos, mesmas ferramentas — e a <b>área do gráfico</b> (dentes, desenho, ferramentas de marcação, painel do dente) está reproduzida <b>exatamente como é hoje</b>. Clique nos passos e opere o caso do Thor (cão) e do Trovão (cavalo) para sentir o fluxo. Nada é salvo.</div>
+
+  <div class="wiz" id="wiz">
+    <!-- ===== cabeçalho do assistente ===== -->
+    <div class="wiz-head">
+      <div class="wiz-head-row">
+        <div>
+          <div class="wiz-title" id="wiz-title">Seleção de Paciente</div>
+          <div class="wiz-sub" id="wiz-sub">Novo exame dental — selecione o paciente</div>
+        </div>
+        <div class="wiz-head-actions">
+          <input type="date" class="wiz-date" id="wiz-date" value="2026-12-20">
+          <button class="btn soft fotos-btn" id="btn-fotos" disabled>📷 Fotos<span class="fotos-badge" id="fotos-badge" style="display:none">0</span></button>
+          <button class="btn ghost" id="btn-voltar-topo">← Voltar</button>
+        </div>
+      </div>
+      <nav class="wiz-tabs" id="wiz-tabs"></nav>
+    </div>
+
+    <div class="wiz-body">
+      <!-- ===== PASSO 1 · PACIENTE ===== -->
+      <section class="step-panel" id="panel-1">
+        <div class="p1-grid">
+          <div>
+            <div class="p1-col-h">Tutores <span class="p1-count" id="owners-count">0</span></div>
+            <input class="inp" id="owner-search" placeholder="🔍 Buscar tutor…">
+            <div class="p1-sec">Recentes</div>
+            <div id="owners-recent"></div>
+            <div class="p1-sec">Todos os Tutores</div>
+            <div id="owners-all"></div>
+          </div>
+          <div>
+            <div class="p1-col-h"><span id="pats-title">Paciente</span> <span class="p1-count" id="pats-count">0</span></div>
+            <input class="inp" id="pat-search" placeholder="🔍 Buscar animal…" disabled>
+            <div id="pats-list" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== PASSO 2 · AVALIAÇÃO INICIAL ===== -->
+      <section class="step-panel" id="panel-2">
+        <div class="p2-stack">
+          <div class="p2-card">
+            <h3>Score de Condição</h3>
+            <div class="slider-row">
+              <input type="range" class="vt-range" id="cond-range" min="1" max="11" step="1" value="7">
+              <div class="slider-val" id="cond-val">7 / 10</div>
+            </div>
+            <div class="slider-scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>n/a</span></div>
+          </div>
+          <div class="p2-card">
+            <h3>Último Tratamento</h3>
+            <div class="slider-row">
+              <input type="range" class="vt-range" id="lasttx-range" min="0" max="8" step="1" value="2">
+              <div class="slider-val" id="lasttx-val">3 Meses</div>
+            </div>
+            <div class="slider-scale"><span>1 Sem.</span><span>1 Mês</span><span>3 Meses</span><span>6 Meses</span><span>9 Meses</span><span>12 Meses</span><span>Nunca</span><span>Desconh.</span><span>n/a</span></div>
+          </div>
+          <details class="p2-details" open>
+            <summary>Informações</summary>
+            <div class="det-body">
+              <span class="lbl">Informações adicionais da avaliação inicial</span>
+              <textarea class="inp" id="info-text" maxlength="4000" placeholder="Queixa principal, informações do tutor e observações adicionais…"></textarea>
+            </div>
+          </details>
+          <div class="p2-card">
+            <h3 style="display:flex;align-items:center;gap:10px">Notas de Histórico Clínico
+              <button class="btn soft sm" id="btn-load-prev-notes" style="margin-left:auto">+ Carregar Anterior</button></h3>
+            <textarea class="inp" id="clinical-notes" placeholder="Adicione notas pré-tratamento, observações clínicas relevantes…"></textarea>
+          </div>
+          <div>
+            <button class="sed-pill" id="sed-toggle">
+              <span style="font-size:17px">💉</span><span class="t">Sedação</span>
+              <span class="switch" id="sed-switch"></span>
+            </button>
+            <div class="sed-body" id="sed-body" style="display:none">
+              <div class="sed-inner">
+                <h4>Veterinário Presente</h4>
+                <div class="sed-grid2">
+                  <div><span class="lbl">Consultório</span><input class="inp" id="sed-lugar" list="dl-consultorios" placeholder="Local do atendimento"><datalist id="dl-consultorios"></datalist></div>
+                  <div><span class="lbl">Nome do Veterinário</span><input class="inp" id="sed-vet" list="dl-vets" placeholder="Quem acompanha a sedação"><datalist id="dl-vets"></datalist></div>
+                </div>
+              </div>
+              <div class="sed-inner">
+                <h4>Protocolo de Sedação</h4>
+                <table class="sed-table"><thead><tr><th style="width:110px">Tempo</th><th>Fármaco</th><th style="width:130px">Qtd.</th></tr></thead>
+                <tbody id="sed-rows"></tbody></table>
+                <button class="btn soft sm" id="sed-add" style="margin-top:10px">+ Adicionar linha</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== PASSO 3 · ODONTOGRAMA (área do gráfico — fiel ao atual) ===== -->
+      <section class="step-panel" id="panel-3">
+        <div class="gx" id="gx">
+          <div class="gx-head">
+            <span class="gx-title">Gráfico Visual</span>
+            <button class="gx-help" id="gx-help" title="Ajuda">?</button>
+            <span class="gx-step-badge">3</span>
+            <button class="gx-hbtn red" id="gx-clear">✕ Limpar Gráfico</button>
+            <button class="gx-hbtn" id="gx-undo">↩ Desfazer</button>
+            <button class="gx-hbtn date" id="gx-date">📅 20/12/2026</button>
+            <button class="gx-hbtn" id="gx-history">📋 Gráficos Anteriores</button>
+            <button class="gx-hbtn" id="gx-save">📸 Adicionar/Salvar</button>
+            <button class="gx-hbtn" id="gx-close">✕ Fechar</button>
+          </div>
+          <div class="gx-sub" id="gx-sub"><button class="gx-incisor-pill" id="gx-incisor-btn">+ INCISOR VIEW</button></div>
+          <div class="gx-stage-wrap">
+            <div class="gx-stage" id="gx-stage"></div>
+            <div class="gx-toothpanel" id="gx-toothpanel" style="display:none"></div>
+          </div>
+          <div class="gx-incisor" id="gx-incisor" style="display:none"></div>
+          <div class="gx-attach" id="gx-attach" style="display:none"></div>
+          <div class="gx-tools" id="gx-tools"></div>
+          <div class="gx-controls" id="gx-controls"></div>
+          <div class="gx-tip" id="gx-tip"></div>
+          <div class="gx-bottom">
+            <div class="gx-bpanel"><h4>Achados e tratamentos</h4><div id="gx-findings"></div></div>
+            <div class="gx-bpanel"><h4>Camadas</h4><div id="gx-layers"></div></div>
+            <div class="gx-bpanel"><h4>Legenda</h4><div id="gx-legend"></div></div>
+          </div>
+          <div class="gx-actions">
+            <button class="btn ghost" id="gx-prev">← Anterior</button>
+            <button class="btn pri" id="gx-next">Próximo →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== PASSO 4 · TRATAMENTOS ===== -->
+      <section class="step-panel" id="panel-4">
+        <div class="p4-wrap">
+          <aside class="p4-side" id="p4-side"></aside>
+          <div class="p4-main" id="p4-main"></div>
+        </div>
+      </section>
+
+      <!-- ===== PASSO 5 · NOTAS & PRÉVIA ===== -->
+      <section class="step-panel" id="panel-5">
+        <div class="p5-grid">
+          <div class="p5-left">
+            <div class="p5-card">
+              <h3>Anotações <button class="btn soft sm" id="btn-load-prev-chart" style="margin-left:auto">+ Carregar anterior</button></h3>
+              <div id="p5-findings"></div>
+              <div style="margin-top:12px">
+                <span class="lbl">Anotações do gráfico</span>
+                <textarea class="inp" id="chart-notes" placeholder="Observações adicionais, recomendações pós-procedimento…"></textarea>
+              </div>
+            </div>
+            <div class="p5-card">
+              <h3>Assinatura Digital</h3>
+              <canvas class="sig-canvas" id="sig-canvas" width="560" height="172"></canvas>
+              <div class="sig-row">
+                <button class="btn ghost sm" id="sig-clear">Limpar</button>
+                <span class="tag green" id="sig-done" style="display:none">✓ Capturada</span>
+              </div>
+              <div class="thumb-strip" id="p5-thumbs"></div>
+            </div>
+          </div>
+          <div class="p5-pdfzone" id="pdf-zone"></div>
+        </div>
+      </section>
+
+      <!-- ===== PASSO 6 · FATURAMENTO ===== -->
+      <section class="step-panel" id="panel-6">
+        <div class="p6-grid">
+          <div class="p6-stack">
+            <div class="money-card">
+              <div class="money-head">
+                <div><div class="t">Cobranças de Tratamento</div><div class="d" id="tx-total-desc">Total dos tratamentos: R$ 0,00</div></div>
+                <div class="money-input"><span class="cur">R$</span><input id="fat-charges" inputmode="decimal" placeholder="0,00"><button class="restore-btn" id="fat-charges-restore" title="Restaurar do total de tratamentos">↺</button></div>
+              </div>
+            </div>
+            <div class="money-card">
+              <div class="money-head">
+                <div><div class="t">Chamada / Visita</div><div class="d">Taxa de chamada ou visita, quando aplicável.</div></div>
+                <div class="money-input"><span class="cur">R$</span><input id="fat-callout" inputmode="decimal" placeholder="0,00"><button class="restore-btn" id="fat-callout-restore" title="Restaurar">↺</button></div>
+              </div>
+            </div>
+            <div class="money-card">
+              <div class="money-head">
+                <div><div class="t">Imposto</div><div class="d">Percentual aplicado sobre o subtotal.</div></div>
+                <div class="money-input"><input id="fat-tax" inputmode="decimal" placeholder="0" style="width:70px;text-align:center"><span class="cur">%</span><span style="font-weight:800" id="fat-tax-val">R$ 0,00</span></div>
+              </div>
+            </div>
+            <div class="total-box">
+              <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+                <span style="font-weight:800;color:#40566a">Total</span>
+                <span class="tv" id="fat-total">R$ 0,00</span>
+                <span style="font-size:12.5px;color:#5f7484">Tratamentos + Chamada/Visita + Imposto</span>
+              </div>
+              <div class="paid-row">
+                <span style="font-weight:800;color:#40566a;font-size:13.5px">Pago?</span>
+                <button class="paid-check" id="paid-check"></button>
+                <span id="paid-types" style="display:none;gap:6px;flex-wrap:wrap"></span>
+              </div>
+            </div>
+            <div class="money-card">
+              <div class="t" style="font-weight:800;font-size:15px;margin-bottom:4px">Notificação de Retorno</div>
+              <div class="d" style="font-size:12.5px;color:var(--muted);margin-bottom:12px">Quando o responsável deve retornar para reavaliação.</div>
+              <div class="slider-row">
+                <input type="range" class="vt-range" id="cb-range" min="0" max="8" step="1" value="0">
+                <div class="slider-val" id="cb-val">Nenhum</div>
+              </div>
+              <div class="slider-scale"><span>Nenhum</span><span>1 Sem.</span><span>2 Meses</span><span>3 Meses</span><span>6 Meses</span><span>9 Meses</span><span>1 Ano</span><span>18 Meses</span><span>24 Meses</span></div>
+              <div style="margin-top:12px"><span class="lbl">Observação do retorno</span><input class="inp" id="cb-obs" placeholder="Ex: retornar para avaliação de cicatrização"></div>
+            </div>
+          </div>
+          <aside class="p6-side">
+            <button class="btn soft" id="p6-preview">Preview do Exame</button>
+            <button class="btn soft" id="p6-agendar">Agendar Retorno</button>
+            <button class="btn pri" id="p6-salvar">Salvar Exame</button>
+            <button class="btn ghost" id="p6-enviar" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)">Enviar</button>
+            <button class="btn ghost" id="p6-imprimir" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)">Imprimir</button>
+            <div class="spacer"></div>
+            <button class="btn ghost" id="p6-voltar" style="background:transparent;color:#cfe6e1;border-color:rgba(255,255,255,.25)">← Voltar</button>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ===== modal de fotos ===== -->
+<div class="modal-bg" id="fotos-bg">
+  <div class="fotos-modal">
+    <aside class="fotos-side" id="fotos-side"></aside>
+    <div class="fotos-main">
+      <div class="fotos-head">
+        <div><h3 id="fotos-cat-title">Paciente · Rosto</h3><div class="hint">Clique em uma imagem para adicionar marcadores de letra. Sem limite de fotos.</div></div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <label class="btn pri sm" style="margin:0">+ Adicionar fotos<input type="file" id="fotos-upload" accept="image/*" multiple hidden></label>
+          <button class="btn ghost sm" id="fotos-close">✕ Fechar</button>
+        </div>
+      </div>
+      <div class="foto-grid" id="foto-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== modal gráficos anteriores ===== -->
+<div class="modal-bg" id="hist-bg" style="align-items:center">
+  <div class="hist-modal">
+    <div style="display:flex;align-items:center;gap:10px">
+      <h3 style="font-size:17px;font-weight:800">Gráficos Anteriores</h3>
+      <button class="btn ghost sm" id="hist-close" style="margin-left:auto">✕ Fechar</button>
+    </div>
+    <div class="hist-grid" id="hist-grid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="print-zone"></div>
+
+<div class="model-tag"><b>MODELO DE DESIGN</b><span>dados de demonstração, nada é salvo — o app atual não foi alterado</span></div>
+<script>
+/* =====================================================================
+   MODELO DO ODONTOGRAMA — dados e comportamentos reproduzidos do app
+   atual (vt-odonto-wizard.jsx + EquiChart). Nada aqui é função nova.
+   ===================================================================== */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const money = (n) => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const parseMoney = (v) => { const n = parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+let toastTimer = null;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200); }
+
+/* ---------- constantes copiadas do código atual ---------- */
+const STEPS = [
+  { n: 1, label: 'Paciente', icon: '🐾', title: 'Seleção de Paciente' },
+  { n: 2, label: 'Avaliação Inicial', icon: '📋', title: 'Avaliação Inicial' },
+  { n: 3, label: 'Odontograma', icon: '🦷', title: 'Odontograma' },
+  { n: 4, label: 'Tratamentos', icon: '✅', title: 'Tratamentos e Anormalidades' },
+  { n: 5, label: 'Notas & Prévia', icon: '📝', title: 'Notas & Prévia' },
+  { n: 6, label: 'Faturamento', icon: '💰', title: 'Faturamento' },
+];
+const LAST_TX = ['1 Semana', '1 Mês', '3 Meses', '6 Meses', '9 Meses', '12 Meses', 'Nunca', 'Desconhecido', 'n/a'];
+const CB_SLOTS = ['Nenhum', '1 Semana', '2 Meses', '3 Meses', '6 Meses', '9 Meses', '1 Ano', '18 Meses', '24 Meses'];
+const PAID_TYPES = ['Dinheiro', 'Débito', 'Crédito', 'PIX', 'Boleto', 'Cortesia'];
+const FARMACOS = ['Detomidina', 'Butorfanol', 'Iombina', 'Dexmedetomidina', 'Acepromazina', 'Midazolam', 'Propofol', 'Ketamina', 'Xilazina', 'Morfina', 'Tramadol', 'Outro'];
+const STATUSES = [
+  { id: 'normal', label: 'Normal', color: '#2bb673', ring: false },
+  { id: 'carie', label: 'Cárie', color: '#e0533c', ring: false },
+  { id: 'fratura', label: 'Fratura', color: '#e2912a', ring: false },
+  { id: 'gengivite', label: 'Gengivite', color: '#8b5cf6', ring: false },
+  { id: 'reabsorcao', label: 'Reabsorção', color: '#7c3aed', ring: false },
+  { id: 'abrasao', label: 'Abrasão', color: '#eab308', ring: false },
+  { id: 'extraido', label: 'Extraído', color: '#5f6b78', ring: false },
+  { id: 'ausente', label: 'Ausente', color: '#9aa6b2', ring: true },
+  { id: 'restauracao', label: 'Restauração', color: '#2f6fed', ring: false },
+  { id: 'outros', label: 'Outros', color: '#14a8a0', ring: false },
+];
+const FINDINGS = [
+  { id: 'carie', label: 'Cárie', icon: '🦷' }, { id: 'fratura', label: 'Fratura', icon: '⚡' },
+  { id: 'gengivite', label: 'Gengivite', icon: '🔴' }, { id: 'restauracao', label: 'Restauração', icon: '🔵' },
+  { id: 'extraido', label: 'Extraído', icon: '✖' }, { id: 'ausente', label: 'Ausente', icon: '◌' },
+  { id: 'bolsa', label: 'Bolsa', icon: '🟢' }, { id: 'outros', label: 'Outros', icon: '✚' },
+];
+const statusMeta = (id) => STATUSES.find(s => s.id === id) || STATUSES[0];
+const findingMeta = (id) => FINDINGS.find(f => f.id === id) || FINDINGS[7];
+const SEV_LABELS = ['Sem grau', 'Leve', 'Moderada', 'Acentuada', 'Severa'];
+
+/* ferramentas do gráfico — mesmas listas do EquiChart (gx) */
+const GX_TOOLS = [
+  { id: 'pencil', g: '✎', t: 'Lápis' }, { id: 'eraser', g: '◇', t: 'Borracha' },
+  { id: 'tooth-fill', g: '▰', t: 'Pintar dente inteiro' }, { id: 'fcircle', g: '●', t: 'Preenchimento livre' },
+  { id: 'circle', g: '○', t: 'Círculo' }, { id: 'line', g: '╱', t: 'Linha' }, { id: 'arrow', g: '↗', t: 'Seta' },
+];
+const GX_MARKERS = [
+  { id: 'mk-atr', g: '◣', t: 'ATR / ETR' }, { id: 'mk-sharp', g: '∠', t: 'Bordas afiadas' },
+  { id: 'mk-ramp', g: '▲', t: 'Rampas' }, { id: 'mk-hook', g: '◥', t: 'Ganchos' },
+  { id: 'mk-protub', g: '≡', t: 'Altura do dente / ausência' }, { id: 'mk-wave', g: '≈', t: 'Ondulações' },
+  { id: 'mk-incis', g: '⊕', t: 'Incisivos' }, { id: 'mk-move', g: '✛', t: 'Mover / rotacionar' },
+  { id: 'mk-frac', g: '⚡', t: 'Fratura' },
+];
+const GX_STATUS = [
+  { id: 'st-diastema', g: '‖', t: 'Diastema' }, { id: 'st-wolf', g: '⊙', t: 'Dente de lobo' },
+  { id: 'st-cap', g: 'C', t: 'Capas' }, { id: 'st-ulcer', g: 'U', t: 'Ulceração' }, { id: 'st-tartar', g: 'T', t: 'Tártaro' },
+];
+const GX_COLORS = ['#111111', '#ef4444', '#2a6fdb', '#1f8a5b', '#e8852b'];
+const GX_TIPS = {
+  select: 'Clique diretamente no dente para ver condições e anotações.',
+  pencil: 'Desenhe à mão livre sobre o gráfico.',
+  eraser: 'Clique sobre um desenho ou marcação para apagar.',
+  'tooth-fill': 'Clique em um dente para pintar o dente inteiro com a cor ativa.',
+  fcircle: 'Clique e arraste para preencher uma área livre com a cor ativa.',
+  circle: 'Clique e arraste para desenhar um círculo.',
+  line: 'Clique e arraste para desenhar uma linha.',
+  arrow: 'Clique e arraste para desenhar uma seta.',
+  'mk-atr': 'Clique em um dente de bochecha para ciclar ATR / ETR (3 estágios).',
+  'mk-sharp': 'Clique em um dente de bochecha para ciclar as bordas afiadas (4 estágios).',
+  'mk-ramp': 'Clique em um dente de bochecha para ciclar a rampa (6 estágios).',
+  'mk-hook': 'Clique em um dente de bochecha para ciclar o gancho (6 estágios).',
+  'mk-protub': 'Clique em um dente para ciclar: normal → aumentado → reduzido → ausente.',
+  'mk-wave': 'Clique em um dente de bochecha para ciclar a ondulação (6 estágios).',
+  'mk-incis': 'Ferramenta dos incisivos — use a Vista de Incisivos abaixo do gráfico.',
+  'mk-move': 'Arraste um marcador para mover; use ↶ ↷ para girar.',
+  'mk-frac': 'Clique em um dente para aplicar a fratura com o corte e a profundidade ativos.',
+  'st-diastema': 'Clique entre dois dentes para marcar o diastema.',
+  'st-wolf': 'Clique em um dente para marcar o dente de lobo.',
+  'st-cap': 'Clique em um dente para marcar a capa.',
+  'st-ulcer': 'Clique em um dente para marcar a ulceração.',
+  'st-tartar': 'Clique em um dente para marcar o tártaro.',
+};
+
+/* dentes por espécie — Triadan, como no código (OD_SPECIES / SpeciesArch) */
+const POS_NAME = { 1: 'Incisivo central', 2: 'Incisivo médio', 3: 'Incisivo de canto', 4: 'Canino', 5: 'Dente de lobo', 6: '2º pré-molar', 7: '3º pré-molar', 8: '4º pré-molar', 9: '1º molar', 10: '2º molar', 11: '3º molar' };
+const POS_NAME_DC = (pos) => pos <= 3 ? 'Incisivo ' + pos : pos === 4 ? 'Canino' : pos <= 8 ? 'Pré-molar ' + (pos - 4) : 'Molar ' + (pos - 8);
+function makeToothDC(triadan) {
+  const q = Math.floor(triadan / 100), pos = triadan % 100;
+  return { id: String(triadan), triadan, name: POS_NAME_DC(pos), jaw: (q === 1 || q === 2) ? 'upper' : 'lower', side: (q === 1 || q === 4) ? 'right' : 'left' };
+}
+function makeToothEq(q, p) {
+  return { id: String(q * 100 + p), triadan: q * 100 + p, name: POS_NAME[p] || ('Posição ' + p), jaw: (q === 1 || q === 2) ? 'upper' : 'lower', side: (q === 1 || q === 4) ? 'right' : 'left' };
+}
+const DOG_SEQ = { upper: [110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210], lower: [411, 410, 409, 408, 407, 406, 405, 404, 403, 402, 401, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311] };
+const CAT_SEQ = { upper: [109, 108, 107, 106, 104, 103, 102, 101, 201, 202, 203, 204, 206, 207, 208, 209], lower: [409, 408, 407, 404, 403, 402, 401, 301, 302, 303, 304, 307, 308, 309] };
+
+/* catálogo de tratamentos do passo 4 — VT_ODONTO_DX_DEFAULT do app */
+const DX_CATS = {
+  dog: [['incisivos', 'Incisivos'], ['caninos', 'Caninos'], ['premolares', 'Pré-molares e Molares'], ['molares', 'Molares'], ['outros', 'Outros']],
+  cat: [['incisivos', 'Incisivos'], ['caninos', 'Caninos'], ['premolares', 'Pré-molares e Molares'], ['molares', 'Molares'], ['outros', 'Outros']],
+  horse: [['incisivos', 'Incisivos'], ['caninos', 'Caninos'], ['denteslobo', 'Dente de Lobo'], ['premolares', 'Pré-molares e Molares'], ['molares', 'Molares'], ['outros', 'Outros']],
+};
+const DX_DEFAULT = {
+  caes: { incisivos: [['Extração (incisivo)', 0], ['Restauração (incisivo)', 0]], caninos: [['Extração (canino)', 0], ['Endodontia (canino)', 0], ['Restauração (canino)', 0]], premolares: [['Extração (pré-molar)', 0], ['Restauração (pré-molar)', 0]], molares: [['Extração (molar)', 0], ['Restauração (molar)', 0]], outros: [['Limpeza dental', 0], ['Raspagem / Destartarização', 0], ['Polimento', 0], ['Fluorização', 0]] },
+  gatos: { incisivos: [['Extração (incisivo)', 0], ['Restauração (incisivo)', 0]], caninos: [['Extração (canino)', 0], ['Endodontia (canino)', 0]], premolares: [['Extração (pré-molar)', 0], ['Restauração (pré-molar)', 0]], molares: [['Extração (molar)', 0], ['Restauração (molar)', 0]], outros: [['Limpeza dental', 0], ['Raspagem / Destartarização', 0], ['Polimento', 0]] },
+  equino: { incisivos: [['Ajuste de esmalte (incisivo)', 0], ['Extração (incisivo)', 0]], caninos: [['Redução de canino', 0], ['Extração (canino)', 0]], denteslobo: [['Extração dente de lobo (PM1)', 0], ['Extração dente de lobo impactado', 0]], premolares: [['Odontoplastia (pré-molar)', 0], ['Extração (pré-molar)', 0], ['Recapeamento (pré-molar)', 0]], molares: [['Odontoplastia (molar)', 0], ['Extração (molar)', 0], ['Recapeamento (molar)', 0]], outros: [['Floating (nivelamento geral)', 0], ['Lavagem de bolsas periodontais', 0], ['Remoção de pontas de esmalte', 0]] },
+};
+const SP_DXKEY = { dog: 'caes', cat: 'gatos', horse: 'equino' };
+
+/* categorias de fotos do ImageModal — mesmas 17 do app */
+const IMG_CATS = [
+  ['__g', 'Paciente'], ['pac-rosto', 'Paciente · Rosto'], ['pac-corpo', 'Paciente · Corpo inteiro'],
+  ['__g', 'Dentes'], ['arc-100-400', 'Arcada 100 & 400'], ['arc-200-300', 'Arcada 200 & 300'], ['incisivos', 'Incisivos'], ['achados', 'Achados'],
+  ['__g', 'Radiografias'], ['rx-inc', 'Rx · Incisivos'], ['rx-can', 'Rx · Caninos'], ['rx-pm100', 'Rx · Pré-molares 100'], ['rx-pm200', 'Rx · Pré-molares 200'], ['rx-pm300', 'Rx · Pré-molares 300'], ['rx-pm400', 'Rx · Pré-molares 400'], ['rx-mol100', 'Rx · Molares 100'], ['rx-mol200', 'Rx · Molares 200'], ['rx-mol300', 'Rx · Molares 300'], ['rx-mol400', 'Rx · Molares 400'], ['rx-achados', 'Rx · Achados'],
+];
+function demoImg(label, sub) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='420'><rect width='640' height='420' fill='#274b5c'/><text x='320' y='200' font-size='64' text-anchor='middle'>🦷</text><text x='320' y='258' font-family='Arial' font-size='22' fill='#cfe6e1' text-anchor='middle'>${label}</text><text x='320' y='290' font-family='Arial' font-size='15' fill='#8fbdb4' text-anchor='middle'>${sub}</text></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+/* ---------- pacientes de demonstração ---------- */
+const PATIENTS = [
+  { key: 'thor', owner: 'Maria Clara Souza', name: 'Thor', sp: 'dog', spLabel: 'Cão', emoji: '🐶', breed: 'SRD', sex: 'Macho', age: '6 anos', pac: 'PAC-9901', status: 'Ativo', lastVisit: '12/12/2026', recent: true, weight: '12,4 kg' },
+  { key: 'trovao', owner: 'João Pedro Almeida', name: 'Trovão', sp: 'horse', spLabel: 'Equino', emoji: '🐴', breed: 'Quarto de Milha', sex: 'Macho', age: '8 anos', pac: 'PAC-1042', status: 'Ativo', lastVisit: '28/11/2026', recent: true, weight: '480 kg', property: { name: 'Haras Boa Vista', city: 'Mairiporã/SP', phone: '(11) 99988-7766' } },
+  { key: 'mel', owner: 'Ana Beatriz Lima', name: 'Mel', sp: 'cat', spLabel: 'Gato', emoji: '🐱', breed: 'SRD', sex: 'Fêmea', age: '3 anos', pac: 'PAC-0877', status: 'Ativo', lastVisit: null, weight: '4,1 kg' },
+  { key: 'luna', owner: 'Carlos Eduardo Prado', name: 'Luna', sp: 'dog', spLabel: 'Cão', emoji: '🐶', breed: 'Golden Retriever', sex: 'Fêmea', age: '4 anos', pac: 'PAC-0930', status: 'Ativo', lastVisit: '05/12/2026', recent: true, weight: '27,8 kg' },
+];
+const OWNER_COLORS = ['#0f766e', '#2f6fed', '#b97e10', '#7c3aed', '#0e7490', '#1f8a5b'];
+const ownerColor = (name) => OWNER_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % OWNER_COLORS.length];
+
+/* ---------- estado do exame (um por paciente, como no app) ---------- */
+function emptyChart() { return { marks: {}, status: {}, notes: {}, severity: {}, strokes: [], fills: {}, gmarks: [], clinical: {}, layers: { anatomia: true, achados: true, tratamentos: true, anotacoes: false } }; }
+function emptyExam() {
+  return {
+    step2: { condScore: null, condTouched: false, lastTx: 'n/a', info: '', clinicalNotes: '', sedOn: false, sedLugar: '', sedVet: '', sedRows: [{}, {}, {}, {}] },
+    chart: emptyChart(),
+    findings: {}, anomaliasObs: '', chartNotes: '', signature: false,
+    fat: { charges: null, callout: '', taxRate: '', paid: false, paidType: 'Dinheiro', refNum: '', cbIndex: 0, cbObs: '' },
+    images: [], prevNotes: '', prevChartNotes: '',
+  };
+}
+const EXAMS = {};
+EXAMS.thor = Object.assign(emptyExam(), {
+  step2: { condScore: 7, condTouched: true, lastTx: '3 Meses', info: 'Queixa: mau hálito e sangramento gengival ao mastigar ração seca.', clinicalNotes: 'Thor escova os dentes quando deixa — umas duas vezes por semana. Sem alterações sistêmicas conhecidas.', sedOn: false, sedLugar: '', sedVet: '', sedRows: [{}, {}, {}, {}] },
+  prevNotes: 'Retorno de profilaxia (12/06/2026): gengivite leve generalizada, cálculo grau I.',
+  prevChartNotes: 'Profilaxia completa realizada. Responsável orientada sobre escovação.',
+  chartNotes: 'Responsável orientada sobre escovação diária e retorno em 6 meses.',
+  images: [
+    { id: 'im1', cat: 'arc-100-400', url: demoImg('Arcada 100 & 400', 'foto de demonstração'), label: 'Arcada superior — antes', desc: '', markers: [] },
+    { id: 'im2', cat: 'rx-inc', url: demoImg('Rx · Incisivos', 'imagem de demonstração'), label: 'Radiografia dos incisivos', desc: '', markers: [{ x: 50, y: 44, note: 'Reabsorção discreta' }] },
+  ],
+});
+EXAMS.thor.chart.marks = { '203': ['carie'], '208': ['gengivite'], '404': ['bolsa'] };
+EXAMS.thor.chart.status = { '203': 'carie', '208': 'gengivite' };
+EXAMS.thor.chart.severity = { '404': 2 };
+EXAMS.thor.chart.notes = { '208': 'Retração gengival na face vestibular.' };
+EXAMS.thor.findings = { 'outros::Limpeza dental': { checked: true, price: '250,00', note: '' }, 'outros::Polimento': { checked: true, price: '120,00', note: '' } };
+EXAMS.trovao = Object.assign(emptyExam(), {
+  step2: { condScore: 6, condTouched: true, lastTx: '6 Meses', info: '', clinicalNotes: 'Última odontoplastia há 6 meses. Animal dócil, sem histórico de cólica.', sedOn: true, sedLugar: 'Haras Boa Vista', sedVet: 'Dr. Gabriel Martinez', sedRows: [{ tempo: '09:05', tipo: 'Detomidina', quantidade: '6 mg' }, { tempo: '09:20', tipo: 'Butorfanol', quantidade: '8 mg' }, {}, {}] },
+  prevNotes: 'Odontoplastia de rotina (28/05/2026): pontas de esmalte removidas, sem fraturas.',
+  chartNotes: 'Manter acompanhamento semestral das rampas do 206.',
+});
+EXAMS.trovao.chart.marks = { '106': ['fratura'] };
+EXAMS.trovao.chart.status = { '106': 'fratura' };
+EXAMS.trovao.chart.clinical = { '206': { ramp: true, rampStage: 3, color: '#ef4444' }, '106': { hook: true, hookStage: 2, color: '#ef4444' } };
+EXAMS.trovao.findings = { 'outros::Floating (nivelamento geral)': { checked: true, price: '800,00', note: '' }, 'outros::Remoção de pontas de esmalte': { checked: true, price: '350,00', note: '' } };
+EXAMS.mel = emptyExam(); EXAMS.luna = emptyExam();
+
+/* ---------- estado global do assistente ---------- */
+const W = { step: 1, patient: null, ownerSel: null, examDate: '2026-12-20', examNum: 42, activeCat4: 'incisivos', imgCat: 'pac-rosto' };
+const exam = () => EXAMS[W.patient.key];
+const fmtDateBR = (iso) => { const [y, m, d] = String(iso || '').split('-'); return d && m && y ? `${d}/${m}/${y}` : '—'; };
+const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const fmtPimbury = (iso) => { const [y, m, d] = String(iso || '').split('-'); return d ? `${parseInt(d, 10)} ${MESES[parseInt(m, 10) - 1]} ${y}` : '—'; };
+
+/* ---------- navegação do assistente ---------- */
+function renderTabs() {
+  $('#wiz-tabs').innerHTML = STEPS.map(s =>
+    `<button class="wiz-tab ${W.step === s.n ? 'on' : ''}" data-step="${s.n}" ${s.n > 1 && !W.patient ? 'disabled' : ''}>${s.icon} ${s.label}</button>`).join('');
+  $$('#wiz-tabs .wiz-tab').forEach(b => b.addEventListener('click', () => goStep(parseInt(b.dataset.step, 10))));
+}
+function goStep(n) {
+  if (n > 1 && !W.patient) return;
+  W.step = n;
+  const st = STEPS[n - 1];
+  $('#wiz-title').textContent = st.title;
+  $('#wiz-sub').textContent = W.patient ? `${W.patient.name} · ${W.patient.owner}` : 'Novo exame dental — selecione o paciente';
+  $$('.step-panel').forEach(p => p.classList.remove('on'));
+  $('#panel-' + n).classList.add('on');
+  $('#btn-fotos').disabled = n < 2 || !W.patient;
+  renderTabs();
+  if (n === 3) renderChart();
+  if (n === 4) renderStep4();
+  if (n === 5) renderStep5();
+  if (n === 6) renderStep6();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('#wiz-date').addEventListener('change', (e) => { W.examDate = e.target.value; $('#gx-date').textContent = '📅 ' + fmtDateBR(W.examDate); });
+$('#btn-voltar-topo').addEventListener('click', () => toast('Modelo: voltaria à tela do paciente no app.'));
+
+/* ---------- PASSO 1 · paciente ---------- */
+function ownerCard(o, pats) {
+  const ini = o.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  return `<button class="owner-card ${W.ownerSel === o ? 'on' : ''}" data-owner="${o}">
+    <span class="owner-av" style="background:${ownerColor(o)}">${ini}</span>
+    <span><span class="owner-name">${o}</span><br><span class="owner-sub">${pats.length} animal(is)</span></span>
+    ${W.ownerSel === o ? '<span class="owner-check">✓</span>' : ''}</button>`;
+}
+function renderStep1() {
+  const q = ($('#owner-search').value || '').toLowerCase();
+  const owners = [...new Set(PATIENTS.map(p => p.owner))];
+  $('#owners-count').textContent = owners.length;
+  const byOwner = (o) => PATIENTS.filter(p => p.owner === o);
+  const recent = owners.filter(o => byOwner(o).some(p => p.recent));
+  $('#owners-recent').innerHTML = recent.filter(o => o.toLowerCase().includes(q)).map(o => ownerCard(o, byOwner(o))).join('') || '<div class="empty-box">Nenhum tutor recente</div>';
+  $('#owners-all').innerHTML = owners.filter(o => o.toLowerCase().includes(q)).map(o => ownerCard(o, byOwner(o))).join('');
+  $$('#panel-1 .owner-card').forEach(c => c.addEventListener('click', () => { W.ownerSel = c.dataset.owner; renderStep1(); }));
+  const pq = ($('#pat-search').value || '').toLowerCase();
+  const list = W.ownerSel ? PATIENTS.filter(p => p.owner === W.ownerSel && p.name.toLowerCase().includes(pq)) : [];
+  $('#pats-title').textContent = W.ownerSel ? 'Pacientes de ' + W.ownerSel : 'Paciente';
+  $('#pats-count').textContent = list.length;
+  $('#pat-search').disabled = !W.ownerSel;
+  if (!W.ownerSel) {
+    $('#pats-list').innerHTML = '<div class="empty-box"><div class="big">🐾</div>Selecione um tutor<br><span style="font-size:12.5px">Os pacientes aparecerão aqui</span></div>';
+    return;
+  }
+  $('#pats-list').innerHTML = '<div class="pat-grid">' + list.map(p => {
+    const sel = W.patient && W.patient.key === p.key;
+    return `<button class="pat-card ${sel ? 'on' : ''}" data-pat="${p.key}">
+      <span class="pat-top" style="background:${ownerColor(p.owner)}">
+        <span class="pat-status" style="color:${ownerColor(p.owner)}">${p.status.toUpperCase()}</span>
+        <span class="ini">${p.name[0]}</span>
+        <span class="nm">${p.name}</span><br><span class="sp">${p.emoji} ${p.spLabel} · ${p.breed}</span>
+      </span>
+      <span class="pat-body">
+        <span>🆔 ${p.pac}</span><span>🗓 ${p.age}</span><span>⚥ ${p.sex}</span>
+        ${p.lastVisit ? `<span>📅 Últ. visita: <span class="lastred">${p.lastVisit}</span></span>` : '<span>Sem atendimentos</span>'}
+      </span>
+      ${sel ? '<span class="pat-sel">✓ SELECIONADO</span>' : ''}
+    </button>`;
+  }).join('') + '</div>';
+  $$('#panel-1 .pat-card').forEach(c => c.addEventListener('click', () => selectPatient(c.dataset.pat)));
+}
+function selectPatient(key) {
+  W.patient = PATIENTS.find(p => p.key === key);
+  W.activeCat4 = 'incisivos';
+  GX.selected = null; GX.undoStack = []; GX.attachPhotos = []; GX.showAttach = false; GX.showIncisor = false;
+  GX.activeGmark = null; GX.tool = 'select'; GX.incisor = { active: null, mode: 'select', off: {}, rot: {} };
+  renderAttach(); renderIncisor();
+  updateFotosBadge();
+  goStep(2); /* clicar no paciente avança sozinho — comportamento atual */
+  renderStep2();
+}
+$('#owner-search').addEventListener('input', renderStep1);
+$('#pat-search').addEventListener('input', renderStep1);
+
+/* ---------- PASSO 2 · avaliação inicial ---------- */
+function paintRange(el) { const min = +el.min, max = +el.max, v = +el.value; el.style.setProperty('--fill', ((v - min) / (max - min) * 100) + '%'); }
+function renderStep2() {
+  if (!W.patient) return;
+  const s = exam().step2;
+  const cr = $('#cond-range'); cr.value = s.condScore == null ? 11 : s.condScore;
+  $('#cond-val').textContent = s.condScore == null ? 'n/a' : s.condScore + ' / 10';
+  paintRange(cr);
+  const lr = $('#lasttx-range'); lr.value = Math.max(0, LAST_TX.indexOf(s.lastTx));
+  $('#lasttx-val').textContent = s.lastTx; paintRange(lr);
+  $('#info-text').value = s.info || '';
+  $('#clinical-notes').value = s.clinicalNotes || '';
+  $('#sed-switch').classList.toggle('on', !!s.sedOn);
+  $('#sed-body').style.display = s.sedOn ? 'grid' : 'none';
+  $('#sed-lugar').value = s.sedLugar || '';
+  $('#sed-vet').value = s.sedVet || '';
+  $('#dl-consultorios').innerHTML = ['Clínica Parceira — Brooklin', 'Animal Bello', 'Haras Boa Vista', 'Domicílio'].map(v => `<option value="${v}">`).join('');
+  $('#dl-vets').innerHTML = ['Dr. Gabriel Martinez', 'Dra. Giovanna Nunes'].map(v => `<option value="${v}">`).join('');
+  renderSedRows();
+}
+function renderSedRows() {
+  const s = exam().step2;
+  $('#sed-rows').innerHTML = s.sedRows.map((r, i) => `<tr>
+    <td><input type="time" class="inp" data-sed="${i}:tempo" value="${r.tempo || ''}"></td>
+    <td><select class="inp" data-sed="${i}:tipo"><option value="">Selecione…</option>${FARMACOS.map(f => `<option ${r.tipo === f ? 'selected' : ''}>${f}</option>`).join('')}</select></td>
+    <td><input class="inp" data-sed="${i}:quantidade" placeholder="Ex: 5 mg" value="${r.quantidade || ''}"></td></tr>`).join('');
+  $$('#sed-rows [data-sed]').forEach(el => el.addEventListener('input', () => {
+    const [i, k] = el.dataset.sed.split(':'); exam().step2.sedRows[+i][k] = el.value;
+  }));
+}
+$('#cond-range').addEventListener('input', (e) => {
+  const v = +e.target.value; const s = exam().step2;
+  s.condScore = v === 11 ? null : v; s.condTouched = true;
+  $('#cond-val').textContent = v === 11 ? 'n/a' : v + ' / 10'; paintRange(e.target);
+});
+$('#lasttx-range').addEventListener('input', (e) => {
+  exam().step2.lastTx = LAST_TX[+e.target.value];
+  $('#lasttx-val').textContent = LAST_TX[+e.target.value]; paintRange(e.target);
+});
+$('#info-text').addEventListener('input', (e) => { exam().step2.info = e.target.value; });
+$('#clinical-notes').addEventListener('input', (e) => { exam().step2.clinicalNotes = e.target.value; });
+$('#btn-load-prev-notes').addEventListener('click', () => {
+  const ex = exam();
+  if (ex.prevNotes) { ex.step2.clinicalNotes = ex.prevNotes; $('#clinical-notes').value = ex.prevNotes; toast('Notas do exame anterior carregadas.'); }
+  else toast('Nenhum exame anterior para este paciente.');
+});
+$('#sed-toggle').addEventListener('click', () => {
+  const s = exam().step2; s.sedOn = !s.sedOn;
+  $('#sed-switch').classList.toggle('on', s.sedOn);
+  $('#sed-body').style.display = s.sedOn ? 'grid' : 'none';
+});
+$('#sed-lugar').addEventListener('input', (e) => { exam().step2.sedLugar = e.target.value; });
+$('#sed-vet').addEventListener('input', (e) => { exam().step2.sedVet = e.target.value; });
+$('#sed-add').addEventListener('click', () => { exam().step2.sedRows.push({}); renderSedRows(); });
+
+/* =====================================================================
+   PASSO 3 · ODONTOGRAMA — reprodução fiel do EquiChart (layout gx).
+   Mesmos dentes, mesmas ferramentas, mesma ordem. O desenho dos dentes
+   usa as formas vetoriais do próprio app (vt-species-arch.jsx).
+   ===================================================================== */
+const GX = { tool: 'select', color: '#111111', width: 3, selected: null, activeGmark: null, fracDepth: 0.5, showAttach: false, showIncisor: false, attachPhotos: [], undoStack: [], incisor: { active: null, mode: 'select', off: {}, rot: {} }, history: {} };
+const chart = () => exam().chart;
+function gxSnapshot() { return JSON.stringify(chart()); }
+function gxPushUndo() { GX.undoStack.push(gxSnapshot()); if (GX.undoStack.length > 80) GX.undoStack.shift(); }
+function gxRestore(json) { exam().chart = JSON.parse(json); renderChart(); if (GX.selected) renderToothPanel(); }
+
+/* formas de dente do app (toothPath, vt-species-arch.jsx) */
+function toothPath(type) {
+  if (type === 'incisor') return { w: 19, body: 'M -7 -16 Q -8 8 -5 15 Q 0 18 5 15 Q 8 8 7 -16 Z', cusps: 'M -5 14 L 0 17 L 5 14' };
+  if (type === 'canine') return { w: 22, body: 'M -7 -20 Q -9 6 -6 12 L 0 22 L 6 12 Q 9 6 7 -20 Z', cusps: '' };
+  if (type === 'premolar') return { w: 28, body: 'M -11 -16 Q -12 10 -9 16 L 9 16 Q 12 10 11 -16 Z', cusps: 'M -9 15 L -4 9 L 0 15 L 4 9 L 9 15' };
+  return { w: 38, body: 'M -16 -15 Q -17 10 -14 16 L 14 16 Q 17 10 16 -15 Z', cusps: 'M -14 15 L -9 8 L -4 15 L 0 8 L 4 15 L 9 8 L 14 15' };
+}
+const toothTypeDC = (pos) => pos <= 3 ? 'incisor' : pos === 4 ? 'canine' : pos <= 8 ? 'premolar' : 'molar';
+function archPositions(n, y0, amp, jaw, W, padX) {
+  W = W || 880; padX = padX || 64;
+  const gap = n > 1 ? (W - 2 * padX) / (n - 1) : 0;
+  return Array.from({ length: n }, (_, i) => {
+    const tx = padX + i * gap, u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+    const curve = amp * (1 - u * u);
+    return { tx, ty: jaw === 'upper' ? y0 + curve : y0 - curve, rot: u * (jaw === 'upper' ? 24 : -24) };
+  });
+}
+/* coordenadas Z do gráfico equino (chart-base-svg.jsx, viewBox 1390×511) */
+const EQ_Z = [];
+(function () {
+  const add = (q, p, x, y) => EQ_Z.push({ tooth: makeToothEq(q, p), x, y });
+  [[11, 61, 189], [10, 109, 198], [9, 159, 203], [8, 208, 204], [7, 251, 203], [6, 303, 202], [5, 350, 218], [4, 417, 243]].forEach(([p, x, y]) => add(1, p, x, y));
+  [[4, 970, 243], [5, 1036, 218], [6, 1086, 202], [7, 1132, 202], [8, 1177, 203], [9, 1224, 203], [10, 1274, 198], [11, 1328, 189]].forEach(([p, x, y]) => add(2, p, x, y));
+  [[11, 58, 278], [10, 112, 302], [9, 164, 319], [8, 208, 327], [7, 253, 336], [6, 298, 352], [5, 355, 370], [4, 426, 382]].forEach(([p, x, y]) => add(4, p, x, y));
+  [[4, 964, 382], [5, 1035, 370], [6, 1092, 352], [7, 1137, 336], [8, 1182, 327], [9, 1226, 319], [10, 1278, 302], [11, 1332, 278]].forEach(([p, x, y]) => add(3, p, x, y));
+  [[1, 1, 669, 330], [2, 1, 719, 330], [1, 2, 629, 330], [2, 2, 760, 330], [1, 3, 610, 335], [2, 3, 780, 335]].forEach(([q, p, x, y]) => add(q, p, x, y));
+  [[4, 1, 668, 430], [3, 1, 719, 430], [4, 2, 628, 430], [3, 2, 762, 430], [4, 3, 611, 425], [3, 3, 780, 425]].forEach(([q, p, x, y]) => add(q, p, x, y));
+})();
+const toothCenter = {}; /* id -> {x,y} no palco atual, p/ posicionar selos */
+
+function toothFillFor(id) {
+  const c = chart();
+  if (c.fills && c.fills[id]) return c.fills[id];
+  const f = (c.marks[id] || []).filter(m => m !== 'normal');
+  if (f.includes('ausente')) return '#f3f5f8';
+  if (f.length) return statusMeta(f[0]).color;
+  const st = c.status[id];
+  if (st && st !== 'normal') return statusMeta(st).color;
+  return null;
+}
+function buildArchSVG(ch, pat) {
+  const lay = ch.layers || { anatomia: true, achados: true, tratamentos: true, anotacoes: false };
+  Object.keys(toothCenter).forEach(k => delete toothCenter[k]);
+  let inner = '';
+  if (pat.sp === 'horse') {
+    EQ_Z.forEach(z => { toothCenter[z.tooth.id] = { x: z.x, y: z.y }; });
+    const teeth = EQ_Z.map(z => {
+      const t = z.tooth, pos = t.triadan % 100;
+      const inc = pos <= 3, can = pos === 4;
+      const w = inc ? 30 : can ? 26 : 36, h = inc ? 46 : can ? 40 : 27;
+      const fillPaint = lay.tratamentos ? toothFillFor(t.id) : null;
+      const base = fillPaint ? fillPaint : '#dfe5ea';
+      const sel = GX.selected && GX.selected.id === t.id;
+      const f = (ch.marks[t.id] || []).filter(m => m !== 'normal');
+      const tint = f.length ? statusMeta(f[0]).color : null;
+      const ausente = f.includes('ausente');
+      let marksSvg = '';
+      if (lay.achados && tint && !ausente) marksSvg = `<circle cx="${z.x + w / 2 - 2}" cy="${z.y - h / 2 + 2}" r="8.5" fill="${tint}" stroke="#fff" stroke-width="1.6"/>` + (f.length > 1 ? `<text x="${z.x + w / 2 - 2}" y="${z.y - h / 2 + 5}" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">+${f.length - 1}</text>` : '');
+      if (lay.achados && ausente) marksSvg = `<circle cx="${z.x}" cy="${z.y}" r="9" fill="none" stroke="#9aa6b2" stroke-width="2" stroke-dasharray="3 3"/>`;
+      return `<g class="eq-tooth" data-tooth="${t.id}" style="cursor:pointer">
+        <title>${t.triadan} · ${t.name}</title>
+        <rect x="${z.x - w / 2}" y="${z.y - h / 2}" width="${w}" height="${h}" rx="${inc ? 9 : 7}" fill="${base}" fill-opacity="${fillPaint ? .8 : 1}" stroke="${sel ? '#0f8f88' : '#8b9aa5'}" stroke-width="${sel ? 3 : 1.6}"/>
+        <text x="${z.x}" y="${z.y + (inc ? h / 2 + 15 : -h / 2 - 6)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#40566a">${t.triadan}</text>
+        ${marksSvg}</g>`;
+    }).join('');
+    inner = `<rect width="1390" height="511" fill="#f7fafb"/>
+      <text x="240" y="60" font-size="15" font-weight="800" fill="#8ba0ae" letter-spacing="2">PERFIL DIREITO</text>
+      <text x="695" y="60" text-anchor="middle" font-size="15" font-weight="800" fill="#8ba0ae" letter-spacing="2">FRENTE</text>
+      <text x="1150" y="60" font-size="15" font-weight="800" fill="#8ba0ae" letter-spacing="2">PERFIL ESQUERDO</text>
+      <g ${lay.anatomia ? '' : 'opacity="0.12"'}>${teeth}</g>`;
+    return `<svg class="arch" viewBox="0 0 1390 511" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block">${inner}<g id="layer-gmarks"></g><g id="layer-draw"></g></svg>`;
+  }
+  const seq = pat.sp === 'cat' ? CAT_SEQ : DOG_SEQ;
+  const W2 = 880, H = 560;
+  const mkJaw = (ids, jaw) => {
+    const pos = archPositions(ids.length, jaw === 'upper' ? 128 : 432, 52, jaw, W2, 70);
+    return ids.map((tri, i) => {
+      const t = makeToothDC(tri), p = pos[i], sp = toothPath(toothTypeDC(tri % 100));
+      toothCenter[t.id] = { x: p.tx, y: p.ty };
+      const fillPaint = lay.tratamentos ? toothFillFor(t.id) : null;
+      const f = (ch.marks[t.id] || []).filter(m => m !== 'normal');
+      const ausente = f.includes('ausente');
+      const baseFill = ausente ? '#f3f5f8' : (fillPaint ? fillPaint : '#ffffff');
+      const sel = GX.selected && GX.selected.id === t.id;
+      const stroke = sel ? '#0f8f88' : (fillPaint ? fillPaint : '#aeb9c2');
+      const flip = jaw === 'lower' ? ' scale(1,-1)' : '';
+      const labelY = jaw === 'upper' ? -27 : 27;
+      return `<g class="dc-tooth" data-tooth="${t.id}" transform="translate(${p.tx} ${p.ty}) rotate(${p.rot})" style="cursor:pointer">
+        <title>${t.triadan} · ${t.name}</title>
+        <g transform="${flip}">
+          <path d="${sp.body}" fill="${baseFill}" fill-opacity="${fillPaint && !ausente ? .45 : 1}" stroke="${stroke}" stroke-width="${sel ? 3 : 1.6}" stroke-linejoin="round"/>
+          ${sp.cusps ? `<path d="${sp.cusps}" fill="none" stroke="#9fb0bc" stroke-width="1.1" stroke-linecap="round" opacity=".75"/>` : ''}
+          ${ausente ? '<g stroke="#d8443c" stroke-width="2" stroke-linecap="round"><line x1="-7" y1="-8" x2="7" y2="12"/><line x1="7" y1="-8" x2="-7" y2="12"/></g>' : ''}
+        </g>
+        ${sel ? `<circle r="${sp.w / 2 + 10}" fill="none" stroke="#00c9a7" stroke-width="1.5" stroke-dasharray="3 3" opacity=".8"/>` : ''}
+        <text y="${labelY}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#40566a">${t.triadan}</text>
+        ${lay.anotacoes && f.length > 1 ? `<circle cx="${sp.w / 2 + 3}" cy="${jaw === 'upper' ? 8 : -8}" r="7" fill="#0f8f88"/><text x="${sp.w / 2 + 3}" y="${(jaw === 'upper' ? 8 : -8) + 3}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">+${f.length - 1}</text>` : ''}
+      </g>`;
+    }).join('');
+  };
+  inner = `<rect width="${W2}" height="${H}" fill="#fdfefe"/>
+    <text x="26" y="290" font-size="14" font-weight="800" fill="#8ba0ae" letter-spacing="2" transform="rotate(-90 26 290)" text-anchor="middle">DIREITA</text>
+    <text x="854" y="290" font-size="14" font-weight="800" fill="#8ba0ae" letter-spacing="2" transform="rotate(90 854 290)" text-anchor="middle">ESQUERDA</text>
+    <text x="440" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="#8ba0ae" letter-spacing="3">MAXILA</text>
+    <text x="440" y="540" text-anchor="middle" font-size="14" font-weight="800" fill="#8ba0ae" letter-spacing="3">MANDÍBULA</text>
+    <g ${lay.anatomia ? '' : 'opacity="0.12"'}>${mkJaw(seq.upper, 'upper')}${mkJaw(seq.lower, 'lower')}</g>`;
+  return `<svg class="arch" viewBox="0 0 ${W2} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block">${inner}<g id="layer-gmarks"></g><g id="layer-draw"></g></svg>`;
+}
+const MARK_GLYPH = { 'mk-atr': '◣', 'mk-sharp': '∠', 'mk-ramp': '▲', 'mk-hook': '◥', 'mk-protub': '≡', 'mk-wave': '≈', 'mk-incis': '⊕', 'mk-move': '✛', 'mk-frac': '⚡', 'st-diastema': '‖', 'st-wolf': '⊙', 'st-cap': 'C', 'st-ulcer': 'U', 'st-tartar': 'T' };
+function renderGmarks() {
+  const g = $('#layer-gmarks'); if (!g) return;
+  const lay = chart().layers;
+  g.setAttribute('opacity', lay.achados ? '1' : '0.12');
+  g.innerHTML = chart().gmarks.map((gm, i) => `<g data-gmark="${i}" transform="translate(${gm.x} ${gm.y}) rotate(${gm.rot || 0})" style="cursor:pointer">
+    <circle r="13" fill="${gm.color}" opacity="0.92"/><text y="5" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">${MARK_GLYPH[gm.kind] || '•'}</text></g>`).join('');
+  $$('#layer-gmarks [data-gmark]').forEach(el => el.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    const i = +el.dataset.gmark;
+    if (GX.tool === 'mk-move') { GX.activeGmark = i; renderControls(); return; }
+    if (GX.tool === 'select' || GX.tool === 'eraser') { gxPushUndo(); chart().gmarks.splice(i, 1); GX.activeGmark = null; renderChart(); }
+  }));
+}
+function renderStrokes() {
+  const g = $('#layer-draw'); if (!g) return;
+  g.innerHTML = chart().strokes.map((s, i) => {
+    if (s.type === 'path') return `<path data-stroke="${i}" d="${s.d}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer"/>`;
+    if (s.type === 'fill') return `<path data-stroke="${i}" d="${s.d}" fill="${s.color}" fill-opacity=".45" stroke="none" style="cursor:pointer"/>`;
+    if (s.type === 'circle') return `<ellipse data-stroke="${i}" cx="${s.cx}" cy="${s.cy}" rx="${s.rx}" ry="${s.ry}" fill="none" stroke="${s.color}" stroke-width="${s.w}" style="cursor:pointer"/>`;
+    if (s.type === 'line' || s.type === 'arrow') return `<g data-stroke="${i}" style="cursor:pointer"><line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" stroke="${s.color}" stroke-width="${s.w}" stroke-linecap="round"/>${s.type === 'arrow' ? `<path d="M ${s.x2} ${s.y2} l ${-Math.cos(s.ang - .45) * 13} ${-Math.sin(s.ang - .45) * 13} M ${s.x2} ${s.y2} l ${-Math.cos(s.ang + .45) * 13} ${-Math.sin(s.ang + .45) * 13}" stroke="${s.color}" stroke-width="${s.w}" fill="none" stroke-linecap="round"/>` : ''}</g>`;
+    return '';
+  }).join('');
+  $$('#layer-draw [data-stroke]').forEach(el => el.addEventListener('pointerdown', (ev) => {
+    if (GX.tool !== 'eraser') return;
+    ev.stopPropagation(); gxPushUndo(); chart().strokes.splice(+el.dataset.stroke, 1); renderStrokes();
+  }));
+}
+function renderChart() {
+  if (!W.patient) return;
+  GX.visitedChart = true;
+  $('#gx-date').textContent = '📅 ' + fmtDateBR(W.examDate);
+  $('#gx-sub').classList.toggle('show', W.patient.sp === 'horse');
+  $('#gx-stage').innerHTML = buildArchSVG(chart(), W.patient);
+  renderGmarks(); renderStrokes();
+  bindStage();
+  renderTools(); renderControls(); renderFindingsSummary(); renderLayersLegend();
+  if (GX.selected) renderToothPanel(); else $('#gx-toothpanel').style.display = 'none';
+}
+function stagePoint(ev) {
+  const svg = $('#gx-stage svg.arch'); const r = svg.getBoundingClientRect();
+  const vb = svg.viewBox.baseVal;
+  return { x: (ev.clientX - r.left) / r.width * vb.width, y: (ev.clientY - r.top) / r.height * vb.height };
+}
+function bindStage() {
+  const svg = $('#gx-stage svg.arch'); if (!svg) return;
+  $$('#gx-stage [data-tooth]').forEach(el => el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const id = el.dataset.tooth;
+    const tooth = W.patient.sp === 'horse' ? EQ_Z.find(z => z.tooth.id === id).tooth : makeToothDC(+id);
+    handleToothClick(tooth);
+  }));
+  svg.addEventListener('click', (ev) => { if (ev.target.closest('[data-gmark]') || ev.target.closest('[data-stroke]')) return; if (GX.tool === 'select') { GX.selected = null; $('#gx-toothpanel').style.display = 'none'; renderChart(); } });
+  /* desenho livre sobre o palco */
+  let drawing = null;
+  svg.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('[data-tooth]') || ev.target.closest('[data-gmark]') || ev.target.closest('[data-stroke]')) return;
+    const drawTools = ['pencil', 'fcircle', 'circle', 'line', 'arrow'];
+    if (!drawTools.includes(GX.tool)) return;
+    const p = stagePoint(ev);
+    drawing = { tool: GX.tool, pts: [p], start: p };
+    svg.setPointerCapture(ev.pointerId);
+  });
+  svg.addEventListener('pointermove', (ev) => {
+    if (!drawing) return;
+    const p = stagePoint(ev); drawing.pts.push(p); drawing.cur = p;
+    const g = $('#layer-draw');
+    if (drawing.tool === 'pencil' || drawing.tool === 'fcircle') {
+      const d = 'M' + drawing.pts.map(q => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' L');
+      let tmp = $('#draw-tmp'); if (!tmp) { tmp = document.createElementNS('http://www.w3.org/2000/svg', 'path'); tmp.id = 'draw-tmp'; g.appendChild(tmp); }
+      tmp.setAttribute('d', d);
+      if (drawing.tool === 'pencil') { tmp.setAttribute('fill', 'none'); tmp.setAttribute('stroke', GX.color); tmp.setAttribute('stroke-width', GX.width); tmp.setAttribute('stroke-linecap', 'round'); }
+      else { tmp.setAttribute('fill', GX.color); tmp.setAttribute('fill-opacity', '.45'); tmp.setAttribute('stroke', 'none'); }
+    } else {
+      let tmp = $('#draw-tmp');
+      if (!tmp) { tmp = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse'); tmp.id = 'draw-tmp'; $('#layer-draw').appendChild(tmp); }
+      if (drawing.tool === 'circle') { tmp.setAttribute('cx', (drawing.start.x + p.x) / 2); tmp.setAttribute('cy', (drawing.start.y + p.y) / 2); tmp.setAttribute('rx', Math.abs(p.x - drawing.start.x) / 2); tmp.setAttribute('ry', Math.abs(p.y - drawing.start.y) / 2); tmp.setAttribute('fill', 'none'); tmp.setAttribute('stroke', GX.color); tmp.setAttribute('stroke-width', GX.width); }
+      else { tmp.setAttribute('cx', -999); const g2 = $('#layer-draw'); let ln = $('#draw-tmp-line'); if (!ln) { ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.id = 'draw-tmp-line'; g2.appendChild(ln); } ln.setAttribute('x1', drawing.start.x); ln.setAttribute('y1', drawing.start.y); ln.setAttribute('x2', p.x); ln.setAttribute('y2', p.y); ln.setAttribute('stroke', GX.color); ln.setAttribute('stroke-width', GX.width); ln.setAttribute('stroke-linecap', 'round'); }
+    }
+  });
+  svg.addEventListener('pointerup', (ev) => {
+    if (!drawing) return;
+    const p = stagePoint(ev);
+    gxPushUndo();
+    if (drawing.tool === 'pencil' || drawing.tool === 'fcircle') {
+      const d = 'M' + drawing.pts.map(q => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' L');
+      chart().strokes.push({ type: drawing.tool === 'pencil' ? 'path' : 'fill', d, color: GX.color, w: GX.width });
+    } else if (drawing.tool === 'circle') {
+      chart().strokes.push({ type: 'circle', cx: (drawing.start.x + p.x) / 2, cy: (drawing.start.y + p.y) / 2, rx: Math.abs(p.x - drawing.start.x) / 2, ry: Math.abs(p.y - drawing.start.y) / 2, color: GX.color, w: GX.width });
+    } else {
+      chart().strokes.push({ type: drawing.tool, x1: drawing.start.x, y1: drawing.start.y, x2: p.x, y2: p.y, ang: Math.atan2(p.y - drawing.start.y, p.x - drawing.start.x), color: GX.color, w: GX.width });
+    }
+    drawing = null; renderStrokes();
+    const tmp = $('#draw-tmp'); if (tmp) tmp.remove(); const ln = $('#draw-tmp-line'); if (ln) ln.remove();
+  });
+}
+const CLIN_STAGES = { atr: 3, sharp: 4, ramp: 6, hook: 6, wave: 6 };
+const CLIN_COLORS = ['#ef4444', '#f59e0b', '#84cc16', '#22c55e', '#2a6fdb', '#7c3aed'];
+function handleToothClick(tooth) {
+  const ch = chart(), id = tooth.id, pos = tooth.triadan % 100;
+  const cheek = pos >= 6;
+  if (GX.tool === 'select') { GX.selected = tooth; renderChart(); return; }
+  if (GX.tool === 'tooth-fill') { gxPushUndo(); ch.fills[id] = GX.color; renderChart(); return; }
+  if (GX.tool === 'eraser') { gxPushUndo(); delete ch.fills[id]; renderChart(); return; }
+  if (GX.tool.startsWith('st-')) {
+    const c = toothCenter[id]; if (!c) return;
+    gxPushUndo(); ch.gmarks.push({ kind: GX.tool, x: c.x + 16, y: c.y - 16, color: GX.color, rot: 0 }); renderChart(); return;
+  }
+  if (GX.tool.startsWith('mk-')) {
+    const kind = GX.tool.slice(3);
+    if (kind === 'protub') {
+      gxPushUndo();
+      const cur = (ch.clinical[id] && ch.clinical[id].protubStage) || 0;
+      const nx = (cur + 1) % 4;
+      ch.clinical[id] = Object.assign({}, ch.clinical[id], { protub: nx > 0, protubStage: nx });
+      const mk = (ch.marks[id] || []).filter(m => m !== 'ausente');
+      if (nx === 3) mk.push('ausente');
+      ch.marks[id] = mk;
+      renderChart(); return;
+    }
+    if (kind === 'incis') {
+      if (W.patient.sp === 'horse' && pos <= 3) { GX.incisor.active = id; openIncisor(); }
+      return;
+    }
+    if (kind === 'frac') {
+      gxPushUndo();
+      if (W.patient.sp === 'horse') {
+        const cur = (ch.clinical[id] && ch.clinical[id].fracStage) || 0;
+        const nx = (cur + 1) % 4;
+        ch.clinical[id] = Object.assign({}, ch.clinical[id], { frac: nx > 0, fracStage: nx, color: CLIN_COLORS[nx % CLIN_COLORS.length] });
+        if (nx > 0 && !(ch.marks[id] || []).includes('fratura')) ch.marks[id] = [...(ch.marks[id] || []), 'fratura'];
+        if (nx === 0) ch.marks[id] = (ch.marks[id] || []).filter(m => m !== 'fratura');
+      } else {
+        ch.clinical[id] = Object.assign({}, ch.clinical[id], { fracCut: true, fracDepth: GX.fracDepth });
+        if (!(ch.marks[id] || []).includes('fratura')) ch.marks[id] = [...(ch.marks[id] || []), 'fratura'];
+        if (!ch.status[id]) ch.status[id] = 'fratura';
+        GX.selected = tooth;
+      }
+      renderChart(); return;
+    }
+    if (CLIN_STAGES[kind]) {
+      if (W.patient.sp === 'horse' && !cheek) { toast('Ferramenta clínica dos dentes de bochecha (posições 6–11).'); return; }
+      gxPushUndo();
+      const key = kind + 'Stage';
+      const cur = (ch.clinical[id] && ch.clinical[id][key]) || 0;
+      const nx = (cur + 1) % (CLIN_STAGES[kind] + 1);
+      ch.clinical[id] = Object.assign({}, ch.clinical[id], { [kind]: nx > 0, [key]: nx, color: CLIN_COLORS[nx % CLIN_COLORS.length] });
+      renderChart(); return;
+    }
+    if (kind === 'move') { GX.selected = tooth; renderChart(); return; }
+  }
+}
+function renderTools() {
+  const horse = W.patient.sp === 'horse';
+  const markers = GX_MARKERS.filter(m => horse || ['mk-protub', 'mk-move', 'mk-frac'].includes(m.id));
+  const statuses = GX_STATUS.filter(s => horse || !['st-wolf', 'st-cap'].includes(s.id));
+  const mod = (title, tools) => `<div class="gx-mod"><span class="gx-mod-t">${title}</span>${tools.map(t => `<button class="gx-tool ${GX.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${t.t}">${t.g}</button>`).join('')}</div>`;
+  $('#gx-tools').innerHTML = mod('Desenho', GX_TOOLS) + mod('Marcadores', markers) + mod('Status', statuses);
+  $$('#gx-tools [data-tool]').forEach(b => b.addEventListener('click', () => { GX.tool = b.dataset.tool; GX.activeGmark = null; renderTools(); renderControls(); }));
+}
+function renderControls() {
+  const ch = chart();
+  let groups = '';
+  if (GX.tool === 'mk-frac') {
+    if (W.patient.sp === 'horse') {
+      groups += `<span class="gx-ctl-group"><span class="cg-t">Fratura</span><span style="font-size:12.5px;color:#5f7484">Clique no dente para ciclar o estágio na vista oclusal.</span></span>`;
+    } else if (GX.selected) {
+      const cl = ch.clinical[GX.selected.id] || {};
+      groups += `<span class="gx-ctl-group"><span class="cg-t">Fratura · ${GX.selected.id}</span>
+        <button class="gx-mini" id="fc-mark">Marcar fratura</button>
+        <button class="gx-mini" id="fc-unmark">Remover fragmento</button>
+        <button class="gx-mini" id="fc-std">Usar corte padrão</button>
+        ${[0.25, 0.5, 0.75].map(d => `<button class="gx-mini ${GX.fracDepth === d ? 'on' : ''}" data-depth="${d}">${d * 100}%</button>`).join('')}
+        ${cl.fracCut ? `<button class="gx-mini ${cl.fragSep ? 'teal-on' : ''}" id="fc-sep">Fragmento separado</button>` : ''}
+        ${cl.fragSep ? `<span class="cg-t">Mover</span><button class="gx-mini" data-frag="left">←</button><button class="gx-mini" data-frag="right">→</button><button class="gx-mini" data-frag="up">↑</button><button class="gx-mini" data-frag="down">↓</button><button class="gx-mini" data-frag="rl">↶</button><button class="gx-mini" data-frag="rr">↷</button><button class="gx-mini" id="fc-zero">Zerar fragmento</button>` : ''}
+      </span>`;
+    } else {
+      groups += `<span class="gx-ctl-group"><span style="font-size:12.5px;color:#5f7484">Selecione um dente para configurar a fratura.</span></span>`;
+    }
+  }
+  if (GX.tool === 'mk-move' && GX.activeGmark != null) {
+    groups += `<span class="gx-ctl-group"><span class="cg-t">Mover marcador</span><button class="gx-mini" id="gm-rl">↶ Girar −15°</button><button class="gx-mini" id="gm-rr">↷ Girar +15°</button><span style="font-size:12px;color:#5f7484">Arraste o marcador no gráfico para mover.</span></span>`;
+  }
+  $('#gx-controls').innerHTML = groups +
+    `<button class="gx-sel-btn ${GX.tool === 'select' ? 'on' : ''}" id="gx-select-btn">↖ Selecionar Dente</button>
+     <button class="gx-loadprev" id="gx-loadprev">+ LOAD PREVIOUS</button>
+     <span class="gx-colors">${GX_COLORS.map(c => `<button class="gx-color ${GX.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}</span>
+     <span class="gx-thick">Espessura · <span id="gx-width-val">${GX.width}px</span> <input type="range" id="gx-width" min="1" max="8" step="1" value="${GX.width}"></span>`;
+  $('#gx-tip').textContent = GX_TIPS[GX.tool] || '';
+  const sb = $('#gx-select-btn'); if (sb) sb.addEventListener('click', () => { GX.tool = 'select'; renderTools(); renderControls(); });
+  const lp = $('#gx-loadprev'); if (lp) lp.addEventListener('click', loadPreviousChart);
+  $$('#gx-controls [data-color]').forEach(b => b.addEventListener('click', () => { GX.color = b.dataset.color; renderControls(); }));
+  const wr = $('#gx-width'); if (wr) wr.addEventListener('input', () => { GX.width = +wr.value; const lv = $('#gx-width-val'); if (lv) lv.textContent = GX.width + 'px'; });
+  $$('#gx-controls [data-depth]').forEach(b => b.addEventListener('click', () => { GX.fracDepth = +b.dataset.depth; renderControls(); }));
+  const fm = $('#fc-mark'); if (fm) fm.addEventListener('click', () => { GX.tool = 'mk-frac'; handleToothClick(GX.selected); });
+  const fu = $('#fc-unmark'); if (fu) fu.addEventListener('click', () => { gxPushUndo(); const id = GX.selected.id; delete chart().clinical[id]; chart().marks[id] = (chart().marks[id] || []).filter(m => m !== 'fratura'); renderChart(); });
+  const fs = $('#fc-std'); if (fs) fs.addEventListener('click', () => { GX.fracDepth = 0.5; renderControls(); toast('Corte padrão aplicado (50%).'); });
+  const fsep = $('#fc-sep'); if (fsep) fsep.addEventListener('click', () => { gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragSep = !cl.fragSep; renderChart(); });
+  const fz = $('#fc-zero'); if (fz) fz.addEventListener('click', () => { gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragOff = { x: 0, y: 0 }; cl.fragRot = 0; renderChart(); });
+  $$('#gx-controls [data-frag]').forEach(b => b.addEventListener('click', () => {
+    gxPushUndo(); const cl = chart().clinical[GX.selected.id]; cl.fragOff = cl.fragOff || { x: 0, y: 0 };
+    const d = b.dataset.frag;
+    if (d === 'left') cl.fragOff.x -= 4; if (d === 'right') cl.fragOff.x += 4;
+    if (d === 'up') cl.fragOff.y -= 4; if (d === 'down') cl.fragOff.y += 4;
+    if (d === 'rl') cl.fragRot = (cl.fragRot || 0) - 15; if (d === 'rr') cl.fragRot = (cl.fragRot || 0) + 15;
+    renderChart();
+  }));
+  const grl = $('#gm-rl'); if (grl) grl.addEventListener('click', () => { gxPushUndo(); chart().gmarks[GX.activeGmark].rot = (chart().gmarks[GX.activeGmark].rot || 0) - 15; renderGmarks(); });
+  const grr = $('#gm-rr'); if (grr) grr.addEventListener('click', () => { gxPushUndo(); chart().gmarks[GX.activeGmark].rot = (chart().gmarks[GX.activeGmark].rot || 0) + 15; renderGmarks(); });
+}
+function renderFindingsSummary() {
+  const ch = chart();
+  const rows = [];
+  Object.keys(ch.marks).forEach(id => {
+    const f = (ch.marks[id] || []).filter(m => m !== 'normal');
+    if (!f.length) return;
+    const parts = f.map(x => findingMeta(x).label);
+    if (ch.severity[id]) parts.push('Severidade: ' + SEV_LABELS[ch.severity[id]]);
+    if (ch.notes[id]) parts.push('“' + ch.notes[id] + '”');
+    rows.push({ id, color: statusMeta(f[0]).color, text: `${id} — ${parts.join(' · ')}` });
+  });
+  Object.keys(ch.clinical || {}).forEach(id => {
+    const cl = ch.clinical[id]; const names = { atr: 'ATR/ETR', sharp: 'Bordas afiadas', ramp: 'Rampa', hook: 'Gancho', wave: 'Ondulação', frac: 'Fratura' };
+    Object.keys(names).forEach(k => { if (cl[k]) rows.push({ id, color: cl.color || '#ef4444', text: `${id} — ${names[k]} (estágio ${cl[k + 'Stage'] || 1})` }); });
+  });
+  rows.sort((a, b) => a.id.localeCompare(b.id));
+  $('#gx-findings').innerHTML = rows.length ? rows.map(r => `<div class="find-row"><span class="fdot" style="background:${r.color}"></span><span class="ftri">${r.id}</span><span>${r.text.replace(r.id + ' — ', '')}</span></div>`).join('')
+    : '<div class="find-empty">Nenhum achado registrado. Selecione um dente e adicione um achado.</div>';
+}
+function renderLayersLegend() {
+  const lay = chart().layers;
+  $('#gx-layers').innerHTML = [['anatomia', 'Anatomia'], ['achados', 'Achados'], ['tratamentos', 'Tratamentos'], ['anotacoes', 'Anotações']].map(([k, l]) =>
+    `<label class="layer-row"><input type="checkbox" data-layer="${k}" ${lay[k] ? 'checked' : ''}> ${l}</label>`).join('');
+  $$('#gx-layers [data-layer]').forEach(cb => cb.addEventListener('change', () => { chart().layers[cb.dataset.layer] = cb.checked; renderChart(); }));
+  $('#gx-legend').innerHTML = STATUSES.map(s => `<div class="legend-row"><span class="dot" style="background:${s.color};${s.ring ? 'border:2px dashed #fff;outline:1.5px dashed ' + s.color : ''}"></span>${s.label}</div>`).join('');
+}
+function renderToothPanel() {
+  const t = GX.selected; if (!t) { $('#gx-toothpanel').style.display = 'none'; return; }
+  const ch = chart(), id = t.id;
+  const st = ch.status[id] || 'normal';
+  const sev = ch.severity[id] || 0;
+  const jawLbl = (t.jaw === 'upper' ? 'Maxila' : 'Mandíbula') + (t.side === 'right' ? ' dir.' : ' esq.');
+  const hist = [];
+  if (st !== 'normal') hist.push('Condição: ' + statusMeta(st).label);
+  (ch.marks[id] || []).forEach(m => { if (m !== 'normal') hist.push('Achado: ' + findingMeta(m).label); });
+  if (sev) hist.push('Severidade: ' + SEV_LABELS[sev]);
+  const panel = $('#gx-toothpanel');
+  panel.style.display = 'block';
+  panel.innerHTML = `
+    <div class="tp-head">
+      <span class="tp-badge" style="background:${statusMeta(st).color}">${id}</span>
+      <span><span class="tp-name">Dente ${id}</span><br><span class="tp-sub">${t.name} · ${jawLbl}</span></span>
+      <button class="tp-x" id="tp-close">✕</button>
+    </div>
+    <div class="tp-sec"><div class="tp-t">Condição</div>
+      <div class="tp-grid">${STATUSES.map(s => `<button class="tp-opt ${st === s.id ? 'on' : ''}" data-status="${s.id}"><span class="dot" style="background:${s.color};${s.ring ? 'border:1.5px dashed ' + s.color + ';background:#fff' : ''}"></span>${s.label}</button>`).join('')}</div>
+    </div>
+    <div class="tp-sec"><div class="tp-t">Severidade</div>
+      <div class="tp-stars">${[1, 2, 3, 4].map(i => `<button class="tp-star ${sev >= i ? 'on' : ''}" data-sev="${i}">★</button>`).join('')}<span class="tp-star-lbl">${SEV_LABELS[sev]}</span></div>
+    </div>
+    <div class="tp-sec"><div class="tp-t">Adicionar achado</div>
+      <div class="tp-grid" style="grid-template-columns:repeat(4,1fr)">${FINDINGS.map(f => `<button class="tp-opt ${(ch.marks[id] || []).includes(f.id) ? 'on' : ''}" data-finding="${f.id}"><span style="font-size:15px">${f.icon}</span>${f.label}</button>`).join('')}</div>
+    </div>
+    <div class="tp-sec"><div class="tp-t">Anotações</div>
+      <textarea class="tp-notes" id="tp-notes" maxlength="500" placeholder="Anotações sobre este dente…">${ch.notes[id] || ''}</textarea>
+      <div class="tp-count">${(ch.notes[id] || '').length}/500</div>
+    </div>
+    <div class="tp-sec"><div class="tp-t">Histórico deste dente</div>
+      <div class="tp-hist">${hist.length ? hist.join('\n') : 'Nenhum registro para este dente neste exame.'}</div>
+    </div>`;
+  $('#tp-close').addEventListener('click', () => { GX.selected = null; panel.style.display = 'none'; renderChart(); });
+  $$('#gx-toothpanel [data-status]').forEach(b => b.addEventListener('click', () => {
+    gxPushUndo(); chart().status[id] = b.dataset.status === 'normal' ? undefined : b.dataset.status;
+    if (b.dataset.status === 'normal') delete chart().status[id];
+    renderChart();
+  }));
+  $$('#gx-toothpanel [data-sev]').forEach(b => b.addEventListener('click', () => {
+    gxPushUndo(); const n = +b.dataset.sev;
+    if (chart().severity[id] === n) delete chart().severity[id]; else chart().severity[id] = n;
+    renderChart();
+  }));
+  $$('#gx-toothpanel [data-finding]').forEach(b => b.addEventListener('click', () => {
+    gxPushUndo(); const fid = b.dataset.finding;
+    const cur = chart().marks[id] || [];
+    chart().marks[id] = cur.includes(fid) ? cur.filter(m => m !== fid) : [...cur, fid];
+    renderChart();
+  }));
+  $('#tp-notes').addEventListener('input', (e) => { chart().notes[id] = e.target.value; e.target.nextElementSibling.textContent = e.target.value.length + '/500'; renderFindingsSummary(); });
+}
+
+/* ---------- ações do cabeçalho do gráfico ---------- */
+function chartThumb(ch, pat) {
+  const keep = GX.selected; GX.selected = null;
+  const svg = buildArchSVG(JSON.parse(JSON.stringify(ch)), pat);
+  GX.selected = keep;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+function seedHistory() {
+  const base = emptyChart();
+  GX.history.thor = [{ date: '12/12/2026', chart: Object.assign(emptyChart(), { marks: { '208': ['gengivite'] }, status: { '208': 'gengivite' } }) }];
+  GX.history.trovao = [{ date: '28/11/2026', chart: Object.assign(emptyChart(), { clinical: { '206': { ramp: true, rampStage: 2, color: '#f59e0b' } } }) }];
+  GX.history.mel = []; GX.history.luna = [];
+  void base;
+}
+function loadPreviousChart() {
+  const h = GX.history[W.patient.key] || [];
+  if (!h.length) { toast('Nenhum gráfico anterior para este paciente.'); return; }
+  gxPushUndo();
+  exam().chart = JSON.parse(JSON.stringify(h[h.length - 1].chart));
+  GX.selected = null; renderChart(); toast('Gráfico anterior carregado.');
+}
+$('#gx-undo').addEventListener('click', () => { const s = GX.undoStack.pop(); if (s) { gxRestore(s); } else toast('Nada para desfazer.'); });
+$('#gx-clear').addEventListener('click', () => { if (confirm('Limpar todo o gráfico? As marcações atuais serão removidas (dá para desfazer).')) { gxPushUndo(); exam().chart = emptyChart(); GX.selected = null; renderChart(); } });
+$('#gx-close').addEventListener('click', () => goStep(2));
+$('#gx-prev').addEventListener('click', () => goStep(2));
+$('#gx-next').addEventListener('click', () => goStep(4));
+$('#gx-date').addEventListener('click', () => { $('#wiz-date').focus(); });
+$('#gx-help').addEventListener('click', () => toast('Ajuda do gráfico — mesmas ferramentas e atalhos do gráfico atual.'));
+$('#gx-history').addEventListener('click', () => {
+  const h = GX.history[W.patient.key] || [];
+  $('#hist-grid').innerHTML = h.length ? h.map((e, i) => `<button class="hist-item" data-hist="${i}"><img src="${chartThumb(e.chart, W.patient)}" alt=""><span class="hd">📅 ${e.date}</span></button>`).join('')
+    : '<div class="find-empty" style="grid-column:1/-1">Nenhum gráfico salvo ainda. Use <b>Adicionar/Salvar</b> para arquivar o gráfico atual.</div>';
+  $$('#hist-grid [data-hist]').forEach(b => b.addEventListener('click', () => {
+    gxPushUndo(); exam().chart = JSON.parse(JSON.stringify(h[+b.dataset.hist].chart)); GX.selected = null;
+    $('#hist-bg').classList.remove('open'); renderChart(); toast('Gráfico de ' + h[+b.dataset.hist].date + ' carregado.');
+  }));
+  $('#hist-bg').classList.add('open');
+});
+$('#hist-close').addEventListener('click', () => $('#hist-bg').classList.remove('open'));
+$('#gx-save').addEventListener('click', () => {
+  const h = GX.history[W.patient.key] = GX.history[W.patient.key] || [];
+  h.push({ date: fmtDateBR(W.examDate), chart: JSON.parse(JSON.stringify(chart())) });
+  if (h.length > 12) h.shift();
+  GX.showAttach = true; renderAttach();
+  toast('Gráfico arquivado nos Gráficos Anteriores.');
+});
+function renderAttach() {
+  const box = $('#gx-attach');
+  if (!GX.showAttach) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const h = GX.history[W.patient.key] || [];
+  const cap = h.length ? chartThumb(h[h.length - 1].chart, W.patient) : '';
+  box.innerHTML = `<h4>Anexos — Fotos do Procedimento <button class="btn ghost sm" id="attach-hide">Ocultar</button></h4>
+    ${cap ? `<img class="cap-img" src="${cap}" alt="Gráfico capturado">` : ''}
+    <div class="gx-photo-grid">
+      ${GX.attachPhotos.map((u, i) => `<span class="gx-photo"><img src="${u}"><button data-del-photo="${i}">✕</button></span>`).join('')}
+      <label class="gx-photo-add">＋<span>Adicionar Foto</span><input type="file" id="attach-upload" accept="image/*" multiple hidden></label>
+    </div>`;
+  $('#attach-hide').addEventListener('click', () => { GX.showAttach = false; renderAttach(); });
+  $('#attach-upload').addEventListener('change', (e) => { [...e.target.files].forEach(f => GX.attachPhotos.push(URL.createObjectURL(f))); renderAttach(); });
+  $$('#gx-attach [data-del-photo]').forEach(b => b.addEventListener('click', () => { GX.attachPhotos.splice(+b.dataset.delPhoto, 1); renderAttach(); }));
+}
+/* ---------- vista de incisivos (equino) ---------- */
+function openIncisor() { GX.showIncisor = true; renderIncisor(); $('#gx-incisor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+$('#gx-incisor-btn').addEventListener('click', () => { GX.showIncisor = !GX.showIncisor; renderIncisor(); });
+function renderIncisor() {
+  const box = $('#gx-incisor');
+  if (!GX.showIncisor || W.patient.sp !== 'horse') { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const inc = GX.incisor;
+  const ids = ['103', '102', '101', '201', '202', '203', '403', '402', '401', '301', '302', '303'];
+  const cell = (id, i) => {
+    const upper = ['103', '102', '101', '201', '202', '203'].includes(id);
+    const col = i % 6, row = upper ? 0 : 1;
+    const x = 90 + col * 120, y = row === 0 ? 30 : 150;
+    const off = inc.off[id] || { x: 0, y: 0 }, rot = inc.rot[id] || 0;
+    const fill = chart().fills[id];
+    return `<g data-inc="${id}" transform="translate(${x + off.x} ${y + off.y}) rotate(${rot})" style="cursor:pointer">
+      <rect x="-26" y="-34" width="52" height="68" rx="12" fill="${fill || '#eef3f5'}" stroke="${inc.active === id ? '#0f8f88' : '#8b9aa5'}" stroke-width="${inc.active === id ? 3 : 1.6}"/>
+      <text y="86" text-anchor="middle" font-size="13" font-weight="700" fill="#40566a">${id}</text></g>`;
+  };
+  box.innerHTML = `<h4>Vista Oclusal — Incisivos <button class="btn ghost sm" id="inc-close">Fechar</button></h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center">
+      <button class="gx-mini ${inc.mode === 'select' ? 'on' : ''}" id="inc-mode-sel">Selecionar incisivo</button>
+      <button class="gx-mini ${inc.mode === 'paint' ? 'on' : ''}" id="inc-mode-paint">Pintar incisivo</button>
+      <span style="font-size:13px;font-weight:700;color:#40566a">${inc.active ? 'Dente ' + inc.active : 'Nenhum incisivo selecionado'}</span>
+      ${inc.active ? `<span style="display:inline-flex;gap:5px;align-items:center"><span style="font-size:12px;color:#5f7484">Mover</span>
+        <button class="gx-mini" data-inc-move="left">←</button><button class="gx-mini" data-inc-move="right">→</button><button class="gx-mini" data-inc-move="up">↑</button><button class="gx-mini" data-inc-move="down">↓</button>
+        <button class="gx-mini" data-inc-rot="-5">↶ 5°</button><button class="gx-mini" data-inc-rot="5">↷ 5°</button>
+        <button class="gx-mini" id="inc-restore">Restaurar posição</button></span>` : ''}
+    </div>
+    <svg viewBox="0 0 830 260" style="width:100%;height:auto;background:#f7fafb;border:1px solid #e2ebec;border-radius:12px">${ids.map((id, i) => cell(id, i)).join('')}</svg>`;
+  $('#inc-close').addEventListener('click', () => { GX.showIncisor = false; renderIncisor(); });
+  $('#inc-mode-sel').addEventListener('click', () => { inc.mode = 'select'; renderIncisor(); });
+  $('#inc-mode-paint').addEventListener('click', () => { inc.mode = 'paint'; renderIncisor(); });
+  $$('#gx-incisor [data-inc]').forEach(el => el.addEventListener('click', () => {
+    const id = el.dataset.inc;
+    if (inc.mode === 'paint') { gxPushUndo(); chart().fills[id] = GX.color; renderChart(); renderIncisor(); }
+    else { inc.active = id; renderIncisor(); }
+  }));
+  $$('#gx-incisor [data-inc-move]').forEach(b => b.addEventListener('click', () => {
+    const o = inc.off[inc.active] = inc.off[inc.active] || { x: 0, y: 0 }; const d = b.dataset.incMove;
+    if (d === 'left') o.x -= 3; if (d === 'right') o.x += 3; if (d === 'up') o.y -= 3; if (d === 'down') o.y += 3;
+    renderIncisor();
+  }));
+  $$('#gx-incisor [data-inc-rot]').forEach(b => b.addEventListener('click', () => { inc.rot[inc.active] = (inc.rot[inc.active] || 0) + (+b.dataset.incRot); renderIncisor(); }));
+  const rst = $('#inc-restore'); if (rst) rst.addEventListener('click', () => { delete inc.off[inc.active]; delete inc.rot[inc.active]; renderIncisor(); });
+}
+
+/* =====================================================================
+   PASSO 4 · TRATAMENTOS
+   ===================================================================== */
+function findingsTotal() {
+  return Object.values(exam().findings).filter(f => f.checked).reduce((a, f) => a + parseMoney(f.price), 0);
+}
+function renderStep4() {
+  if (!W.patient) return;
+  const cats = DX_CATS[W.patient.sp], dx = DX_DEFAULT[SP_DXKEY[W.patient.sp]];
+  const ex = exam();
+  $('#p4-side').innerHTML = cats.map(([k, l]) => {
+    const cnt = (dx[k] || []).filter(([n]) => (ex.findings[k + '::' + n] || {}).checked).length;
+    return `<button class="p4-cat ${W.activeCat4 === k ? 'on' : ''}" data-cat4="${k}">${l}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+  }).join('') + `<div class="p4-obs"><span class="lbl">Observações</span><textarea class="inp" id="anomalias-obs" placeholder="Notas gerais sobre tratamentos realizados…">${ex.anomaliasObs || ''}</textarea></div>`;
+  $$('#p4-side [data-cat4]').forEach(b => b.addEventListener('click', () => { W.activeCat4 = b.dataset.cat4; renderStep4(); }));
+  $('#anomalias-obs').addEventListener('input', (e) => { exam().anomaliasObs = e.target.value; });
+  const cat = W.activeCat4, items = dx[cat] || [];
+  const total = findingsTotal(), nSel = Object.values(ex.findings).filter(f => f.checked).length;
+  $('#p4-main').innerHTML =
+    (nSel ? `<div class="p4-totalbar"><span>${nSel} selecionado(s)</span><span>Total: ${money(total)}</span></div>` : '') +
+    items.map(([name]) => {
+      const key = cat + '::' + name, f = ex.findings[key] || { checked: false, price: '', note: '' };
+      return `<div class="tx-row">
+        <div class="tx-row-main">
+          <button class="tx-check ${f.checked ? 'on' : ''}" data-tx="${key}">${f.checked ? '✓' : ''}</button>
+          <span><span class="tx-name">${name}</span>${f.note ? `<br><span class="tx-note-inline">${f.note}</span>` : ''}</span>
+          <span class="tx-price">R$ <input data-tx-price="${key}" value="${f.price || ''}" placeholder="0,00" ${f.checked ? '' : 'disabled'}></span>
+          <button class="tx-addnote" data-tx-note-btn="${key}">${f._open ? 'Fechar' : '⊕ Add Note'}</button>
+        </div>
+        ${f._open ? `<div class="tx-notebox"><textarea class="inp" data-tx-note="${key}" placeholder="Nota sobre este item…">${f.note || ''}</textarea></div>` : ''}
+      </div>`;
+    }).join('');
+  $$('#p4-main [data-tx]').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.tx, ex2 = exam();
+    const cur = ex2.findings[key] || { checked: false, price: '', note: '' };
+    cur.checked = !cur.checked; ex2.findings[key] = cur; renderStep4();
+  }));
+  $$('#p4-main [data-tx-price]').forEach(inp => inp.addEventListener('input', () => {
+    const key = inp.dataset.txPrice, ex2 = exam();
+    ex2.findings[key] = Object.assign({}, ex2.findings[key], { price: inp.value });
+    const bar = $('.p4-totalbar span:last-child'); if (bar) bar.textContent = 'Total: ' + money(findingsTotal());
+    const d = $('#tx-total-desc'); if (d) d.textContent = 'Total dos tratamentos: ' + money(findingsTotal());
+  }));
+  $$('#p4-main [data-tx-note-btn]').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.txNoteBtn, ex2 = exam();
+    ex2.findings[key] = Object.assign({ checked: false, price: '', note: '' }, ex2.findings[key], { _open: !(ex2.findings[key] || {})._open });
+    renderStep4();
+  }));
+  $$('#p4-main [data-tx-note]').forEach(t => t.addEventListener('input', () => {
+    exam().findings[t.dataset.txNote] = Object.assign({}, exam().findings[t.dataset.txNote], { note: t.value });
+  }));
+}
+
+/* =====================================================================
+   PASSO 5 · NOTAS & PRÉVIA (folhas do laudo, formato atual)
+   ===================================================================== */
+const OWNER_PHONE = { 'Maria Clara Souza': '(11) 98765-4321', 'João Pedro Almeida': '(11) 99988-7766', 'Ana Beatriz Lima': '(11) 97654-3210', 'Carlos Eduardo Prado': '(11) 96543-2109' };
+function checkedItems() {
+  const ex = exam(), dx = DX_DEFAULT[SP_DXKEY[W.patient.sp]], out = [];
+  DX_CATS[W.patient.sp].forEach(([k, l]) => (dx[k] || []).forEach(([name]) => {
+    const f = ex.findings[k + '::' + name]; if (f && f.checked) out.push({ cat: l, name, price: parseMoney(f.price), note: f.note || '' });
+  }));
+  return out;
+}
+function gaugeSVG(pct, label, val) {
+  const c = 2 * Math.PI * 30, off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return `<div class="gauge-box"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="30" fill="none" stroke="#e3ecec" stroke-width="8"/><circle cx="38" cy="38" r="30" fill="none" stroke="#0f766e" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" transform="rotate(-90 38 38)"/><text x="38" y="42" text-anchor="middle" font-size="13" font-weight="800" fill="#16395f">${val}</text></svg><div class="g-t">${label}</div></div>`;
+}
+function pdfHeader(extra) {
+  return `<div class="clinic-head">
+    <span class="clinic-logo">🦷</span>
+    <span><span class="clinic-name">Dentalis Vet</span><br><span class="clinic-meta">Odontologia Veterinária · Rua Serra Morena 418, Mairiporã-SP<br>(11) 94702-3739 · @martinez.vetodonto · dentalisvet.com.br</span></span>
+    <span class="exam-no">#${String(W.examNum).padStart(3, '0')}<br>${fmtPimbury(W.examDate)}${extra || ''}<br><span class="vet-sign">Dr. Gabriel Martinez</span><br>CRMV-SP 62214</span>
+  </div>`;
+}
+function pdfFooter(page) {
+  return `<div class="foot"><span>Dentalis Vet · (11) 94702-3739</span><span>Laudo ${String(W.examNum).padStart(3, '0')} · ${fmtDateBR(W.examDate)} · VetTooth Pro</span><span>Página ${page}</span></div>`;
+}
+function buildPdfPages() {
+  const p = W.patient, ex = exam(), s2 = ex.step2, fat = ex.fat;
+  const items = checkedItems();
+  const charges = fat.charges != null && fat.charges !== '' ? parseMoney(fat.charges) : findingsTotal();
+  const callout = parseMoney(fat.callout);
+  const tax = (charges + callout) * (parseFloat(String(fat.taxRate).replace(',', '.')) || 0) / 100;
+  const total = charges + callout + tax;
+  const sedRows = s2.sedRows.filter(r => r.tipo);
+  const toothRows = [];
+  Object.keys(ex.chart.marks).forEach(id => {
+    const f = (ex.chart.marks[id] || []).filter(m => m !== 'normal');
+    if (f.length) toothRows.push(`${id} — ${f.map(x => findingMeta(x).label).join(', ')}${ex.chart.notes[id] ? ' · ' + ex.chart.notes[id] : ''}`);
+  });
+  const chartBlock = GX.visitedChart
+    ? `<div style="border:1px solid #dde5ea;border-radius:8px;padding:6px">${buildArchSVG(JSON.parse(JSON.stringify(ex.chart)), p)}</div>`
+    : `<div class="chart-ph">[ Gráfico será incluído automaticamente ao passar pelo Passo 3 ]</div>`;
+  const gauges = s2.condScore != null ? `<h5>Score de Condição — ${s2.condScore}/10</h5>
+    <div class="gauges">
+      <div class="box"><div class="g-t" style="font-weight:800;color:#16395f;margin-bottom:6px">Lado Direito</div><div style="display:flex;gap:8px;justify-content:space-around">${gaugeSVG(82, '% Oclusão', '82%')}${gaugeSVG(60, 'Ângulo Molares', 'Normal')}${gaugeSVG(55, 'Excursão Lateral', 'Normal')}</div></div>
+      <div class="box"><div class="g-t" style="font-weight:800;color:#16395f;margin-bottom:6px">Lado Esquerdo</div><div style="display:flex;gap:8px;justify-content:space-around">${gaugeSVG(78, '% Oclusão', '78%')}${gaugeSVG(60, 'Ângulo Molares', 'Normal')}${gaugeSVG(35, 'Excursão Lateral', 'Reduzida')}</div></div>
+    </div>
+    <div style="font-size:11.5px;color:#5f7484;margin-top:6px">Movimento Rostral / Caudal — Ângulo dos Incisores: Normal</div>` : '';
+  const page1 = `<div class="a4">${pdfHeader()}
+    <h5>Dados do Paciente</h5>
+    <div class="kv">
+      <span><b>Paciente:</b> ${p.name} (${p.pac})</span><span><b>Espécie / Raça:</b> ${p.spLabel} · ${p.breed}</span>
+      <span><b>Sexo:</b> ${p.sex}</span><span><b>Idade:</b> ${p.age}</span>
+      <span><b>Peso:</b> ${p.weight}</span><span><b>Tutor / Responsável:</b> ${p.owner} · ${OWNER_PHONE[p.owner] || ''}</span>
+    </div>
+    ${p.property ? `<h5>Propriedade / Haras</h5><div class="kv"><span><b>Propriedade:</b> ${p.property.name}</span><span><b>Cidade:</b> ${p.property.city}</span><span><b>Telefone:</b> ${p.property.phone}</span></div>` : ''}
+    <h5>Avaliação Clínica — Passo 2</h5>
+    <div class="kv">
+      <span><b>Veterinário:</b> Dr. Gabriel Martinez</span><span><b>Data:</b> ${fmtDateBR(W.examDate)}</span>
+      <span><b>Score de Condição Dentária:</b> ${s2.condScore != null ? s2.condScore + '/10' : 'n/a'}</span><span><b>Último Tratamento:</b> ${s2.lastTx}</span>
+    </div>
+    ${s2.info ? `<div style="margin-top:6px"><b>Informações:</b> ${s2.info}</div>` : ''}
+    ${s2.clinicalNotes ? `<div style="margin-top:4px"><b>Notas Clínicas:</b> ${s2.clinicalNotes}</div>` : ''}
+    ${s2.sedOn ? `<div class="box" style="margin-top:8px"><b>Sedação</b> — Veterinário presente: ${s2.sedVet || '—'} (${s2.sedLugar || '—'})<br>${sedRows.map(r => `${r.tempo || '--:--'} · ${r.tipo} · ${r.quantidade || ''}`).join('<br>') || 'Protocolo sem fármacos registrados.'}</div>` : ''}
+    ${gauges}
+    <h5>Gráfico Odontológico</h5>${chartBlock}
+    <h5>Faturamento e Próximo Retorno</h5>
+    <table class="fin-table">
+      <tr><td>Tratamentos (Passo 4)</td><td style="text-align:right">${money(findingsTotal())}</td></tr>
+      <tr><td>Cobranças adicionais</td><td style="text-align:right">${money(charges)}</td></tr>
+      <tr><td>Chamada / Visita</td><td style="text-align:right">${money(callout)}</td></tr>
+      ${tax ? `<tr><td>Imposto</td><td style="text-align:right">${money(tax)}</td></tr>` : ''}
+      <tr class="tot"><td>Total</td><td style="text-align:right">${money(total)}</td></tr>
+    </table>
+    ${fat.paid ? `<div style="margin-top:8px"><span class="paid-stamp">✔ PAGO — ${fat.paidType}</span> <span style="font-size:11.5px;color:#5f7484">Ref: ${fat.refNum || ''}</span></div>` : ''}
+    <div style="margin-top:8px"><b>Próximo Retorno:</b> ${CB_SLOTS[fat.cbIndex]}${fat.cbObs ? ' — ' + fat.cbObs : ''}</div>
+    ${pdfFooter(1)}</div>`;
+  const page2 = `<div class="a4">${pdfHeader()}
+    <h5>Achados e Tratamentos</h5>
+    ${items.length || toothRows.length ? `<div>${items.map(i => `<div class="find-line"><span>${i.name}${i.note ? ` <span class="fnote">${i.note}</span>` : ''}</span><b>${money(i.price)}</b></div>`).join('')}${toothRows.map(t => `<div class="find-line"><span>🦷 ${t}</span></div>`).join('')}</div>` : '<div style="color:#8ba0ae">Nenhum achado ou tratamento registrado.</div>'}
+    ${ex.anomaliasObs ? `<div class="box" style="margin-top:8px"><b>Observações:</b> ${ex.anomaliasObs}</div>` : ''}
+    <h5>Anotações</h5>
+    <div style="white-space:pre-line;min-height:90px">${ex.chartNotes || '<span style="color:#8ba0ae">Sem anotações.</span>'}</div>
+    ${ex.signature ? `<div style="text-align:right;margin-top:26px"><img src="${ex.signature}" style="height:56px"><div style="font-size:10.5px;color:#8ba0ae">Assinatura do responsável</div></div>` : ''}
+    ${pdfFooter(2)}</div>`;
+  const groups = { 'Paciente': ['pac-rosto', 'pac-corpo'], 'Dentes': ['arc-100-400', 'arc-200-300', 'incisivos', 'achados'], 'Radiografias': ['rx-inc', 'rx-can', 'rx-pm100', 'rx-pm200', 'rx-pm300', 'rx-pm400', 'rx-mol100', 'rx-mol200', 'rx-mol300', 'rx-mol400', 'rx-achados'] };
+  let pageN = 2; const imgPages = [];
+  Object.entries(groups).forEach(([gname, cats]) => {
+    const imgs = ex.images.filter(im => cats.includes(im.cat));
+    if (!imgs.length) return;
+    pageN++;
+    imgPages.push(`<div class="a4 imgpage">${pdfHeader()}<h5>Imagens — ${gname}</h5>${imgs.map(im => `
+      <div style="margin-bottom:14px;position:relative"><div style="position:relative"><img src="${im.url}" style="width:100%">${(im.markers || []).map((m, i) => `<span class="foto-marker" style="left:${m.x}%;top:${m.y}%">${String.fromCharCode(65 + i)}</span>`).join('')}</div>
+      <div style="font-size:12px;margin-top:4px"><b>${im.label || 'Sem título'}</b>${im.desc ? ' — ' + im.desc : ''}</div>
+      ${(im.markers || []).map((m, i) => `<div style="font-size:11.5px;color:#5f7484">${String.fromCharCode(65 + i)} — ${m.note || 'Sem nota'}</div>`).join('')}</div>`).join('')}
+      ${pdfFooter(pageN)}</div>`);
+  });
+  const imgPlaceholder = ex.images.length ? '' : `<div class="a4">${pdfHeader()}<div style="text-align:center;padding:60px 20px;color:#8ba0ae"><div style="font-size:38px">📷</div>As páginas de imagens aparecerão aqui conforme você adiciona fotos pelo botão 📷 Adicionar no topo</div>${pdfFooter(3)}</div>`;
+  return [page1, page2, ...imgPages, ...(imgPlaceholder ? [imgPlaceholder] : [])];
+}
+let sigDrawing = false;
+function renderStep5() {
+  if (!W.patient) return;
+  const ex = exam();
+  const items = checkedItems();
+  const byCat = {};
+  items.forEach(i => { (byCat[i.cat] = byCat[i.cat] || []).push(i); });
+  $('#p5-findings').innerHTML = items.length ? Object.entries(byCat).map(([cat, list]) => `<div class="find-group"><div class="fg-t">${cat}</div>${list.map(i => `<div class="find-line"><span>${i.name}${i.note ? `<span class="fnote">${i.note}</span>` : ''}</span><b>${money(i.price)}</b></div>`).join('')}</div>`).join('')
+    : '<div style="font-size:13px;color:#8ba0ae;margin-top:8px">Nenhum tratamento marcado no Passo 4.</div>';
+  $('#chart-notes').value = ex.chartNotes || '';
+  $('#p5-thumbs').innerHTML = ex.images.slice(0, 12).map(im => `<img src="${im.url}" title="${im.label || ''}">`).join('') + (ex.images.length > 12 ? `<span class="tag slate">+${ex.images.length - 12}</span>` : '');
+  $('#pdf-zone').innerHTML = `<div style="justify-self:end"><button class="btn pri" id="btn-print">🖨️ Imprimir / Salvar PDF</button></div>` + buildPdfPages().join('');
+  $('#btn-print').addEventListener('click', printPdf);
+  const cv = $('#sig-canvas'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  $('#sig-done').style.display = ex.signature ? 'inline-flex' : 'none';
+  if (ex.signature) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, cv.width, cv.height); img.src = ex.signature; }
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
+  cv.onpointerdown = (e) => { sigDrawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = (e) => { if (!sigDrawing) return; const p = pos(e); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.strokeStyle = '#16395f'; ctx.lineTo(p.x, p.y); ctx.stroke(); };
+  cv.onpointerup = () => { if (!sigDrawing) return; sigDrawing = false; exam().signature = cv.toDataURL(); $('#sig-done').style.display = 'inline-flex'; renderStep5PdfOnly(); };
+}
+function renderStep5PdfOnly() { $('#pdf-zone').innerHTML = `<div style="justify-self:end"><button class="btn pri" id="btn-print">🖨️ Imprimir / Salvar PDF</button></div>` + buildPdfPages().join(''); $('#btn-print').addEventListener('click', printPdf); }
+$('#chart-notes').addEventListener('input', (e) => { exam().chartNotes = e.target.value; renderStep5PdfOnly(); });
+$('#sig-clear').addEventListener('click', () => { const cv = $('#sig-canvas'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); exam().signature = false; $('#sig-done').style.display = 'none'; renderStep5PdfOnly(); });
+$('#btn-load-prev-chart').addEventListener('click', () => {
+  const ex = exam();
+  if (ex.prevChartNotes) { ex.chartNotes = ex.prevChartNotes; $('#chart-notes').value = ex.prevChartNotes; renderStep5PdfOnly(); toast('Anotações do exame anterior carregadas.'); }
+  else toast('Nenhum exame anterior para este paciente.');
+});
+function printPdf() { $('#print-zone').innerHTML = buildPdfPages().join(''); setTimeout(() => window.print(), 60); }
+
+/* =====================================================================
+   PASSO 6 · FATURAMENTO
+   ===================================================================== */
+function renderStep6() {
+  if (!W.patient) return;
+  const ex = exam(), fat = ex.fat;
+  $('#tx-total-desc').textContent = 'Total dos tratamentos: ' + money(findingsTotal());
+  $('#fat-charges').value = fat.charges != null && fat.charges !== '' ? fat.charges : '';
+  $('#fat-charges').placeholder = findingsTotal().toFixed(2).replace('.', ',');
+  $('#fat-callout').value = fat.callout || '';
+  $('#fat-tax').value = fat.taxRate || '';
+  updateFatTotal();
+  $('#paid-check').classList.toggle('on', !!fat.paid);
+  $('#paid-check').textContent = fat.paid ? '✓' : '';
+  const pt = $('#paid-types');
+  pt.style.display = fat.paid ? 'inline-flex' : 'none';
+  pt.innerHTML = PAID_TYPES.map(t => `<button class="paid-type ${fat.paidType === t ? 'on' : ''}" data-pt="${t}">${t}</button>`).join('');
+  $$('#paid-types [data-pt]').forEach(b => b.addEventListener('click', () => { exam().fat.paidType = b.dataset.pt; renderStep6(); }));
+  const cb = $('#cb-range'); cb.value = fat.cbIndex; $('#cb-val').textContent = CB_SLOTS[fat.cbIndex]; paintRange(cb);
+  $('#cb-obs').value = fat.cbObs || '';
+}
+function fatValues() {
+  const fat = exam().fat;
+  const charges = fat.charges != null && fat.charges !== '' ? parseMoney(fat.charges) : findingsTotal();
+  const callout = parseMoney($('#fat-callout').value);
+  const rate = parseFloat(String($('#fat-tax').value).replace(',', '.')) || 0;
+  const tax = (charges + callout) * rate / 100;
+  return { charges, callout, tax, total: charges + callout + tax };
+}
+function updateFatTotal() { const v = fatValues(); $('#fat-tax-val').textContent = money(v.tax); $('#fat-total').textContent = money(v.total); }
+$('#fat-charges').addEventListener('input', (e) => { exam().fat.charges = e.target.value; updateFatTotal(); });
+$('#fat-callout').addEventListener('input', (e) => { exam().fat.callout = e.target.value; updateFatTotal(); });
+$('#fat-tax').addEventListener('input', (e) => { exam().fat.taxRate = e.target.value; updateFatTotal(); });
+$('#fat-charges-restore').addEventListener('click', () => { exam().fat.charges = null; renderStep6(); });
+$('#fat-callout-restore').addEventListener('click', () => { exam().fat.callout = ''; renderStep6(); });
+$('#paid-check').addEventListener('click', () => {
+  const fat = exam().fat; fat.paid = !fat.paid;
+  if (fat.paid && !fat.refNum) fat.refNum = 'VT-' + String(W.examNum).padStart(4, '0');
+  renderStep6();
+});
+$('#cb-range').addEventListener('input', (e) => { exam().fat.cbIndex = +e.target.value; $('#cb-val').textContent = CB_SLOTS[+e.target.value]; paintRange(e.target); });
+$('#cb-obs').addEventListener('input', (e) => { exam().fat.cbObs = e.target.value; });
+$('#p6-preview').addEventListener('click', () => goStep(5));
+$('#p6-agendar').addEventListener('click', () => toast('Modelo: abriria a Agenda do app para marcar o retorno e fecharia o exame.'));
+$('#p6-salvar').addEventListener('click', () => { toast('Exame salvo com sucesso!'); setTimeout(() => goStep(1), 700); });
+$('#p6-enviar').addEventListener('click', () => toast('Função de envio em breve.'));
+$('#p6-imprimir').addEventListener('click', () => { goStep(5); setTimeout(printPdf, 450); });
+$('#p6-voltar').addEventListener('click', () => goStep(5));
+
+/* =====================================================================
+   MODAL DE FOTOS (botão 📷 Fotos do cabeçalho)
+   ===================================================================== */
+const imgAnnotate = {};
+function updateFotosBadge() {
+  const n = W.patient ? exam().images.length : 0;
+  const b = $('#fotos-badge'); b.style.display = n ? 'flex' : 'none'; b.textContent = n;
+}
+$('#btn-fotos').addEventListener('click', () => { renderFotos(); $('#fotos-bg').classList.add('open'); });
+$('#fotos-close').addEventListener('click', () => { $('#fotos-bg').classList.remove('open'); updateFotosBadge(); if (W.step === 5) renderStep5(); });
+function renderFotos() {
+  const ex = exam();
+  $('#fotos-side').innerHTML = IMG_CATS.map(([id, label]) => {
+    if (id === '__g') return `<div class="fg-t">${label}</div>`;
+    const cnt = ex.images.filter(i => i.cat === id).length;
+    return `<button class="fotos-cat ${W.imgCat === id ? 'on' : ''}" data-fcat="${id}">${label}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+  }).join('');
+  $$('#fotos-side [data-fcat]').forEach(b => b.addEventListener('click', () => { W.imgCat = b.dataset.fcat; renderFotos(); }));
+  const catLabel = (IMG_CATS.find(c => c[0] === W.imgCat) || [])[1] || '';
+  $('#fotos-cat-title').textContent = catLabel;
+  const imgs = ex.images.filter(i => i.cat === W.imgCat);
+  $('#foto-grid').innerHTML = imgs.length ? imgs.map(im => `
+    <div class="foto-card">
+      <div class="foto-stage" data-stage="${im.id}">
+        <img src="${im.url}">
+        <button class="foto-del" data-del-img="${im.id}">✕</button>
+        ${(im.markers || []).map((m, i) => `<span class="foto-marker" data-marker="${im.id}:${i}" style="left:${m.x}%;top:${m.y}%">${String.fromCharCode(65 + i)}</span>`).join('')}
+      </div>
+      <div class="foto-body">
+        <div style="display:flex;gap:7px;align-items:center">
+          <input class="inp" data-img-label="${im.id}" value="${(im.label || '').replace(/"/g, '&quot;')}" placeholder="Nome / título da imagem" style="flex:1">
+          <button class="btn ${imgAnnotate[im.id] ? 'pri' : 'soft'} sm" data-annotate="${im.id}">${imgAnnotate[im.id] ? '✔ Marcar' : '✎ Anotar'}</button>
+        </div>
+        <textarea class="inp" data-img-desc="${im.id}" placeholder="Descrição da imagem…">${im.desc || ''}</textarea>
+        ${(im.markers || []).map((m, i) => `<div class="marker-note"><span class="mk">${String.fromCharCode(65 + i)}</span><input class="inp" data-marker-note="${im.id}:${i}" value="${(m.note || '').replace(/"/g, '&quot;')}" placeholder="Nota do marcador ${String.fromCharCode(65 + i)}"></div>`).join('')}
+      </div>
+    </div>`).join('')
+    : `<div class="empty-box" style="grid-column:1/-1"><div class="big">📷</div>Nenhuma imagem nesta categoria<br><label class="btn pri sm" style="margin-top:10px">+ Adicionar fotos<input type="file" id="fotos-upload-2" accept="image/*" multiple hidden></label></div>`;
+  $$('#foto-grid [data-stage]').forEach(st => st.addEventListener('click', (e) => {
+    if (e.target.closest('[data-del-img]') || e.target.closest('[data-marker]')) return;
+    const im = exam().images.find(i => i.id === st.dataset.stage);
+    if (!im || !imgAnnotate[im.id]) return;
+    const r = st.getBoundingClientRect();
+    im.markers.push({ x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100), note: '' });
+    renderFotos();
+  }));
+  $$('#foto-grid [data-marker]').forEach(mk => mk.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const [id, i] = mk.dataset.marker.split(':');
+    const im = exam().images.find(x => x.id === id);
+    im.markers.splice(+i, 1); renderFotos();
+  }));
+  $$('#foto-grid [data-del-img]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const ex2 = exam(); ex2.images = ex2.images.filter(i => i.id !== b.dataset.delImg);
+    renderFotos();
+  }));
+  $$('#foto-grid [data-annotate]').forEach(b => b.addEventListener('click', () => { imgAnnotate[b.dataset.annotate] = !imgAnnotate[b.dataset.annotate]; renderFotos(); }));
+  $$('#foto-grid [data-img-label]').forEach(inp => inp.addEventListener('input', () => { exam().images.find(i => i.id === inp.dataset.imgLabel).label = inp.value; }));
+  $$('#foto-grid [data-img-desc]').forEach(inp => inp.addEventListener('input', () => { exam().images.find(i => i.id === inp.dataset.imgDesc).desc = inp.value; }));
+  $$('#foto-grid [data-marker-note]').forEach(inp => inp.addEventListener('input', () => {
+    const [id, i] = inp.dataset.markerNote.split(':');
+    exam().images.find(x => x.id === id).markers[+i].note = inp.value;
+  }));
+  const up2 = $('#fotos-upload-2'); if (up2) up2.addEventListener('change', addPhotos);
+}
+function addPhotos(e) {
+  [...e.target.files].forEach(f => exam().images.push({ id: 'im' + Date.now() + Math.random().toString(36).slice(2, 6), cat: W.imgCat, url: URL.createObjectURL(f), label: '', desc: '', markers: [] }));
+  e.target.value = ''; renderFotos(); updateFotosBadge();
+}
+$('#fotos-upload').addEventListener('change', addPhotos);
+
+/* ---------- inicialização ---------- */
+GX.visitedChart = false;
+seedHistory();
+renderStep1();
+goStep(1);
+</script>
+</body>
+</html>
