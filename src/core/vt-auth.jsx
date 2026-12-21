@@ -192,7 +192,7 @@ window.VtStore = (function () {
     return previewRole ? normRole(previewRole) : normRole(realRole);
   }
 
-  const SIGNUP_SPECIALTIES = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  const SIGNUP_SPECIALTIES = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Dermatologia', 'Oftalmologia', 'Neurologia', 'Endocrinologia', 'Outro'];
   window.VtSpecialties = SIGNUP_SPECIALTIES;
 
   const onlyDigits = (v) => String(v == null ? '' : v).replace(/\D/g, '');

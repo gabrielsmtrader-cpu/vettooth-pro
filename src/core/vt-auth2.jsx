@@ -292,7 +292,7 @@ window.VtAuth2 = (function () {
      arquivo é independente e carrega ANTES dele, então os
      validadores são replicados aqui (defesa em profundidade: o
      register() já validou antes de delegar para o signUp). */
-  var SIGNUP_SPECIALTIES_V2 = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  var SIGNUP_SPECIALTIES_V2 = ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Dermatologia', 'Oftalmologia', 'Neurologia', 'Endocrinologia', 'Outro'];
   function onlyDigitsV2(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
   function validCelV2(v) {
     if (/[^\d\s()\-+]/.test(String(v || ''))) return false; // letra não entra

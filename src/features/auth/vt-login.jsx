@@ -415,7 +415,7 @@ function AuthScreen({ onAuthed }) {
   );
 
   /* ──────────────────── TELA DE CADASTRO (2 etapas) ──────────────────── */
-  const specialties = (typeof window !== 'undefined' && window.VtSpecialties) || ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Outro'];
+  const specialties = (typeof window !== 'undefined' && window.VtSpecialties) || ['Odontologia Veterinária', 'Clínica Geral', 'Cirurgia', 'Diagnóstico por Imagem', 'Oncologia', 'Cardiologia', 'Dermatologia', 'Oftalmologia', 'Neurologia', 'Endocrinologia', 'Outro'];
 
   return (
     <div className="vt-auth">
